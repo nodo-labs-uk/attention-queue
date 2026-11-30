@@ -4,6 +4,8 @@ aq started as a queue for Claude Code. It also takes sessions of the Codex CLI a
 
 Claude Code lists its own sessions, so aq finds those without any setup. Codex and Antigravity have no such list. Their sessions reach aq through hooks, so they need the hooks below before aq can see them.
 
+`aq setup` adds the hooks for every agent it finds installed. It shows what it would add and asks first, keeps hooks you already have, and leaves the old file beside the new one as `<file>.before-aq`. The sections below say what it writes, for adding them by hand.
+
 ## What works
 
 | | Claude Code | Codex | Antigravity |

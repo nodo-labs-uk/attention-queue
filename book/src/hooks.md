@@ -6,7 +6,7 @@ Codex and Antigravity have hooks of their own, set up in their own files: see [C
 
 ## The hooks
 
-Add these to `~/.claude/settings.json`, merged into any arrays you already have. The same JSON is in [`contrib/settings-hooks.json`](https://github.com/nodo-labs-uk/attention-queue/blob/main/contrib/settings-hooks.json).
+`aq setup` adds them for you: it shows what it would write, asks, and keeps the old file as `settings.json.before-aq`. By hand, add these to `~/.claude/settings.json`, merged into any arrays you already have. The same JSON is in [`contrib/settings-hooks.json`](https://github.com/nodo-labs-uk/attention-queue/blob/main/contrib/settings-hooks.json).
 
 ```json
 {

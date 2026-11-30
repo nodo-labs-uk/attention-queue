@@ -220,6 +220,19 @@ pub fn draw(frame: &mut Frame, app: &App, hl: &mut Highlighter) {
                 t,
             );
         }
+        Some(Overlay::SetupHooks { plans, .. }) => {
+            let mut lines: Vec<String> = plans.iter().flat_map(crate::setup::shown).collect();
+            lines.push(String::new());
+            lines.push("The file as it is now is kept beside the new one.".into());
+            confirm::render(
+                frame,
+                body,
+                "Add aq's hooks?",
+                &lines,
+                &[("y", "add them"), ("n", "leave the files alone")],
+                t,
+            );
+        }
         Some(Overlay::Trust) => {
             if let Some((_, dir)) = app.pending_trust.front() {
                 let n = app.pending_trust.len();

@@ -568,6 +568,8 @@ fn apply(
             Effect::Reopen(sessions) => Job::Reopen(sessions),
             Effect::ListDirs { typed, base } => Job::ListDirs(typed, base),
             Effect::FindRepos { root } => Job::FindRepos(root),
+            Effect::PlanHooks => Job::PlanHooks,
+            Effect::WriteHooks(plans) => Job::WriteHooks(plans),
             Effect::OpenWorkspace {
                 group,
                 dirs,
@@ -816,6 +818,8 @@ enum Job {
     Reopen(Vec<crate::persist::OpenSession>),
     ListDirs(String, PathBuf),
     FindRepos(PathBuf),
+    PlanHooks,
+    WriteHooks(Vec<crate::setup::Plan>),
     /// A tmux session's name, the folders to start Claude in there, and
     /// what to add to each one's system prompt.
     OpenWorkspace(String, Vec<PathBuf>, String),
@@ -1010,6 +1014,29 @@ fn spawn_effect_worker(
                     let root = expand_home(&asked);
                     let repos = find_repos(&root);
                     Some(Msg::Repos { asked, root, repos })
+                }
+                Job::PlanHooks => {
+                    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+                    let (mut plans, mut skipped) = (Vec::new(), Vec::new());
+                    for plan in crate::setup::plans(&home, crate::config::on_path) {
+                        match plan {
+                            Ok(plan) => plans.push(plan),
+                            Err(e) => skipped.push(format!("{e:#}")),
+                        }
+                    }
+                    Some(Msg::HooksPlanned { plans, skipped })
+                }
+                Job::WriteHooks(plans) => {
+                    let failed: Vec<String> = plans
+                        .iter()
+                        .filter_map(|p| crate::setup::write(p).err())
+                        .map(|e| format!("{e:#}"))
+                        .collect();
+                    Some(Msg::EffectFailed(if failed.is_empty() {
+                        "Hooks added: restart the sessions that are running".into()
+                    } else {
+                        format!("Could not add the hooks: {}", failed.join("; "))
+                    }))
                 }
                 // A folder that is gone (a worktree removed) is left out:
                 // its conversation is filed under that folder.
