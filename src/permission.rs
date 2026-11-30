@@ -913,7 +913,7 @@ mod tests {
         );
         assert_eq!(
             summary("WebFetch", &json!({"url": "http://x", "depth": 2})),
-            "depth: 2, url: http://x"
+            "url: http://x, depth: 2"
         );
         let big = json!({"k": "y".repeat(500)});
         assert_eq!(summary("Other", &big).chars().count(), 200);

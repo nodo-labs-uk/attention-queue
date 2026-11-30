@@ -161,6 +161,9 @@ fn keys_here(app: &App) -> Vec<(&str, String)> {
         (Some(Overlay::CloseAgent(_)), _) => {
             vec![("y", "close it".into()), ("n", "keep it".into())]
         }
+        (Some(Overlay::SetupHooks { .. }), _) => {
+            vec![("y", "add them".into()), ("n", "leave them".into())]
+        }
         (Some(Overlay::Trust), _) => {
             let mut keys = vec![("y", "trust it".into()), ("n", "close it".into())];
             if app.pending_trust.len() > 1 {

@@ -84,6 +84,12 @@ pub enum Msg {
     },
     /// The folders an `Effect::ListDirs` asked for.
     Dirs(DirListing),
+    /// What an `Effect::PlanHooks` found to add, and the files it could not
+    /// read.
+    HooksPlanned {
+        plans: Vec<crate::setup::Plan>,
+        skipped: Vec<String>,
+    },
     /// The git repos an `Effect::FindRepos` found in `root` (`asked` with
     /// `~` expanded), relative to it.
     Repos {
@@ -362,6 +368,10 @@ pub enum Effect {
     FindRepos {
         root: PathBuf,
     },
+    /// Work out which of aq's hooks the installed agents lack.
+    PlanHooks,
+    /// Add the hooks of these plans to the agents' files.
+    WriteHooks(Vec<crate::setup::Plan>),
     /// Start Claude in each of `dirs`, as windows of aq's own tmux session.
     OpenWorkspace {
         /// The workspace's name, which tags each new window.
@@ -525,6 +535,12 @@ pub enum Overlay {
     /// New sessions ask whether to trust their folders: the first of
     /// `App::pending_trust`.
     Trust,
+    /// `a` on the tour's hooks page: the hooks aq would add, waiting for a
+    /// yes. The tour comes back at `page`.
+    SetupHooks {
+        plans: Vec<crate::setup::Plan>,
+        page: usize,
+    },
     /// `m` on the empty screen: choosing a model for an agent.
     Model(AgentId),
     /// Picking a session's permission mode.
@@ -1664,6 +1680,10 @@ impl App {
                 Vec::new()
             }
             Msg::Repos { asked, root, repos } => self.on_repos(asked, root, repos),
+            Msg::HooksPlanned { plans, skipped } => {
+                self.on_hooks_planned(plans, skipped);
+                Vec::new()
+            }
             Msg::TrustAsked { pane, dir } => {
                 self.on_trust_asked(pane, dir);
                 Vec::new()
@@ -2013,6 +2033,7 @@ impl App {
             Some(Overlay::NewSession(_)) => return self.on_new_session_key(key),
             Some(Overlay::CloseAgent(_)) => return self.on_close_key(key),
             Some(Overlay::Trust) => return self.on_trust_key(key),
+            Some(Overlay::SetupHooks { .. }) => return self.on_setup_hooks_key(key),
             Some(Overlay::Workspace(_)) => return self.on_workspace_key(key),
             Some(Overlay::Model(_)) => return self.on_model_key(key),
             Some(Overlay::PermissionMode(_)) => return self.on_permission_mode_key(key),

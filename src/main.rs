@@ -2,6 +2,7 @@ use std::io::Write;
 use std::sync::Arc;
 use std::time::Duration;
 
+use anyhow::Context;
 use aq::agents::TmuxConn;
 use aq::hook::{DEFAULT_DEADLINE_SECS, HookEvent};
 use aq::model::AgentKind;
@@ -29,6 +30,13 @@ enum Command {
         /// Seconds to wait for an answer before giving up
         #[arg(long, default_value_t = DEFAULT_DEADLINE_SECS)]
         deadline_secs: u64,
+    },
+    /// Add aq's hooks to the settings of each agent installed (Claude Code,
+    /// Codex, Antigravity). It shows what it would add and asks first
+    Setup {
+        /// Write without asking
+        #[arg(long)]
+        yes: bool,
     },
     /// Ask another Claude session to do something; you approve it in aq
     /// first. With no arguments, lists the sessions it can tell.
@@ -64,6 +72,20 @@ fn main() -> anyhow::Result<()> {
             deadline_secs,
         }) => {
             hook(agent, event, Duration::from_secs(deadline_secs));
+            Ok(())
+        }
+        Some(Command::Setup { yes }) => {
+            let home = std::env::var_os("HOME").context("HOME is not set")?;
+            let ask = |lines: &[String]| {
+                println!("{}", lines.join("\n"));
+                print!("Add them? [y/N] ");
+                let _ = std::io::stdout().flush();
+                let mut answer = String::new();
+                let _ = std::io::stdin().read_line(&mut answer);
+                matches!(answer.trim(), "y" | "Y" | "yes")
+            };
+            let out = aq::setup::run(home.as_ref(), aq::config::on_path, yes, ask)?;
+            println!("{}", out.join("\n"));
             Ok(())
         }
         Some(Command::Tell { to, message }) => {

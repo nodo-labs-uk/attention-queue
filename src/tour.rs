@@ -38,6 +38,9 @@ pub struct Page {
     pub practice: Option<Act>,
 }
 
+/// The page about hooks, where `a` offers to add them.
+const HOOKS_PAGE: usize = 1;
+
 pub const PAGES: &[Page] = &[
     Page {
         title: "Welcome to aq",
@@ -59,9 +62,13 @@ pub const PAGES: &[Page] = &[
         title: "Before you start",
         lines: &[
             "aq hears from Claude through three hooks in",
-            "~/.claude/settings.json; the README shows how to add them,",
-            "or has a prompt you can paste to Claude to do it for you.",
+            "~/.claude/settings.json. Codex and Antigravity have hook",
+            "files of their own.",
             "",
+            "key:a\tadd the hooks for the agents you have: aq shows what",
+            "it would write first, and keeps the old file beside the new",
+            "",
+            "aq setup does the same from a shell.",
             "Sessions started before the hooks were added need a restart.",
             "Without aq running, the hooks do nothing at all.",
         ],
@@ -528,6 +535,9 @@ impl App {
         };
         let last = PAGES.len() - 1;
         let practice = PAGES.get(*page).and_then(|p| p.practice);
+        if *page == HOOKS_PAGE && key.code == KeyCode::Char('a') {
+            return vec![Effect::PlanHooks];
+        }
         match (key.code, practice) {
             (KeyCode::Right | KeyCode::Enter | KeyCode::Char(' ' | 'l' | 'j' | 'M'), Some(act)) => {
                 self.start_practice(act);
@@ -551,6 +561,45 @@ impl App {
                 _,
             ) => self.end_tour(),
             _ => Vec::new(),
+        }
+    }
+
+    /// What `a` on the hooks page found: hooks to add are shown for a yes;
+    /// with none, the status line says so.
+    pub(crate) fn on_hooks_planned(
+        &mut self,
+        plans: Vec<crate::setup::Plan>,
+        skipped: Vec<String>,
+    ) {
+        let Some(Overlay::Tour { page }) = self.overlay else {
+            return;
+        };
+        if !plans.is_empty() {
+            self.overlay = Some(Overlay::SetupHooks { plans, page });
+        } else if let Some(why) = skipped.first() {
+            self.set_status(format!("Could not read the hooks: {why}"));
+        } else {
+            self.set_status("aq's hooks are in place for every agent installed");
+        }
+    }
+
+    /// `y` adds the hooks shown; any other answer leaves the files alone.
+    /// Either way the tour comes back where it was.
+    pub(crate) fn on_setup_hooks_key(&mut self, key: KeyEvent) -> Vec<Effect> {
+        let answer = match key.code {
+            KeyCode::Char('y') | KeyCode::Enter => true,
+            KeyCode::Char('n' | 'q') | KeyCode::Esc => false,
+            _ => return Vec::new(),
+        };
+        let Some(Overlay::SetupHooks { plans, page }) = self.overlay.take() else {
+            return Vec::new();
+        };
+        self.overlay = Some(Overlay::Tour { page });
+        if answer {
+            vec![Effect::WriteHooks(plans)]
+        } else {
+            self.set_status("Nothing was written");
+            Vec::new()
         }
     }
 
@@ -954,6 +1003,61 @@ mod tests {
             CardKind::Quiz(qc) => qc,
             other => panic!("not a quiz: {other:?}"),
         }
+    }
+
+    #[test]
+    fn the_hooks_page_adds_the_hooks_after_a_yes() {
+        use crate::app::tests::key;
+        let mut a = App::new(Config::default(), builtin_themes());
+        a.screen = Some((120, 30));
+        a.start_tour_if_new();
+        // Only the hooks page takes `a`.
+        assert_eq!(a.update(key('a')), []);
+        a.update(key('l'));
+        assert_eq!(a.update(key('a')), [Effect::PlanHooks]);
+        // Nothing to add: the tour stays, and says so.
+        a.update(Msg::HooksPlanned {
+            plans: Vec::new(),
+            skipped: Vec::new(),
+        });
+        assert_eq!(
+            a.overlay,
+            Some(Overlay::Tour {
+                page: super::HOOKS_PAGE
+            })
+        );
+        assert!(a.status_text().unwrap().contains("in place"));
+        let plan = crate::setup::plan(
+            crate::model::AgentKind::Codex,
+            "/h/.codex/hooks.json".into(),
+            "",
+        )
+        .unwrap()
+        .unwrap();
+        let planned = || Msg::HooksPlanned {
+            plans: vec![plan.clone()],
+            skipped: Vec::new(),
+        };
+        // What would be written is shown first; no leaves the files alone.
+        a.update(planned());
+        let screen = crate::ui::tests::render(&a, 120, 30);
+        assert!(screen.contains("Add aq's hooks?"), "{screen}");
+        assert!(screen.contains("Codex: 8 more in /h/.codex/hooks.json"));
+        assert_eq!(a.update(key('n')), []);
+        assert_eq!(
+            a.overlay,
+            Some(Overlay::Tour {
+                page: super::HOOKS_PAGE
+            })
+        );
+        a.update(planned());
+        assert_eq!(a.update(key('y')), [Effect::WriteHooks(vec![plan.clone()])]);
+        assert_eq!(
+            a.overlay,
+            Some(Overlay::Tour {
+                page: super::HOOKS_PAGE
+            })
+        );
     }
 
     #[test]

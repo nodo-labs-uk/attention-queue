@@ -39,7 +39,9 @@ Don't change anything else.
    cargo install --path .
    ```
 
-2. Add the hooks to `~/.claude/settings.json`. The three hooks are in [`contrib/settings-hooks.json`](https://github.com/nodo-labs-uk/attention-queue/blob/main/contrib/settings-hooks.json), and [Hooks](hooks.md) explains each one.
+2. Run `aq setup`. It shows the hooks it would add for each agent you have (Claude Code, Codex, Antigravity), asks before it writes, and keeps your old file beside the new one as `<file>.before-aq`. `aq setup --yes` writes without asking. The tour's second page offers the same with `a`.
+
+   To do it by hand instead, add the hooks to `~/.claude/settings.json`. The three hooks are in [`contrib/settings-hooks.json`](https://github.com/nodo-labs-uk/attention-queue/blob/main/contrib/settings-hooks.json), and [Hooks](hooks.md) explains each one.
 
    > **Warning:** merge them into your existing `PreToolUse`, `PostToolUse` and `PermissionRequest` arrays. If you replace the arrays, your other hooks stop running.
 
