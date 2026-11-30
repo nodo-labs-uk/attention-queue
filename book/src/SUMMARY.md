@@ -24,6 +24,7 @@
 - [Sessions view](sessions.md)
 - [New sessions and workspaces](new-sessions.md)
 - [Side questions, shell and fast reading](tools.md)
+- [Codex and Antigravity](agents.md)
 
 # Reference
 

@@ -417,8 +417,9 @@ fn practice_agents() -> Vec<Agent> {
             Agent {
                 id: AgentId {
                     pane: format!("{PANE_PREFIX}{name}"),
-                    claude_pid: 0,
+                    pid: 0,
                 },
+                kind: crate::model::AgentKind::Claude,
                 session: "main".into(),
                 group: String::new(),
                 window_index,
@@ -599,7 +600,7 @@ impl App {
             checkout: Checkout(PRACTICE_PROJECT.into()),
             agent: AgentId {
                 pane: String::new(),
-                claude_pid: 0,
+                pid: 0,
             },
             created: SystemTime::UNIX_EPOCH,
             kind,

@@ -1,0 +1,67 @@
+# Codex and Antigravity
+
+aq started as a queue for Claude Code. It also takes sessions of the Codex CLI and the Antigravity CLI: they show in the same tabs and make the same cards, and one aq can hold sessions of all three at once.
+
+Claude Code lists its own sessions, so aq finds those without any setup. Codex and Antigravity have no such list. Their sessions reach aq through hooks, so they need the hooks below before aq can see them.
+
+## What works
+
+| | Claude Code | Codex | Antigravity |
+|---|---|---|---|
+| Sessions in the tabs, live view, go to window | yes | yes | yes |
+| Question and your move cards, replies | yes | yes | yes |
+| Review cards | yes | yes | yes |
+| Step mode | yes | yes, a file of a patch at a time | yes |
+| Flagged actions held | yes | yes | yes |
+| Permission cards | yes | yes | no: it has no hook for them |
+| Its own menus as cards | yes | yes | no |
+| `T`, `W`, summaries | a fork of the session | from the transcript | from the transcript |
+| Reopened after a reboot | yes | yes | no |
+| `b` (`/btw`), `m`, `P`, `C` | yes | no: these are Claude Code's own commands | no |
+
+Antigravity support is written from its hooks reference and from transcripts other people published. It has not been run against a real Antigravity session yet. If something is off, please open an issue with the hook input or the transcript line that aq misread.
+
+## Codex
+
+Merge [`contrib/codex-hooks.json`](https://github.com/nodo-labs-uk/attention-queue/blob/main/contrib/codex-hooks.json) into `~/.codex/hooks.json`, keeping any hooks you already have. Codex asks you to review new hooks the next time it starts: choose to trust them, or they do not run.
+
+| Hook | Command | What aq does with it |
+|---|---|---|
+| `SessionStart`, `UserPromptSubmit`, `Stop`, `Interrupt`, `SessionEnd` | `aq hook start`, `prompt`, `stop`, `end` | Keeps the session's record: its pane, its transcript and whether it is in a turn. |
+| `PreToolUse` on `apply_patch` | `aq hook pre-tool` | In step mode, holds the patch until you answer a [step card](cards/step.md) for each file in it. One refused file refuses the whole patch. |
+| `PreToolUse` on `Bash` and GitHub tools | `aq hook pre-tool` | Holds [flagged actions](cards/flagged.md). |
+| `PostToolUse` | `aq hook post-tool` | Notes the files each session touched, for review cards. |
+| `PermissionRequest` | `aq hook permission` | Shows the request as a [permission card](cards/permission.md). |
+
+Every command takes `--agent codex`.
+
+Three things differ from Claude Code:
+
+- Codex runs its `SessionStart` hook with the first prompt, not when it opens. Until then aq lists a Codex session it finds in a tmux pane at its prompt or at a menu, so you can send the first message or answer the menu from aq.
+- With `approvals_reviewer = "auto_review"` in Codex's config, Codex's own reviewer answers permission requests, so few reach aq. Flagged actions are still held.
+- If aq does not answer a permission request, Codex shows its own menu in the window. aq shows that menu as a card too.
+
+## Antigravity
+
+Merge [`contrib/antigravity-hooks.json`](https://github.com/nodo-labs-uk/attention-queue/blob/main/contrib/antigravity-hooks.json) into `~/.gemini/config/hooks.json`. Run `/hooks` in a session to check that they loaded. Every command takes `--agent antigravity`.
+
+Antigravity makes every `PreToolUse` hook give a decision. When aq has nothing to say, its hook answers `allow`, which leaves the call to Antigravity's own permission rules. It never answers `auto_approve`.
+
+A session shows in aq once one of its hooks has run. aq cannot read Antigravity's input box, so it sends a message only after a turn has ended.
+
+## Summaries without Claude
+
+`T`, `W`, the summary on a permission card and the check of a flagged action are written by a model. aq runs it through the command line of the agent in the `agent` setting of [`config.toml`](configuration.md):
+
+```toml
+agent = "codex"   # or "claude"
+```
+
+Unset, aq uses Claude Code if `claude` is installed, and Codex if only `codex` is. The same setting picks the agent that `N`, `O` and `E` start.
+
+| | Claude Code | Codex |
+|---|---|---|
+| Short summaries | Haiku | the first model Codex lists as fast |
+| `W` and quiz questions | the session's model, read-only | Codex's default model, in a read-only sandbox |
+
+Only Claude Code can fork a live session, and only one of its own. For a Codex or Antigravity session, and whenever Codex writes the summary, aq puts the end of the session's transcript before the question instead.

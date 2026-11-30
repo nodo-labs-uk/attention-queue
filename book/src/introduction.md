@@ -22,6 +22,8 @@ aq connects to Claude Code through [hooks](hooks.md). When Claude wants to edit 
 
 aq does not start or own your sessions. Start Claude however you like, in any tmux window, and aq finds it.
 
+Sessions of the Codex CLI and the Antigravity CLI join the same queue through hooks of their own: see [Codex and Antigravity](agents.md).
+
 ## Design principles
 
 - **Your attention is the bottleneck.** The work comes to you in one queue, so you never cycle through windows to find the session that is waiting.
@@ -34,7 +36,7 @@ aq does not start or own your sessions. Start Claude however you like, in any tm
 
 - Linux (aq reads `/proc` to find Claude sessions).
 - tmux, with aq and your Claude sessions running inside it.
-- Claude Code, with the aq hooks added to its settings.
+- Claude Code, with the aq hooks added to its settings. [Codex or Antigravity](agents.md) work in its place or beside it.
 - For PR review and the checks on GitHub actions: `gh`, logged in as you.
 
 aq is open source under the MIT licence: [github.com/nodo-labs-uk/attention-queue](https://github.com/nodo-labs-uk/attention-queue).

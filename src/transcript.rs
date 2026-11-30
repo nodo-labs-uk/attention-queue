@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use crate::model::AgentKind;
+
 /// The longest description kept, in characters.
 const DESCRIPTION_MAX: usize = 300;
 /// How much of the end of a transcript the conversation view reads.
@@ -22,9 +24,20 @@ pub enum Said {
     Tool(String),
 }
 
-/// The transcript of session `session_id`, in whichever project folder
-/// Claude Code keeps it under `~/.claude/projects`.
+/// The transcript of session `session_id`: Claude Code's, in whichever
+/// project folder it keeps it under `~/.claude/projects`, or else the one
+/// another agent's hooks named, or Codex's own session file.
 pub fn find(session_id: &str) -> Option<PathBuf> {
+    if session_id.is_empty() {
+        return None;
+    }
+    find_claude(session_id)
+        .or_else(|| crate::agents::registry::transcript_of(session_id).filter(|p| p.is_file()))
+        .or_else(|| crate::agents::codex::find(session_id))
+}
+
+/// Claude Code's transcript of session `session_id`.
+pub fn find_claude(session_id: &str) -> Option<PathBuf> {
     let projects = PathBuf::from(std::env::var_os("HOME")?).join(".claude/projects");
     let name = format!("{session_id}.jsonl");
     std::fs::read_dir(projects)
@@ -32,6 +45,17 @@ pub fn find(session_id: &str) -> Option<PathBuf> {
         .filter_map(|e| e.ok())
         .map(|e| e.path().join(&name))
         .find(|p| p.is_file())
+}
+
+/// Which agent wrote `transcript`, from where and how it is named.
+pub fn written_by(transcript: &Path) -> AgentKind {
+    if crate::agents::codex::is_session_file(transcript) {
+        AgentKind::Codex
+    } else if crate::agents::antigravity::is_transcript(transcript) {
+        AgentKind::Antigravity
+    } else {
+        AgentKind::Claude
+    }
 }
 
 /// The whole lines in the last `CONVERSATION_TAIL` bytes of `transcript`.
@@ -59,6 +83,11 @@ fn tail(transcript: &Path) -> std::io::Result<String> {
 /// Claude Code's own notes are left out.
 pub fn conversation(transcript: &Path) -> std::io::Result<Vec<Said>> {
     let text = tail(transcript)?;
+    match written_by(transcript) {
+        AgentKind::Codex => return Ok(crate::agents::codex::conversation(&text)),
+        AgentKind::Antigravity => return Ok(crate::agents::antigravity::conversation(&text)),
+        AgentKind::Claude => {}
+    }
     let mut out = Vec::new();
     for line in text.lines() {
         if !line.starts_with(r#"{"#)
@@ -166,13 +195,29 @@ fn last_prompt_in(path: &Path, start: u64, len: u64) -> Option<(Option<String>, 
     // The cut at `start` can fall inside a character.
     let text = String::from_utf8_lossy(&bytes);
     let lines: Vec<&str> = text.lines().collect();
+    let kind = written_by(path);
+    // Transcripts are large; parse only lines that can be a prompt.
+    let may_be_prompt = |l: &&str| match kind {
+        AgentKind::Claude => l.contains(r#""type":"user""#),
+        AgentKind::Codex => l.contains(r#""role":"user""#),
+        AgentKind::Antigravity => true,
+    };
+    let is_prompt = |v: &Value| match kind {
+        AgentKind::Claude => v["type"] == "user" && !hidden(v) && prompt(v).is_some(),
+        AgentKind::Codex => crate::agents::codex::prompt(v).is_some(),
+        AgentKind::Antigravity => crate::agents::antigravity::prompt(v).is_some(),
+    };
     let at = lines
         .into_iter()
         .rev()
-        .filter(|l| l.starts_with('{') && l.contains(r#""type":"user""#))
+        .filter(|l| l.starts_with('{'))
+        .filter(may_be_prompt)
         .filter_map(|l| serde_json::from_str::<Value>(l).ok())
-        .find(|v| v["type"] == "user" && !hidden(v) && prompt(v).is_some())
-        .and_then(|v| v["timestamp"].as_str().map(str::to_string));
+        .find(is_prompt)
+        .and_then(|v| {
+            let at = v["timestamp"].as_str().or_else(|| v["created_at"].as_str());
+            at.map(str::to_string)
+        });
     Some((at, start + whole as u64))
 }
 
@@ -206,6 +251,15 @@ fn tool_summary(block: &Value) -> String {
 /// the transcript is read, as the edit was just asked for.
 pub fn description_before(transcript: &Path, tool_use_id: &str) -> Option<String> {
     let text = tail(transcript).ok()?;
+    // Another agent's file does not name the call: its latest text is the
+    // one before it.
+    match written_by(transcript) {
+        AgentKind::Codex => return crate::agents::codex::last_said(&text).map(cut),
+        AgentKind::Antigravity => {
+            return crate::agents::antigravity::last_said(&text).map(cut);
+        }
+        AgentKind::Claude => {}
+    }
     let mut last: Option<String> = None;
     for line in text.lines() {
         // Transcripts are large; parse only lines that can matter.

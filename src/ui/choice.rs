@@ -31,7 +31,7 @@ pub fn render(frame: &mut Frame, area: Rect, app: &App, card: &Card, cc: &Choice
         return;
     }
     let at = cc.answers.len();
-    let mut title = "Claude is asking".to_string();
+    let mut title = format!("{} is asking", app.agent_kind(&card.agent).name());
     if cc.questions.len() > 1 {
         title.push_str(&format!(" · question {} of {}", at + 1, cc.questions.len()));
     }

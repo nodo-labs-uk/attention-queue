@@ -930,7 +930,7 @@ def scene_plan():
             "tool_input": {"plan": PLAN}, "permission_suggestions": []})
         Path(f"{talk}.menu").write_text(PLAN_MENU)
         os.kill(int(Path(f"{talk}.pid").read_text()), signal.SIGUSR1)
-        w.see("Haiku's key points")
+        w.see("Key points:")
         time.sleep(5)
         # y approves the plan and picks yes in Claude Code's menu.
         w.keys("y")

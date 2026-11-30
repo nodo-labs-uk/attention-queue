@@ -812,7 +812,7 @@ impl App {
             .collect();
         let mut status = format!("{verb} step {}", sc.step_no);
         if effects.is_empty() {
-            status.push_str("; Claude gets it when it tries again");
+            status.push_str("; the agent gets it when it tries again");
             sc.decided = Some(reply);
             self.steps.retry.push((*sc, self.now));
         }

@@ -180,7 +180,7 @@ impl AskState {
 fn shown_question(question: &str) -> &str {
     match question {
         WHERE_ARE_WE => "Where are we?",
-        SUMMARISE => "The latest turn, summed up by Haiku",
+        SUMMARISE => "The latest turn, summed up",
         _ => question,
     }
 }
@@ -445,6 +445,12 @@ session list."
     pub(crate) fn open_btw(&mut self) {
         if !self.practice_agents.is_empty() {
             self.set_status("The tour's sessions are made up: /btw works on real ones");
+            return;
+        }
+        let asked = self.queue.current().map(|c| c.agent.clone());
+        if let Some(agent) = asked.or_else(|| self.picked.clone())
+            && !self.runs_claude(&agent, "/btw")
+        {
             return;
         }
         if !matches!(self.overlay, Some(Overlay::Ask(_))) {
@@ -877,10 +883,7 @@ mod tests {
         }));
         assert!(haiku_fork(&press(&mut a, KeyCode::Char('r'))));
         let screen = crate::ui::tests::render(&a, 100, 30);
-        assert!(
-            screen.contains("The latest turn, summed up by Haiku"),
-            "{screen}"
-        );
+        assert!(screen.contains("The latest turn, summed up"), "{screen}");
     }
 
     #[test]

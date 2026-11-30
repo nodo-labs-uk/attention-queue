@@ -49,7 +49,10 @@ pub fn render(
                 bold,
             ));
             head.push(Line::styled(
-                "Claude gave no description. m shows the raw input.",
+                format!(
+                    "{} gave no description. m shows the raw input.",
+                    app.agent_kind(&card.agent).name()
+                ),
                 dim,
             ));
         }

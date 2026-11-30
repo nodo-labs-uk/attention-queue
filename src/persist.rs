@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::app::App;
 use crate::config::{Paths, write_atomic};
 use crate::git::FileDiff;
-use crate::model::{CardKind, Checkout, Mode};
+use crate::model::{AgentKind, CardKind, Checkout, Mode};
 use crate::quiz::{Answer, Question, QuizCard, QuizState, Verdict};
 use crate::review::{Comment, LastRound};
 
@@ -46,6 +46,13 @@ pub struct OpenSession {
     pub window: String,
     pub dir: PathBuf,
     pub session_id: String,
+    /// The agent it ran: Claude Code in a file saved before aq knew others.
+    #[serde(default, skip_serializing_if = "is_claude")]
+    pub agent: AgentKind,
+}
+
+fn is_claude(agent: &AgentKind) -> bool {
+    *agent == AgentKind::Claude
 }
 
 /// The saved quizzes that still read; one saved in an older form is

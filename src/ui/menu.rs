@@ -70,7 +70,7 @@ pub fn render(frame: &mut Frame, area: Rect, app: &App, card: &Card, mc: &MenuCa
     let inner = super::confirm::card_box(
         frame,
         area,
-        "Claude Code asks",
+        &format!("{} asks", app.agent_kind(&card.agent).product()),
         (width as u16, height as u16),
         t,
     );

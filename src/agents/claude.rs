@@ -69,6 +69,10 @@ pub fn list_claude_procs() -> Result<Vec<ClaudeProc>> {
             .with_context(|| format!("reading {}", path.to_string_lossy()))?;
         return parse_agents_json(&text);
     }
+    // Without Claude Code there are none: the other agents' sessions still list.
+    if !crate::config::on_path("claude") {
+        return Ok(Vec::new());
+    }
     let mut cmd = Command::new("claude");
     cmd.args(["agents", "--json"]);
     let (status, out, _) =

@@ -182,18 +182,20 @@ pub fn draw(frame: &mut Frame, app: &App, hl: &mut Highlighter) {
             input::render(frame, body, &d.input, &title, t);
         }
         Some(Overlay::StepReason(d)) => {
+            let name = app.current_agent_name();
             let title = if d.change {
-                "Ask Claude for a different change"
+                format!("Ask {name} for a different change")
             } else {
-                "Reject: tell Claude why"
+                format!("Reject: tell {name} why")
             };
-            input::render(frame, body, &d.input, title, t);
+            input::render(frame, body, &d.input, &title, t);
         }
         Some(Overlay::OwnAnswer(d)) => {
             input::render(frame, body, &d.input, "Answer in your own words", t);
         }
         Some(Overlay::Deny(d)) => {
-            input::render(frame, body, &d.input, "Deny: tell Claude why", t);
+            let title = format!("Deny: tell {} why", app.current_agent_name());
+            input::render(frame, body, &d.input, &title, t);
         }
         Some(Overlay::Search(list)) => step::render_search(frame, body, list, t),
         Some(Overlay::Reader(r)) => reader::render(frame, body, r, t),
@@ -316,7 +318,9 @@ pub fn draw(frame: &mut Frame, app: &App, hl: &mut Highlighter) {
                 window::Height::Short,
             );
         }
-        Some(Overlay::NewSession(d)) => new_session::render(frame, body, d, t),
+        Some(Overlay::NewSession(d)) => {
+            new_session::render(frame, body, d, app.starts.name(), t);
+        }
         Some(Overlay::Workspace(d)) => workspace::render(frame, body, d, &app.config.workspaces, t),
         Some(Overlay::PrFinder(f)) => pr::render(frame, body, f, t),
         Some(Overlay::PrSubmit { card, event, input }) => {
@@ -365,7 +369,11 @@ pub fn card_header(app: &App, card: &Card) -> Vec<Line<'static>> {
     if let Some(q) = app.question_of(&card.agent) {
         // Sending from this card answers it; its own card has it in full.
         lines.push(Line::styled(
-            format!("Claude asks: {}", q.ask_line()),
+            format!(
+                "{} asks: {}",
+                app.agent_kind(&card.agent).name(),
+                q.ask_line()
+            ),
             Style::new().fg(t.hi).add_modifier(Modifier::BOLD),
         ));
     }

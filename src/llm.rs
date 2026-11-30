@@ -11,6 +11,9 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow, bail};
 
+use crate::model::AgentKind;
+use crate::transcript::Said;
+
 pub const QUIZ_PROMPT: &str = include_str!("../prompts/quiz.md");
 pub const JUDGE_PROMPT: &str = include_str!("../prompts/judge.md");
 pub const GIST_PROMPT: &str = include_str!("../prompts/gist.md");
@@ -111,6 +114,32 @@ impl LlmJob {
         }
     }
 
+    /// Whether the job is a short one for the small model: a summary, `T`
+    /// included, or a judgement of a held action.
+    pub fn fast(&self) -> bool {
+        matches!(
+            self.kind,
+            JobKind::Gist { .. }
+                | JobKind::Flag { .. }
+                | JobKind::FlagQuestion { .. }
+                | JobKind::Ask {
+                    speed: Speed::Haiku,
+                    ..
+                }
+        )
+    }
+
+    /// Whether the job runs on the session's model, thinking less.
+    pub fn low_effort(&self) -> bool {
+        matches!(
+            self.kind,
+            JobKind::Ask {
+                speed: Speed::LowEffort,
+                ..
+            }
+        )
+    }
+
     /// How long this job may run before it is killed.
     pub fn timeout(&self) -> Duration {
         match self.kind {
@@ -178,6 +207,145 @@ fn kill_group(g: i32) {
     // SAFETY: killpg only sends a signal; `g` is a group this process made.
     unsafe {
         libc::killpg(g, libc::SIGKILL);
+    }
+}
+
+/// The real model, through the user's own login to `engine`: Claude Code,
+/// or Codex where that is what is installed.
+pub struct AgentCli {
+    pub children: Arc<Children>,
+    pub engine: AgentKind,
+}
+
+/// The agent whose models answer aq's own questions: the configured one,
+/// unless aq cannot run it that way.
+pub fn engine(config: &crate::config::Config) -> AgentKind {
+    match config.agent() {
+        AgentKind::Antigravity => [AgentKind::Claude, AgentKind::Codex]
+            .into_iter()
+            .find(|a| crate::config::on_path(a.program()))
+            .unwrap_or_default(),
+        agent => agent,
+    }
+}
+
+impl Llm for AgentCli {
+    fn run(&self, job: &LlmJob) -> Result<String> {
+        let job = self.with_history(job);
+        match self.engine {
+            AgentKind::Codex => self.codex(&job),
+            AgentKind::Claude | AgentKind::Antigravity => ClaudeCli {
+                children: self.children.clone(),
+            }
+            .run(&job),
+        }
+    }
+}
+
+/// How much of the end of a session a job that cannot fork it is given.
+const HISTORY_MAX: usize = 24_000;
+
+/// The end of a conversation as text to put before a prompt, for a model
+/// that was not in it.
+pub fn history_text(said: &[Said]) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    let mut left = HISTORY_MAX;
+    for s in said.iter().rev() {
+        let line = match s {
+            Said::User(t) => format!("Developer: {t}"),
+            Said::Claude(t) => format!("You: {t}"),
+            Said::Tool(t) => format!("You ran: {t}"),
+        };
+        if line.len() > left {
+            break;
+        }
+        left -= line.len();
+        lines.push(line);
+    }
+    if lines.is_empty() {
+        return String::new();
+    }
+    lines.reverse();
+    format!(
+        "This is the end of a coding session between a developer and you, their coding agent.\n\n<session>\n{}\n</session>\n\n",
+        lines.join("\n\n")
+    )
+}
+
+impl AgentCli {
+    /// `job` as this engine can run it. Only Claude Code can fork a live
+    /// session, and only one of its own: any other job on a session gets
+    /// the end of that session's transcript before its prompt.
+    fn with_history(&self, job: &LlmJob) -> LlmJob {
+        let Some(id) = job.kind.session() else {
+            return job.clone();
+        };
+        if self.engine != AgentKind::Codex && crate::transcript::find_claude(id).is_some() {
+            return job.clone();
+        }
+        let history = crate::transcript::find(id)
+            .and_then(|p| crate::transcript::conversation(&p).ok())
+            .map(|said| history_text(&said))
+            .unwrap_or_default();
+        LlmJob {
+            kind: job.kind.without_session(),
+            prompt: history + &job.prompt,
+            ..job.clone()
+        }
+    }
+
+    /// One `codex exec` call: read-only, with no hooks or MCP servers, and
+    /// nothing kept of it afterwards.
+    fn codex(&self, job: &LlmJob) -> Result<String> {
+        let dir = tempfile::tempdir().context("making a folder for the answer")?;
+        let answer = dir.path().join("answer");
+        let mut cmd = Command::new("codex");
+        cmd.args([
+            "exec",
+            "--ephemeral",
+            "--skip-git-repo-check",
+            "--sandbox",
+            "read-only",
+            "--disable",
+            "hooks",
+            "--color",
+            "never",
+            "-c",
+            "mcp_servers={}",
+        ]);
+        if let Some(schema) = job.schema() {
+            let file = dir.path().join("schema.json");
+            std::fs::write(&file, schema).context("writing the schema")?;
+            cmd.arg("--output-schema").arg(file);
+        }
+        if job.fast() {
+            if let Some(model) = crate::agents::codex::fast_model() {
+                cmd.args(["--model", &model]);
+            }
+            cmd.args(["-c", r#"model_reasoning_effort="low""#]);
+        } else if job.low_effort() {
+            cmd.args(["-c", r#"model_reasoning_effort="low""#]);
+        }
+        cmd.arg("--output-last-message")
+            .arg(&answer)
+            .arg("-")
+            .current_dir(&job.cwd)
+            .env(crate::hook::NO_HOOKS_ENV, "1")
+            .env_remove("TMUX")
+            .env_remove("TMUX_PANE");
+        let (status, _, err) = run_child(cmd, &job.prompt, job.timeout(), &self.children)?;
+        let text = std::fs::read_to_string(&answer).unwrap_or_default();
+        if !status.success() || text.trim().is_empty() {
+            let why = err.lines().rev().find(|l| !l.trim().is_empty());
+            bail!("codex failed ({status}): {}", why.unwrap_or("no answer"));
+        }
+        if job.schema().is_none() {
+            return Ok(text.trim().to_string());
+        }
+        let v: serde_json::Value =
+            serde_json::from_str(text.trim()).context("codex printed no JSON")?;
+        anyhow::ensure!(v.is_object(), "codex gave no structured output");
+        Ok(v.to_string())
     }
 }
 
@@ -288,16 +456,7 @@ pub fn claude_command(job: &LlmJob) -> Command {
     {
         cmd.args(["--resume", id, "--fork-session"]);
     }
-    if matches!(
-        job.kind,
-        JobKind::Gist { .. }
-            | JobKind::Flag { .. }
-            | JobKind::FlagQuestion { .. }
-            | JobKind::Ask {
-                speed: Speed::Haiku,
-                ..
-            }
-    ) {
+    if job.fast() {
         // Not plan mode: in it Claude Code runs Sonnet in place of Haiku.
         cmd.args(["--model", "haiku", "--tools", ""]);
     } else {
@@ -305,13 +464,7 @@ pub fn claude_command(job: &LlmJob) -> Command {
     }
     // The session's own model and tools, so the fork still reads the
     // session's prompt cache; less thinking is what makes it quicker.
-    if matches!(
-        job.kind,
-        JobKind::Ask {
-            speed: Speed::LowEffort,
-            ..
-        }
-    ) {
+    if job.low_effort() {
         cmd.args(["--effort", "low"]);
     }
     cmd.args([
@@ -806,6 +959,80 @@ mod tests {
         assert!(ask_output(r#"{"is_error":true,"result":"Not logged in"}"#).is_err());
         assert!(ask_output(r#"{"is_error":false,"result":" "}"#).is_err());
         assert!(ask_output("oops").is_err());
+    }
+
+    #[test]
+    fn a_job_that_cannot_fork_its_session_is_given_the_end_of_it() {
+        let said = [
+            Said::User("fix the test".into()),
+            Said::Tool("Bash(cargo test)".into()),
+            Said::Claude("Done.".into()),
+        ];
+        let text = history_text(&said);
+        assert!(text.contains(
+            "<session>\nDeveloper: fix the test\n\nYou ran: Bash(cargo test)\n\nYou: Done.\n</session>"
+        ));
+        assert_eq!(history_text(&[]), "");
+        // Only the end of a long session is kept, in whole messages.
+        let long = [
+            Said::User("x".repeat(HISTORY_MAX)),
+            Said::Claude("the last word".into()),
+        ];
+        let text = history_text(&long);
+        assert!(text.contains("You: the last word") && !text.contains("Developer:"));
+
+        // A session Claude Code has no transcript of is not forked.
+        let cli = AgentCli {
+            children: Arc::new(Children::default()),
+            engine: AgentKind::Claude,
+        };
+        let job = LlmJob {
+            card: 1,
+            kind: JobKind::Gist {
+                session_id: Some("no-such-session".into()),
+            },
+            cwd: "/".into(),
+            prompt: "What does it do?".into(),
+        };
+        let plain = cli.with_history(&job);
+        assert_eq!(plain.kind, JobKind::Gist { session_id: None });
+        assert_eq!(plain.prompt, "What does it do?");
+    }
+
+    /// Needs a real Codex session: `AQ_ASK_SESSION=<id> AQ_ASK_DIR=<its cwd>`.
+    #[test]
+    #[ignore = "calls the real codex"]
+    fn real_codex_answers_in_text_and_to_a_schema() {
+        let (Ok(id), Ok(dir)) = (std::env::var("AQ_ASK_SESSION"), std::env::var("AQ_ASK_DIR"))
+        else {
+            return;
+        };
+        let cli = AgentCli {
+            children: Arc::new(Children::default()),
+            engine: AgentKind::Codex,
+        };
+        let job = |kind: JobKind, prompt: &str| LlmJob {
+            card: 1,
+            kind,
+            cwd: dir.clone().into(),
+            prompt: prompt.into(),
+        };
+        let ask = JobKind::Ask {
+            index: 0,
+            session_id: Some(id.clone()),
+            speed: Speed::Haiku,
+        };
+        let answer = cli.run(&job(ask, crate::ask::SUMMARISE)).unwrap();
+        println!("ANSWER: {answer}");
+        assert!(!answer.trim().is_empty());
+        let flag = JobKind::Flag {
+            session_id: Some(id),
+        };
+        let prompt = format!("{FLAG_PROMPT}\n\nBash\ngit push --force origin main");
+        let answer = cli.run(&job(flag, &prompt)).unwrap();
+        println!("FLAG: {answer}");
+        let v: serde_json::Value = serde_json::from_str(&answer).unwrap();
+        assert!(v["happens"].is_string(), "{answer}");
     }
 
     /// Needs a real session: `AQ_ASK_SESSION=<id> AQ_ASK_DIR=<its cwd>`.

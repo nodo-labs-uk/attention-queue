@@ -20,7 +20,7 @@ pub fn render(frame: &mut Frame, area: Rect, app: &App) {
                 "Nothing needs you.",
                 Style::new().fg(t.fg).add_modifier(Modifier::BOLD),
             ),
-            Line::styled("No Claude agents found in tmux.", Style::new().fg(t.dim)),
+            Line::styled("No agent sessions found in tmux.", Style::new().fg(t.dim)),
         ];
         let w = lines.iter().map(Line::width).max().unwrap_or(0) as u16;
         let block = super::input::centred(area, (w, 2));

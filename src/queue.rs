@@ -179,7 +179,7 @@ pub(crate) mod tests {
             checkout: Checkout(checkout.into()),
             agent: AgentId {
                 pane: format!("%{id}"),
-                claude_pid: id as u32,
+                pid: id as u32,
             },
             created: SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000 - age_secs),
             kind,

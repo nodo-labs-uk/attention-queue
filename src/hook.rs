@@ -10,9 +10,12 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
+use crate::agents::codex;
+use crate::agents::registry::{self, Record, State};
 use crate::config::current_uid;
 use crate::flag::candidate::{candidates, is_flag_tool};
 use crate::ipc::{HookReply, HookRequest};
+use crate::model::AgentKind;
 
 /// What a step-mode edit with no answer tells the agent.
 pub const WAITING_REASON: &str = "Waiting for human review in aq. Try this edit again shortly.";
@@ -26,17 +29,51 @@ pub const DEFAULT_DEADLINE_SECS: u64 = 3570;
 /// The most a PostToolUse hook spends handing its report to aq.
 const POST_TOOL_WAIT: Duration = Duration::from_secs(2);
 
+/// Set for the model calls aq itself starts, so their hooks neither wait on
+/// aq nor list the call as a session.
+pub const NO_HOOKS_ENV: &str = "AQ_NO_HOOKS";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum HookEvent {
     PreTool,
     PostTool,
     Permission,
+    /// A session started.
+    Start,
+    /// A turn started.
+    Prompt,
+    /// A turn ended.
+    Stop,
+    /// The session ended.
+    End,
+}
+
+impl HookEvent {
+    /// What the event says its session is doing now; `None` for a tool's
+    /// event, and `Some(None)` when the session is over.
+    fn session_state(self) -> Option<Option<State>> {
+        match self {
+            HookEvent::Start => Some(Some(State::New)),
+            HookEvent::Prompt => Some(Some(State::Busy)),
+            HookEvent::Stop => Some(Some(State::Idle)),
+            HookEvent::End => Some(None),
+            HookEvent::PreTool | HookEvent::PostTool | HookEvent::Permission => None,
+        }
+    }
 }
 
 /// Runs the hook against the configured socket, with `$TMUX_PANE` as the pane.
-pub fn run_hook(event: HookEvent, stdin: impl Read, deadline: Duration) -> Result<Option<String>> {
+pub fn run_hook(
+    agent: AgentKind,
+    event: HookEvent,
+    stdin: impl Read,
+    deadline: Duration,
+) -> Result<Option<String>> {
+    if std::env::var_os(NO_HOOKS_ENV).is_some() {
+        return Ok(quiet(agent, event));
+    }
     let socket = crate::config::paths().socket;
-    run_hook_with(&socket, tmux_pane, event, stdin, deadline)
+    run_agent_hook_with(&socket, tmux_pane, agent, event, stdin, deadline)
 }
 
 /// The tmux pane this runs in, if any: `$TMUX_PANE`, or else the pane
@@ -72,6 +109,19 @@ pub fn run_hook_with(
     socket: &Path,
     pane: impl FnOnce() -> Option<String>,
     event: HookEvent,
+    stdin: impl Read,
+    deadline: Duration,
+) -> Result<Option<String>> {
+    run_agent_hook_with(socket, pane, AgentKind::Claude, event, stdin, deadline)
+}
+
+/// `run_hook_with` for a hook of `agent`, whose input and answer have that
+/// agent's own form.
+pub fn run_agent_hook_with(
+    socket: &Path,
+    pane: impl FnOnce() -> Option<String>,
+    agent: AgentKind,
+    event: HookEvent,
     mut stdin: impl Read,
     deadline: Duration,
 ) -> Result<Option<String>> {
@@ -80,36 +130,133 @@ pub fn run_hook_with(
         .read_to_string(&mut input)
         .context("reading hook input")?;
     let input: Value = serde_json::from_str(&input).context("parsing hook input")?;
+    let input = match agent {
+        AgentKind::Antigravity => crate::agents::antigravity::hook_input(&input),
+        AgentKind::Claude | AgentKind::Codex => input,
+    };
+    if let Some(state) = event.session_state() {
+        // Claude Code lists its own sessions.
+        if agent != AgentKind::Claude
+            && let Some(pane) = pane()
+        {
+            let dir = registry::dir_beside(socket);
+            note_session(&dir, agent, &input, pane, state);
+        }
+        return Ok(quiet(agent, event));
+    }
     let tool_name = input["tool_name"].as_str().unwrap_or_default();
     let flag_tool = event == HookEvent::PreTool && is_flag_tool(tool_name);
     if flag_tool {
         match is_candidate(|| !candidates(tool_name, &input["tool_input"]).is_empty()) {
             // Ordinary commands are the common case: leave without contacting aq.
-            Some(false) => return Ok(None),
+            Some(false) => return Ok(quiet(agent, event)),
             Some(true) => {}
             // The check itself failed: silence must not let the call through.
-            None => return Ok(output(event, true, None)),
+            None => return Ok(output(agent, event, true, None)),
         }
     }
-    let req = request(event, &input, pane());
+    let pane = pane();
+    let requests: Vec<HookRequest> = tool_calls(agent, event, &input)
+        .into_iter()
+        .map(|(name, tool_input)| request(event, &input, &name, tool_input, pane.clone()))
+        .collect();
 
     if event == HookEvent::PostTool {
         // The tool already ran: report it and go, so nothing waits on aq.
-        send_only(socket, &req);
-        return Ok(None);
+        for req in &requests {
+            send_only(socket, req);
+        }
+        return Ok(quiet(agent, event));
     }
     let end = Instant::now() + deadline;
-    let reply = match connect(socket, deadline) {
-        // No aq of ours listening: Claude behaves as if there were no hook.
-        Connect::NoAq => return Ok(None),
-        Connect::TimedOut => None,
-        Connect::Connected(stream) => exchange(stream, &req, end),
-    };
-    // An option menu with no answer shows in the window as usual.
-    if reply.is_none() && input["tool_name"] == crate::choice::TOOL {
-        return Ok(None);
+    let mut last = Some(HookReply::NoDecision);
+    for req in &requests {
+        let wait = end.saturating_duration_since(Instant::now());
+        last = match connect(socket, wait) {
+            // No aq of ours listening: the agent behaves as if there were no hook.
+            Connect::NoAq => return Ok(quiet(agent, event)),
+            Connect::TimedOut => None,
+            Connect::Connected(stream) => exchange(stream, req, end),
+        };
+        // One refused or unanswered file of a patch stops all of it.
+        if !matches!(last, Some(HookReply::Allow | HookReply::NoDecision)) {
+            break;
+        }
     }
-    Ok(output(event, flag_tool, reply))
+    // An option menu with no answer shows in the window as usual.
+    if last.is_none() && input["tool_name"] == crate::choice::TOOL {
+        return Ok(quiet(agent, event));
+    }
+    Ok(output(agent, event, flag_tool, last))
+}
+
+/// The tool calls a hook's input stands for, each as the tool's name and
+/// its input. Codex changes several files with one patch; aq shows a file
+/// at a time, as it does Claude's edits.
+fn tool_calls(agent: AgentKind, event: HookEvent, input: &Value) -> Vec<(String, Value)> {
+    let tool_name = input["tool_name"].as_str().unwrap_or_default();
+    let tool_input = input.get("tool_input").cloned().unwrap_or(Value::Null);
+    let patch = tool_input["command"].as_str();
+    if agent == AgentKind::Codex
+        && tool_name == codex::PATCH_TOOL
+        && event != HookEvent::Permission
+        && let Some(patch) = patch
+    {
+        let cwd = Path::new(input["cwd"].as_str().unwrap_or("/"));
+        let applied = event == HookEvent::PostTool;
+        return codex::patch_edits(patch, cwd, applied, |file| {
+            std::fs::read_to_string(file).ok()
+        })
+        .into_iter()
+        .map(|(name, input)| (name.to_string(), input))
+        .collect();
+    }
+    vec![(tool_name.to_string(), tool_input)]
+}
+
+/// Saves what a session's own event says of it, or forgets the session
+/// when it is over (`state` is `None`).
+fn note_session(dir: &Path, agent: AgentKind, input: &Value, pane: String, state: Option<State>) {
+    let Some(state) = state else {
+        registry::forget(dir, &pane);
+        return;
+    };
+    let old = registry::load(dir, &pane).filter(|r| r.agent == agent);
+    let given = |key: &str| input[key].as_str().filter(|s| !s.is_empty());
+    let record = Record {
+        agent,
+        session_id: given("session_id")
+            .map(str::to_string)
+            .or_else(|| old.as_ref().map(|r| r.session_id.clone()))
+            .unwrap_or_default(),
+        transcript: given("transcript_path")
+            .map(Into::into)
+            .or_else(|| old.as_ref().and_then(|r| r.transcript.clone())),
+        cwd: given("cwd")
+            .map(Into::into)
+            .or_else(|| old.as_ref().map(|r| r.cwd.clone()))
+            .unwrap_or_default(),
+        pid: crate::agents::procs::agent_above(std::process::id(), agent.program()),
+        pane,
+        state,
+    };
+    // A session aq cannot list is only not shown: the agent goes on.
+    let _ = registry::save(dir, &record);
+}
+
+/// What a hook prints when aq has nothing to say. Codex wants JSON from a
+/// Stop hook, and Antigravity a decision from every PreToolUse hook: `allow`
+/// there leaves the call to its own rules, as silence does elsewhere.
+fn quiet(agent: AgentKind, event: HookEvent) -> Option<String> {
+    match (agent, event) {
+        (AgentKind::Claude, _) => None,
+        (AgentKind::Codex, HookEvent::Stop) => Some("{}".into()),
+        (AgentKind::Codex, _) => None,
+        (AgentKind::Antigravity, HookEvent::PreTool) => {
+            Some(json!({"decision": "allow"}).to_string())
+        }
+        (AgentKind::Antigravity, _) => Some("{}".into()),
+    }
 }
 
 /// Runs the candidate check, or `None` if it panicked.
@@ -182,38 +329,82 @@ fn send_only(socket: &Path, req: &HookRequest) {
     }
 }
 
-fn request(event: HookEvent, input: &Value, pane: Option<String>) -> HookRequest {
+/// What aq is asked about one call of `tool_name` with `tool_input`; the
+/// rest comes from the hook's `input`.
+fn request(
+    event: HookEvent,
+    input: &Value,
+    tool_name: &str,
+    tool_input: Value,
+    pane: Option<String>,
+) -> HookRequest {
     let s = |key: &str| input[key].as_str().unwrap_or_default().to_string();
-    let tool_input = input.get("tool_input").cloned().unwrap_or(Value::Null);
+    let tool_name = tool_name.to_string();
     match event {
-        HookEvent::PreTool => HookRequest::PreTool {
-            session_id: s("session_id"),
-            transcript_path: s("transcript_path"),
-            cwd: s("cwd"),
-            tool_name: s("tool_name"),
-            tool_use_id: s("tool_use_id"),
-            tool_input,
-            pane,
-        },
         HookEvent::PostTool => HookRequest::PostTool {
             session_id: s("session_id"),
             cwd: s("cwd"),
-            tool_name: s("tool_name"),
+            tool_name,
             tool_input,
         },
         HookEvent::Permission => HookRequest::Permission {
             session_id: s("session_id"),
             cwd: s("cwd"),
-            tool_name: s("tool_name"),
+            tool_name,
+            tool_input,
+            pane,
+        },
+        // A session's own events are dealt with before any request is made.
+        _ => HookRequest::PreTool {
+            session_id: s("session_id"),
+            transcript_path: s("transcript_path"),
+            cwd: s("cwd"),
+            tool_name,
+            tool_use_id: s("tool_use_id"),
             tool_input,
             pane,
         },
     }
 }
 
-/// The hook's stdout for a reply (`None` when no reply came).
-fn output(event: HookEvent, flag_tool: bool, reply: Option<HookReply>) -> Option<String> {
+/// The hook's stdout for a reply (`None` when no reply came), as `agent`
+/// reads it.
+fn output(
+    agent: AgentKind,
+    event: HookEvent,
+    flag_tool: bool,
+    reply: Option<HookReply>,
+) -> Option<String> {
+    let waiting = if flag_tool {
+        FLAG_WAITING_REASON
+    } else {
+        WAITING_REASON
+    };
+    match (agent, event, &reply) {
+        (AgentKind::Claude, ..) => {}
+        // Codex reads Claude Code's answers, but an `allow` of its own kind
+        // must come with a changed input: saying nothing lets the call run.
+        (
+            AgentKind::Codex,
+            HookEvent::PreTool,
+            Some(HookReply::Allow | HookReply::Answer { .. }),
+        ) => {
+            return None;
+        }
+        (AgentKind::Codex, ..) => {}
+        (AgentKind::Antigravity, HookEvent::PreTool, Some(HookReply::Deny { reason })) => {
+            return Some(json!({"decision": "deny", "reason": reason}).to_string());
+        }
+        // An edit or a flagged action with no answer is refused, never let through.
+        (AgentKind::Antigravity, HookEvent::PreTool, None) => {
+            return Some(json!({"decision": "deny", "reason": waiting}).to_string());
+        }
+        (AgentKind::Antigravity, ..) => return quiet(agent, event),
+    }
     let specific = match (event, reply) {
+        (HookEvent::Start | HookEvent::Prompt | HookEvent::Stop | HookEvent::End, _) => {
+            return quiet(agent, event);
+        }
         (HookEvent::PreTool, Some(HookReply::Allow)) => json!({
             "hookEventName": "PreToolUse",
             "permissionDecision": "allow",
@@ -365,8 +556,10 @@ mod tests {
         assert_eq!(is_candidate(|| true), Some(true));
         assert_eq!(is_candidate(|| false), Some(false));
         assert_eq!(is_candidate(|| panic!("bad parse")), None);
-        let v: Value =
-            serde_json::from_str(&output(HookEvent::PreTool, true, None).unwrap()).unwrap();
+        let v: Value = serde_json::from_str(
+            &output(AgentKind::Claude, HookEvent::PreTool, true, None).unwrap(),
+        )
+        .unwrap();
         assert_eq!(v["hookSpecificOutput"]["permissionDecision"], "deny");
         assert_eq!(
             v["hookSpecificOutput"]["permissionDecisionReason"],
@@ -396,5 +589,193 @@ mod tests {
             v["hookSpecificOutput"]["permissionDecisionReason"],
             WAITING_REASON
         );
+    }
+
+    /// A socket that answers each connection in turn with the next of
+    /// `replies`, and hands back the requests it was sent.
+    fn answering(
+        dir: &Path,
+        replies: Vec<HookReply>,
+    ) -> (std::path::PathBuf, mpsc::Receiver<HookRequest>) {
+        let socket = dir.join("aq.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            for reply in replies {
+                let Ok((stream, _)) = listener.accept() else {
+                    return;
+                };
+                let mut line = String::new();
+                let mut reader = BufReader::new(stream);
+                reader.read_line(&mut line).unwrap();
+                let _ = tx.send(serde_json::from_str(&line).unwrap());
+                let mut out = serde_json::to_string(&reply).unwrap();
+                out.push('\n');
+                let _ = reader.get_mut().write_all(out.as_bytes());
+            }
+        });
+        (socket, rx)
+    }
+
+    fn run_as(socket: &Path, agent: AgentKind, event: HookEvent, input: &Value) -> Option<String> {
+        run_agent_hook_with(
+            socket,
+            || Some("%7".into()),
+            agent,
+            event,
+            input.to_string().as_bytes(),
+            Duration::from_secs(5),
+        )
+        .unwrap()
+    }
+
+    fn patch(dir: &Path) -> Value {
+        std::fs::write(dir.join("a.txt"), "hello\nworld\n").unwrap();
+        json!({
+            "session_id": "s1",
+            "cwd": dir,
+            "tool_name": "apply_patch",
+            "tool_input": {"command": "*** Begin Patch\n*** Update File: a.txt\n@@\n-hello\n+HELLO\n*** Add File: b.txt\n+one\n*** End Patch"},
+        })
+    }
+
+    #[test]
+    fn a_codex_patch_is_asked_about_a_file_at_a_time() {
+        let dir = private_dir();
+        let (socket, asked) = answering(dir.path(), vec![HookReply::Allow, HookReply::Allow]);
+        let out = run_as(
+            &socket,
+            AgentKind::Codex,
+            HookEvent::PreTool,
+            &patch(dir.path()),
+        );
+        // Codex runs a call its hook says nothing about.
+        assert_eq!(out, None);
+        let asked: Vec<HookRequest> = asked.try_iter().collect();
+        let edits: Vec<(String, Value)> = asked
+            .into_iter()
+            .map(|r| match r {
+                HookRequest::PreTool {
+                    tool_name,
+                    tool_input,
+                    ..
+                } => (tool_name, tool_input),
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(edits.len(), 2);
+        assert_eq!(edits[0].0, "Write");
+        assert_eq!(edits[0].1["content"], "HELLO\nworld\n");
+        assert_eq!(edits[0].1["file_path"], json!(dir.path().join("a.txt")));
+        assert_eq!(edits[1].1["content"], "one\n");
+    }
+
+    #[test]
+    fn one_refused_file_refuses_the_whole_codex_patch() {
+        let dir = private_dir();
+        let deny = HookReply::Deny {
+            reason: "not this".into(),
+        };
+        let (socket, asked) = answering(dir.path(), vec![deny, HookReply::Allow]);
+        let out = run_as(
+            &socket,
+            AgentKind::Codex,
+            HookEvent::PreTool,
+            &patch(dir.path()),
+        )
+        .expect("a deny");
+        let v: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(v["hookSpecificOutput"]["permissionDecision"], "deny");
+        assert_eq!(
+            v["hookSpecificOutput"]["permissionDecisionReason"],
+            "not this"
+        );
+        assert_eq!(asked.try_iter().count(), 1, "the second file is not asked");
+    }
+
+    #[test]
+    fn a_sessions_own_events_keep_its_record() {
+        let dir = private_dir();
+        let socket = dir.path().join("aq.sock");
+        let sessions = registry::dir_beside(&socket);
+        let input = json!({
+            "session_id": "s1",
+            "transcript_path": "/h/.codex/sessions/2026/11/30/rollout-x-s1.jsonl",
+            "cwd": "/w",
+        });
+        // No aq is listening: the record is kept all the same.
+        let run = |event| run_as(&socket, AgentKind::Codex, event, &input);
+        assert_eq!(run(HookEvent::Start), None);
+        let record = registry::load(&sessions, "%7").unwrap();
+        assert_eq!((record.agent, record.state), (AgentKind::Codex, State::New));
+        assert_eq!(record.session_id, "s1");
+        assert_eq!(run(HookEvent::Prompt), None);
+        assert_eq!(registry::load(&sessions, "%7").unwrap().state, State::Busy);
+        // Codex wants JSON from a Stop hook.
+        assert_eq!(run(HookEvent::Stop), Some("{}".into()));
+        // An event that names no transcript keeps the one known.
+        let bare = json!({"session_id": "s1"});
+        run_as(&socket, AgentKind::Codex, HookEvent::Stop, &bare);
+        let record = registry::load(&sessions, "%7").unwrap();
+        assert_eq!(record.state, State::Idle);
+        assert!(record.transcript.is_some() && record.cwd == Path::new("/w"));
+        run(HookEvent::End);
+        assert_eq!(registry::load(&sessions, "%7"), None);
+        // Claude Code lists its own sessions: nothing is recorded for it.
+        run_as(&socket, AgentKind::Claude, HookEvent::Start, &input);
+        assert_eq!(registry::all(&sessions), []);
+    }
+
+    #[test]
+    fn antigravity_is_answered_in_its_own_words() {
+        let dir = private_dir();
+        let call = |command: &str| {
+            json!({
+                "conversationId": "c1",
+                "workspacePaths": ["/w"],
+                "toolCall": {"name": "run_command", "args": {"CommandLine": command}},
+            })
+        };
+        let run = |socket: &Path, event, command: &str| {
+            let out = run_as(socket, AgentKind::Antigravity, event, &call(command)).unwrap();
+            serde_json::from_str::<Value>(&out).unwrap()
+        };
+        // Every PreToolUse hook must decide: `allow` leaves it to its rules.
+        let missing = Path::new("/nonexistent-aq-dir/aq.sock");
+        assert_eq!(
+            run(missing, HookEvent::PreTool, "ls"),
+            json!({"decision": "allow"})
+        );
+        assert_eq!(
+            run(missing, HookEvent::PreTool, "git push"),
+            json!({"decision": "allow"})
+        );
+        assert_eq!(run(missing, HookEvent::PostTool, "ls"), json!({}));
+        // A flagged command is held, and refused with the reason given.
+        let deny = HookReply::Deny {
+            reason: "not now".into(),
+        };
+        let (socket, asked) = answering(dir.path(), vec![deny]);
+        assert_eq!(
+            run(&socket, HookEvent::PreTool, "git push origin main"),
+            json!({"decision": "deny", "reason": "not now"})
+        );
+        let HookRequest::PreTool {
+            session_id,
+            tool_name,
+            tool_input,
+            ..
+        } = asked.recv().unwrap()
+        else {
+            panic!("a pre-tool request");
+        };
+        assert_eq!((session_id.as_str(), tool_name.as_str()), ("c1", "Bash"));
+        assert_eq!(tool_input["command"], "git push origin main");
+        // With no answer it is refused, never let through.
+        let closing = private_dir();
+        let socket = closing_listener(closing.path());
+        let v = run(&socket, HookEvent::PreTool, "git push origin main");
+        assert_eq!(v["decision"], "deny");
+        assert_eq!(v["reason"], FLAG_WAITING_REASON);
     }
 }
