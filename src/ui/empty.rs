@@ -20,7 +20,7 @@ pub fn render(frame: &mut Frame, area: Rect, app: &App) {
                 "Nothing needs you.",
                 Style::new().fg(t.fg).add_modifier(Modifier::BOLD),
             ),
-            Line::styled("No Claude agents found in tmux.", Style::new().fg(t.dim)),
+            Line::styled("No coding agents found in tmux.", Style::new().fg(t.dim)),
         ];
         let w = lines.iter().map(Line::width).max().unwrap_or(0) as u16;
         let [col] = Layout::horizontal([Constraint::Length(w)])
@@ -69,7 +69,9 @@ fn tab_rows(app: &App, picked: &AgentId, width: u16) -> Vec<Line<'static>> {
             ));
         }
         let on = &a.id == picked;
-        let (dot, dot_fg) = if a.waiting {
+        let (dot, dot_fg) = if a.kind != crate::agents::AgentKind::Claude {
+            ("◇", t.dim)
+        } else if a.waiting {
             ("●", t.hi)
         } else {
             ("○", t.dim)
@@ -79,6 +81,9 @@ fn tab_rows(app: &App, picked: &AgentId, width: u16) -> Vec<Line<'static>> {
         let window = format!("{} {}", a.window_index, name);
         let project = visible(&agent_project(a));
         let mut label = format!(" {dot} {window}");
+        if a.kind != crate::agents::AgentKind::Claude {
+            label.push_str(&format!(" · {}", a.kind.label()));
+        }
         if project != name {
             label.push_str(&format!(" {project}"));
         }

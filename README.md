@@ -122,7 +122,7 @@ The ones worth knowing from day one:
 | `P` | sessions | switch its permission mode: auto, manual, accept edits or plan |
 | `Esc Esc` | sessions | stop it |
 
-Moving around works as in vim: `j` `k`, `Ctrl-d` `Ctrl-u`, `gg` `G`, `]c` `[c` for changes and `H` `L` for files.
+Moving around works as in vim: `j` `k`, `Ctrl-d` `Ctrl-u`, `gg` `G`, `]c` `[c` for changes and `H` `L` for files. `T` opens the current session in another coding agent.
 
 ## Compared with other tools
 

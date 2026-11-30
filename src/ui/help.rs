@@ -55,13 +55,14 @@ finished turn; the card on screen stays as it is.
   j/k        line                 Ctrl-d/Ctrl-u  half a page
   gg/G       first/last line      Ctrl-f/Ctrl-b  whole page
   {/} or [c/]c   previous/next change
-  H/L or [[/]]   previous/next file; tab also goes to the next one
-                 (on a step card, H/L and tab move between changes)
+  H/L or [[/]]   previous/next file; Tab also goes to the next one
+                  (on a step card, H/L and Tab move between changes)
+  T          open the current session in another coding agent
 
 # Review card
   c  comment     x  delete comment   s  send comments   a  approve all
   d  mark the file done: it is ticked and skipped   u  show done files again
-  j/k line   V range   ]c/[c change   H/L or tab file
+  j/k line   V range   ]c/[c change   H/L or Tab file
   v  split or unified view           r  whole branch or this round
   m  Markdown as written, or as read (the default)
   f  hide or show the file list (remembered)
@@ -69,12 +70,12 @@ finished turn; the card on screen stays as it is.
 
 # Step card
   y  allow   n  reject with a reason   e  ask for a different change
-  j/k move   H/L or tab change   za fold   zR unfold all
+  j/k move   H/L or Tab change   za fold   zR unfold all
   w/b word   gd find the word in the project   m raw input
 
 # Shell change card
   y  keep the change   u  ask Claude to undo it
-  j/k line   ]c/[c change   H/L or tab file   v view   f file list
+  j/k line   ]c/[c change   H/L or Tab file   v view   f file list
 
 # Permission card
   y  allow (once you have scrolled to the end)   n  deny with a reason
@@ -130,6 +131,8 @@ session is the one picked.
   p      ask an idle session to open a PR (/create-pr) and go there
   m      switch an idle session's model: f fable, o opus, s sonnet, h haiku
          (/model, which also makes it the default for new sessions)
+  T      open its work in another agent: c Claude Code, x Codex,
+         a Antigravity. The current session stays open.
   P      switch its permission mode: a auto, m manual, e accept edits,
          p plan (presses Shift+Tab in the session until it shows)
   ?  W  ask it a side question, or where it is up to; a copy of the

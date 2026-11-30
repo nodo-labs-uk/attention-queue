@@ -17,8 +17,8 @@ use tokio::sync::mpsc::{UnboundedSender, channel, unbounded_channel};
 use tokio::sync::oneshot;
 use tokio::time::Instant;
 
-use crate::agents::{self, AgentConn};
-use crate::app::{App, Effect, MouseKind, Msg, ReviewRequest};
+use crate::agents::{self, AgentConn, AgentKind};
+use crate::app::{App, Effect, HandoffTarget, MouseKind, Msg, ReviewRequest};
 use crate::config::{Config, Paths};
 use crate::edit::apply_edit;
 use crate::git;
@@ -500,6 +500,23 @@ fn apply(
             Effect::Interrupt { pane } => Job::Interrupt(pane),
             Effect::Redraw { pane } => Job::Redraw(pane),
             Effect::SwitchModel { agent, model } => Job::SwitchModel(agent, model),
+            Effect::Handoff {
+                session,
+                window,
+                dir,
+                session_id,
+                source_pane,
+                source_kind,
+                target,
+            } => Job::Handoff {
+                session,
+                window,
+                dir,
+                session_id,
+                source_pane,
+                source_kind,
+                target,
+            },
             Effect::SetPermissionMode { agent, mode } => Job::SetPermissionMode(agent, mode),
             Effect::NewSession {
                 dir,
@@ -681,6 +698,15 @@ enum Job {
     Interrupt(String),
     Redraw(String),
     SwitchModel(AgentId, &'static str),
+    Handoff {
+        session: String,
+        window: String,
+        dir: PathBuf,
+        session_id: String,
+        source_pane: String,
+        source_kind: AgentKind,
+        target: HandoffTarget,
+    },
     SetPermissionMode(AgentId, &'static str),
     Shell(PathBuf, String, Option<String>),
     Btw {
@@ -957,6 +983,31 @@ fn spawn_effect_worker(
                             ))
                         })
                 }
+                Job::Handoff {
+                    session,
+                    window,
+                    dir,
+                    session_id,
+                    source_pane,
+                    source_kind,
+                    target,
+                } => crate::agents::tmux::handoff_in(
+                    &session,
+                    &window,
+                    &dir,
+                    &session_id,
+                    &source_pane,
+                    source_kind,
+                    target,
+                )
+                .and_then(|pane| crate::permission::go_to_window(&pane, &[]))
+                .err()
+                .map(|e| {
+                    Msg::EffectFailed(format!(
+                        "Could not open {window} in {}: {e:#}",
+                        target.label()
+                    ))
+                }),
                 Job::SetPermissionMode(agent, mode) => {
                     crate::agents::tmux::set_permission_mode(&agent.pane, mode, &[])
                         .err()

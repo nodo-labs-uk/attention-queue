@@ -7,7 +7,8 @@ use anyhow::{Context, Result};
 
 use super::claude::{ClaudeProc, list_claude_procs};
 use super::procs::{is_ancestor, pid_alive};
-use super::{Agent, AgentConn, checkout_of};
+use super::{Agent, AgentConn, AgentKind, AgentStatus, InputBox, checkout_of};
+use crate::app::HandoffTarget;
 use crate::model::AgentId;
 
 pub const LIST_PANES_FORMAT: &str = "#{session_name}|#{window_index}|#{window_name}|#{pane_id}|#{pane_pid}|#{pane_current_command}|#{pane_current_path}|#{@claude_waiting}";
@@ -109,6 +110,21 @@ impl TmuxConn {
         Ok(parse_list_panes(&out))
     }
 
+    /// Windows opened by aq for other coding agents, with their original
+    /// Claude session ID retained for later handoffs.
+    fn list_handoffs(&self) -> Result<Vec<(String, AgentKind, String)>> {
+        let mut cmd = self.cmd();
+        cmd.args([
+            "list-panes",
+            "-a",
+            "-F",
+            "#{pane_id}|#{@aq_handoff_kind}|#{@aq_handoff_source}",
+        ]);
+        let (status, out, err) = super::run_for(cmd, "", TMUX_TIMEOUT)?;
+        anyhow::ensure!(status.success(), "tmux list-panes failed: {}", err.trim());
+        Ok(parse_handoff_panes(&out))
+    }
+
     /// Runs tmux with `args` and `input` on stdin, for at most `TMUX_TIMEOUT`.
     fn run(&self, args: &[&str], input: &str) -> Result<()> {
         let mut cmd = self.cmd();
@@ -148,6 +164,23 @@ impl TmuxConn {
     }
 }
 
+fn parse_handoff_panes(out: &str) -> Vec<(String, AgentKind, String)> {
+    out.lines()
+        .filter_map(|line| {
+            let mut fields = line.splitn(3, '|');
+            let pane = fields.next()?;
+            let kind = match fields.next()? {
+                "codex" => AgentKind::Codex,
+                "agy" => AgentKind::Antigravity,
+                _ => return None,
+            };
+            let source = fields.next()?.trim();
+            crate::llm::valid_session_id(source)
+                .then(|| (pane.to_string(), kind, source.to_string()))
+        })
+        .collect()
+}
+
 /// Joins each claude process to the pane whose `pane_pid` is itself or an
 /// ancestor of it. A claude started under another (by a hook or a tool,
 /// as `claude -p`) is part of that session, not a session of its own.
@@ -172,6 +205,7 @@ fn join(
                 pane: pane.pane_id.clone(),
                 claude_pid: p.pid,
             },
+            kind: AgentKind::Claude,
             session: pane.session.clone(),
             window_index: pane.window_index,
             window_name: pane.window_name.clone(),
@@ -187,6 +221,40 @@ fn join(
         });
     }
     agents
+}
+
+fn join_handoffs(
+    panes: &[Pane],
+    agents: &mut Vec<Agent>,
+    handoffs: Vec<(String, AgentKind, String)>,
+) {
+    for (pane_id, kind, source_id) in handoffs {
+        if agents.iter().any(|a| a.id.pane == pane_id) {
+            continue;
+        }
+        let Some(pane) = panes.iter().find(|p| p.pane_id == pane_id) else {
+            continue;
+        };
+        agents.push(Agent {
+            id: AgentId {
+                pane: pane_id,
+                claude_pid: pane.pane_pid,
+            },
+            kind,
+            session: pane.session.clone(),
+            window_index: pane.window_index,
+            window_name: pane.window_name.clone(),
+            cwd: pane.cwd.clone(),
+            checkout: checkout_of(&pane.cwd),
+            session_id: source_id,
+            status: AgentStatus::Unknown,
+            waiting: false,
+            input: InputBox::Unseen,
+            permission_mode: None,
+            suggestion: None,
+            last_prompt: None,
+        });
+    }
 }
 
 /// How often, and (times `SENT_CHECKS`) how long, the input box is read
@@ -254,13 +322,14 @@ impl AgentConn for TmuxConn {
         let panes = self.list_panes()?;
         let procs = self.procs(&panes)?;
         let mut agents = join(&panes, &procs, is_ancestor);
+        join_handoffs(&panes, &mut agents, self.list_handoffs()?);
         let server: Vec<&str> = self
             .socket
             .as_deref()
             .map(|s| vec!["-L", s])
             .unwrap_or_default();
         // Every session's footer, for the permission mode on its tab.
-        for a in &mut agents {
+        for a in agents.iter_mut().filter(|a| a.kind == AgentKind::Claude) {
             if let Ok(screen) = capture_pane(&a.id.pane, &server) {
                 a.permission_mode = permission_mode_on(&screen);
             }
@@ -270,14 +339,14 @@ impl AgentConn for TmuxConn {
         // session that has not had a turn yet shows.
         for a in agents
             .iter_mut()
-            .filter(|a| a.waiting || a.status == super::AgentStatus::Idle)
+            .filter(|a| a.kind == AgentKind::Claude && (a.waiting || a.status == AgentStatus::Idle))
         {
             if let Ok(screen) = self.capture_styled(&a.id.pane) {
                 a.input = super::read_input_box(&screen);
                 a.suggestion = super::read_suggestion(&screen);
             }
         }
-        for a in &mut agents {
+        for a in agents.iter_mut().filter(|a| a.kind == AgentKind::Claude) {
             a.last_prompt = crate::transcript::last_prompt_at(&a.session_id);
         }
         Ok(agents)
@@ -647,6 +716,120 @@ pub fn resume_claude_in(s: &crate::persist::OpenSession) -> Result<String> {
     window_in(&s.tmux_session, Some(&s.window), &s.dir, &command)
 }
 
+/// Opens a new agent beside a Claude session. Claude can fork its native
+/// history; other CLIs receive a bounded excerpt and the transcript path.
+pub fn handoff_in(
+    session: &str,
+    window: &str,
+    dir: &Path,
+    session_id: &str,
+    source_pane: &str,
+    source_kind: AgentKind,
+    target: HandoffTarget,
+) -> Result<String> {
+    anyhow::ensure!(
+        crate::llm::valid_session_id(session_id),
+        "invalid source session ID"
+    );
+    let binary = match target {
+        HandoffTarget::Claude => "claude",
+        HandoffTarget::Codex => "codex",
+        HandoffTarget::Antigravity => "agy",
+    };
+    let mut check = Command::new("sh");
+    check.args(["-lc", &format!("command -v {binary}")]);
+    let (status, _, _) = super::run_for(check, "", TMUX_TIMEOUT)?;
+    anyhow::ensure!(
+        status.success(),
+        "{binary} is not installed or is not on PATH"
+    );
+    let screen = (source_kind != AgentKind::Claude)
+        .then(|| capture_handoff_screen(source_pane))
+        .transpose()?;
+    let command = handoff_command(target, session_id, source_kind, screen.as_deref())?;
+    let name = format!("{window}-{binary}");
+    let pane = window_in(session, Some(&name), dir, &command)?;
+    if target != HandoffTarget::Claude {
+        let conn = TmuxConn::default();
+        conn.run(
+            &["set-option", "-p", "-t", &pane, "@aq_handoff_kind", binary],
+            "",
+        )?;
+        conn.run(
+            &[
+                "set-option",
+                "-p",
+                "-t",
+                &pane,
+                "@aq_handoff_source",
+                session_id,
+            ],
+            "",
+        )?;
+    }
+    Ok(pane)
+}
+
+fn handoff_command(
+    target: HandoffTarget,
+    session_id: &str,
+    source_kind: AgentKind,
+    screen: Option<&str>,
+) -> Result<String> {
+    if target == HandoffTarget::Claude {
+        let command = format!("claude --resume {} --fork-session", shell_quote(session_id));
+        return Ok(match screen {
+            Some(screen) => format!(
+                "{command} {}",
+                shell_quote(&recent_screen_context(source_kind, screen))
+            ),
+            None => command,
+        });
+    }
+    let path = crate::transcript::find(session_id)
+        .ok_or_else(|| anyhow::anyhow!("Claude transcript {session_id} was not found"))?;
+    let said = crate::transcript::conversation(&path)
+        .with_context(|| format!("reading {}", path.display()))?;
+    let mut prompt = crate::transcript::handoff_prompt(&path, &said);
+    if let Some(screen) = screen {
+        prompt.push_str("\n\n");
+        prompt.push_str(&recent_screen_context(source_kind, screen));
+    }
+    Ok(cli_handoff_command(target, &prompt))
+}
+
+fn recent_screen_context(source_kind: AgentKind, screen: &str) -> String {
+    let recent: String = screen
+        .chars()
+        .rev()
+        .take(6_000)
+        .collect::<String>()
+        .chars()
+        .rev()
+        .collect();
+    format!(
+        "The work then continued in {}. Its latest terminal output follows. \
+         Check the working tree and ask for clarification if important context is missing:\n\n{recent}",
+        source_kind.label()
+    )
+}
+
+fn cli_handoff_command(target: HandoffTarget, prompt: &str) -> String {
+    match target {
+        HandoffTarget::Codex => format!("codex {}", shell_quote(prompt)),
+        HandoffTarget::Antigravity => format!("agy -i {}", shell_quote(prompt)),
+        HandoffTarget::Claude => unreachable!(),
+    }
+}
+
+fn capture_handoff_screen(pane: &str) -> Result<String> {
+    let mut cmd = Command::new("tmux");
+    cmd.args(["capture-pane", "-p", "-S", "-200", "-t", pane]);
+    let (status, out, err) = super::run_for(cmd, "", TMUX_TIMEOUT)?;
+    anyhow::ensure!(status.success(), "could not read {pane}: {}", err.trim());
+    Ok(strip_controls(&out))
+}
+
 /// Runs `command` in `dir` in tmux session `session`, as a new window
 /// named `name`, or as the session's first if there is no such session.
 fn window_in(session: &str, name: Option<&str>, dir: &Path, command: &str) -> Result<String> {
@@ -934,6 +1117,61 @@ mod tests {
             "claude 'fix it' --worktree"
         );
         assert_eq!(claude_command(None, true), "claude --worktree");
+    }
+
+    #[test]
+    fn handoff_commands_quote_prompts_and_fork_claude_history() {
+        assert_eq!(
+            handoff_command(
+                HandoffTarget::Claude,
+                "it's-a-session",
+                AgentKind::Claude,
+                None
+            )
+            .unwrap(),
+            r"claude --resume 'it'\''s-a-session' --fork-session"
+        );
+        let from_codex = handoff_command(
+            HandoffTarget::Claude,
+            "source-1",
+            AgentKind::Codex,
+            Some("Applied the fix"),
+        )
+        .unwrap();
+        assert!(from_codex.starts_with("claude --resume 'source-1' --fork-session '"));
+        assert!(from_codex.contains("Applied the fix"));
+        assert_eq!(
+            cli_handoff_command(HandoffTarget::Codex, "fix it's bug"),
+            r"codex 'fix it'\''s bug'"
+        );
+        assert_eq!(
+            cli_handoff_command(HandoffTarget::Antigravity, "fix it's bug"),
+            r"agy -i 'fix it'\''s bug'"
+        );
+    }
+
+    #[test]
+    fn handoff_panes_are_recognised_from_tmux_options() {
+        assert_eq!(
+            parse_handoff_panes("%1||\n%2|codex|source-1\n%3|agy|source-2\n%4|other|x\n"),
+            vec![
+                ("%2".into(), AgentKind::Codex, "source-1".into()),
+                ("%3".into(), AgentKind::Antigravity, "source-2".into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn discovered_handoff_becomes_a_selectable_agent_once() {
+        let panes = parse_list_panes("main|2|api-codex|%2|123|codex|/tmp|\n");
+        let handoffs = vec![("%2".into(), AgentKind::Codex, "source-1".into())];
+        let mut agents = Vec::new();
+        join_handoffs(&panes, &mut agents, handoffs.clone());
+        join_handoffs(&panes, &mut agents, handoffs);
+        assert_eq!(agents.len(), 1);
+        assert_eq!(agents[0].kind, AgentKind::Codex);
+        assert_eq!(agents[0].session_id, "source-1");
+        assert_eq!(agents[0].id.pane, "%2");
     }
 
     #[test]

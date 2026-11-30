@@ -4,7 +4,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
-use crate::agents::{Agent, AgentStatus, InputBox};
+use crate::agents::{Agent, AgentKind, AgentStatus, InputBox};
 use crate::config::Config;
 use crate::git::{FileDiff, GrepHit};
 use crate::ipc::{HookReply, HookRequest};
@@ -289,6 +289,16 @@ pub enum Effect {
         agent: AgentId,
         model: &'static str,
     },
+    /// Open this session's work and conversation in another coding agent.
+    Handoff {
+        session: String,
+        window: String,
+        dir: PathBuf,
+        session_id: String,
+        source_pane: String,
+        source_kind: AgentKind,
+        target: HandoffTarget,
+    },
     /// Press Shift+Tab in a session until its footer shows `mode`.
     SetPermissionMode {
         agent: AgentId,
@@ -385,6 +395,8 @@ pub enum Overlay {
     Trust,
     /// `m` on the empty screen: choosing a model for an agent.
     Model(AgentId),
+    /// `T`: choose a coding agent for a handoff.
+    Handoff(AgentId),
     /// Picking a session's permission mode.
     PermissionMode(AgentId),
 }
@@ -536,6 +548,29 @@ pub const MODELS: [(char, &str); 4] = [
     ('o', "opus"),
     ('s', "sonnet"),
     ('h', "haiku"),
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HandoffTarget {
+    Claude,
+    Codex,
+    Antigravity,
+}
+
+impl HandoffTarget {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Claude => "Claude Code",
+            Self::Codex => "Codex",
+            Self::Antigravity => "Antigravity",
+        }
+    }
+}
+
+pub const HANDOFF_TARGETS: [(char, HandoffTarget); 3] = [
+    ('c', HandoffTarget::Claude),
+    ('x', HandoffTarget::Codex),
+    ('a', HandoffTarget::Antigravity),
 ];
 
 /// The keys that pick a permission mode, with the mode's name as
@@ -736,13 +771,22 @@ impl App {
             KeyCode::Char('g') => {
                 return vec![Effect::GoToWindow { pane: current.pane }];
             }
+            KeyCode::Char('x') => self.overlay = Some(Overlay::CloseAgent(current)),
+            KeyCode::Esc => return self.on_empty_esc(current),
+            _ if self
+                .agent(&current)
+                .is_some_and(|a| a.kind != AgentKind::Claude) =>
+            {
+                self.set_status(
+                    "Use the agent's window to interact with it; T opens another agent",
+                );
+                return Vec::new();
+            }
             KeyCode::Char('p') => return self.ask_for_pr(current),
             KeyCode::Char('b') => return self.open_btw(),
             KeyCode::Char('r') => return self.read_reply_fast(),
             KeyCode::Char('m') => self.open_model(current),
             KeyCode::Char('P') => self.overlay = Some(Overlay::PermissionMode(current)),
-            KeyCode::Esc => return self.on_empty_esc(current),
-            KeyCode::Char('x') => self.overlay = Some(Overlay::CloseAgent(current)),
             KeyCode::Enter | KeyCode::Char('i') => {
                 let suggestion = self.agent(&current).and_then(|a| a.suggestion.clone());
                 self.overlay = Some(Overlay::Prompt(PromptDraft {
@@ -979,6 +1023,13 @@ impl App {
         if !self.practice_agents.is_empty() {
             return Vec::new();
         }
+        if self
+            .picked_agent()
+            .is_some_and(|a| a.kind != AgentKind::Claude)
+        {
+            self.set_status("Open this agent's window to read its full conversation");
+            return Vec::new();
+        }
         if !up {
             self.live_scroll = self.live_scroll.saturating_sub(n);
             return Vec::new();
@@ -1190,6 +1241,47 @@ impl App {
             .map_or_else(|| agent.pane.clone(), |a| a.window_name.clone());
         self.set_status(format!("Switched {name} to {model}"));
         vec![Effect::SwitchModel { agent, model }]
+    }
+
+    fn on_handoff_key(&mut self, key: KeyEvent) -> Vec<Effect> {
+        let Some(Overlay::Handoff(id)) = &self.overlay else {
+            return Vec::new();
+        };
+        let id = id.clone();
+        let target = match key.code {
+            KeyCode::Esc | KeyCode::Char('q') => {
+                self.overlay = None;
+                return Vec::new();
+            }
+            KeyCode::Char(c) => match HANDOFF_TARGETS.iter().find(|(k, _)| *k == c) {
+                Some((_, target)) => *target,
+                None => return Vec::new(),
+            },
+            _ => return Vec::new(),
+        };
+        self.overlay = None;
+        let Some(agent) = self.agent(&id) else {
+            self.set_status("That session is no longer running");
+            return Vec::new();
+        };
+        let (session, window, dir, session_id, source_pane, source_kind) = (
+            agent.session.clone(),
+            agent.window_name.clone(),
+            agent.cwd.clone(),
+            agent.session_id.clone(),
+            agent.id.pane.clone(),
+            agent.kind,
+        );
+        self.set_status(format!("Opening {window} in {}", target.label()));
+        vec![Effect::Handoff {
+            session,
+            window,
+            dir,
+            session_id,
+            source_pane,
+            source_kind,
+            target,
+        }]
     }
 
     /// A mode's key presses Shift+Tab in the session until it is on; q or
@@ -1555,6 +1647,7 @@ impl App {
             Some(Overlay::Trust) => return self.on_trust_key(key),
             Some(Overlay::Workspace(_)) => return self.on_workspace_key(key),
             Some(Overlay::Model(_)) => return self.on_model_key(key),
+            Some(Overlay::Handoff(_)) => return self.on_handoff_key(key),
             Some(Overlay::PermissionMode(_)) => return self.on_permission_mode_key(key),
             Some(Overlay::Ask(_)) => return self.on_ask_key(key),
             Some(Overlay::Comment(_)) => {
@@ -1584,6 +1677,23 @@ impl App {
             .modifiers
             .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
         {
+            return Vec::new();
+        }
+        if key.code == KeyCode::Char('T') && self.overlay.is_none() {
+            let id = self
+                .queue
+                .current()
+                .map(|card| card.agent.clone())
+                .or_else(|| self.picked_agent().map(|agent| agent.id.clone()));
+            if let Some(id) = id {
+                if self.agent(&id).is_some() {
+                    self.overlay = Some(Overlay::Handoff(id));
+                } else {
+                    self.set_status("The session for this card is no longer running");
+                }
+            } else {
+                self.set_status("No session to open in another agent");
+            }
             return Vec::new();
         }
         match key.code {
@@ -1827,7 +1937,7 @@ impl App {
         self.reopening = false;
         let mut open: Vec<&Agent> = agents
             .iter()
-            .filter(|a| crate::llm::valid_session_id(&a.session_id))
+            .filter(|a| a.kind == AgentKind::Claude && crate::llm::valid_session_id(&a.session_id))
             .collect();
         open.sort_by(|a, b| (&a.session, a.window_index).cmp(&(&b.session, b.window_index)));
         let mut seen = BTreeSet::new();
@@ -2412,6 +2522,7 @@ pub(crate) mod tests {
                 pane: pane.into(),
                 claude_pid: window * 100,
             },
+            kind: AgentKind::Claude,
             session: "main".into(),
             window_index: window,
             window_name: name.into(),
@@ -3772,6 +3883,81 @@ pub(crate) mod tests {
         a.update(key('m'));
         assert_eq!(a.overlay, None);
         assert!(a.status_text().unwrap().contains("busy"));
+    }
+
+    #[test]
+    fn t_opens_a_handoff_picker_and_builds_the_selected_effect() {
+        let mut a = app();
+        a.agents = vec![agent("%1", 1, "api", "/w/api", true)];
+        a.picked = Some(a.agents[0].id.clone());
+        assert!(a.update(key('T')).is_empty());
+        assert_eq!(a.overlay, Some(Overlay::Handoff(a.agents[0].id.clone())));
+        let screen = crate::ui::tests::render(&a, 90, 12);
+        assert!(screen.contains("Open api with"), "{screen}");
+        assert!(screen.contains("x Codex"), "{screen}");
+        assert!(a.update(key('j')).is_empty());
+        assert!(a.overlay.is_some());
+        assert_eq!(
+            a.update(key('x')),
+            [Effect::Handoff {
+                session: "main".into(),
+                window: "api".into(),
+                dir: PathBuf::from("/w/api"),
+                session_id: "s1".into(),
+                source_pane: "%1".into(),
+                source_kind: AgentKind::Claude,
+                target: HandoffTarget::Codex,
+            }]
+        );
+        assert_eq!(a.overlay, None);
+    }
+
+    #[test]
+    fn t_on_a_card_uses_that_cards_session() {
+        let mut a = app();
+        a.agents = vec![
+            agent("%1", 1, "api", "/w/api", true),
+            agent("%2", 2, "web", "/w/web", true),
+        ];
+        a.picked = Some(a.agents[0].id.clone());
+        let mut review = card(1, "/w/web", CardKind::Review(ReviewCard::default()), 0);
+        review.agent = a.agents[1].id.clone();
+        a.queue.push(review);
+        assert!(a.update(key('T')).is_empty());
+        assert_eq!(a.overlay, Some(Overlay::Handoff(a.agents[1].id.clone())));
+        a.update(Msg::Key(KeyEvent::from(KeyCode::Esc), Instant::now()));
+        assert!(a.update(key('H')).is_empty());
+        assert!(a.overlay.is_none(), "H still navigates the review card");
+    }
+
+    #[test]
+    fn a_tracked_codex_window_can_handoff_again() {
+        let mut a = app();
+        let mut codex = agent("%2", 2, "api-codex", "/w/api", false);
+        codex.kind = AgentKind::Codex;
+        codex.session_id = "source-1".into();
+        a.agents = vec![codex];
+        a.picked = Some(a.agents[0].id.clone());
+        let screen = crate::ui::tests::render(&a, 90, 12);
+        assert!(screen.contains("Codex"), "{screen}");
+        assert!(a.update(key('i')).is_empty());
+        assert!(
+            a.overlay.is_none(),
+            "Claude prompt controls stay off foreign agents"
+        );
+        a.update(key('T'));
+        assert_eq!(
+            a.update(key('a')),
+            [Effect::Handoff {
+                session: "main".into(),
+                window: "api-codex".into(),
+                dir: PathBuf::from("/w/api"),
+                session_id: "source-1".into(),
+                source_pane: "%2".into(),
+                source_kind: AgentKind::Codex,
+                target: HandoffTarget::Antigravity,
+            }]
+        );
     }
 
     fn two_groups() -> App {

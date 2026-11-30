@@ -356,6 +356,13 @@ impl App {
     }
 
     fn open_ask_picked(&mut self) {
+        if self
+            .picked_agent()
+            .is_some_and(|a| a.kind != crate::agents::AgentKind::Claude)
+        {
+            self.set_status("Open this agent's window to ask it a question");
+            return;
+        }
         let Some(agent) = self.picked_agent() else {
             return;
         };

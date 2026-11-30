@@ -37,6 +37,7 @@ This is the same list as aq's help page (`F1`).
 | `gg` `G` | first or last line |
 | `{` `}` or `[c` `]c` | previous or next change |
 | `H` `L` or `[[` `]]` | previous or next file; `Tab` also goes to the next one (on a step card, between changes) |
+| `T` | open the current session in another coding agent |
 
 ## Review card
 

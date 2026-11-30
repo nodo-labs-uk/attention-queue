@@ -87,6 +87,76 @@ pub fn conversation(transcript: &Path) -> std::io::Result<Vec<Said>> {
     Ok(out)
 }
 
+/// A bounded excerpt for a fresh coding agent in the same working tree.
+/// The transcript path lets it read earlier turns if the excerpt omits them.
+pub fn handoff_prompt(transcript: &Path, said: &[Said]) -> String {
+    const MAX_CHARS: usize = 12_000;
+    let mut recent = Vec::new();
+    let mut used = 0;
+    for entry in said.iter().rev() {
+        let line = match entry {
+            Said::User(text) => format!("User: {text}"),
+            Said::Claude(text) => format!("Claude: {text}"),
+            Said::Tool(text) => format!("Tool: {text}"),
+        };
+        let size = line.chars().count();
+        if size > MAX_CHARS - used {
+            if recent.is_empty() {
+                recent.push(
+                    line.chars()
+                        .rev()
+                        .take(MAX_CHARS)
+                        .collect::<String>()
+                        .chars()
+                        .rev()
+                        .collect(),
+                );
+            }
+            break;
+        }
+        used += size;
+        recent.push(line);
+    }
+    recent.reverse();
+    format!(
+        "Continue the work from this Claude Code session in the current directory. \
+         Review the working tree before making changes. The complete source transcript is at {}. \
+         Recent conversation (older turns may be omitted):\n\n{}",
+        transcript.display(),
+        recent.join("\n\n")
+    )
+}
+
+#[cfg(test)]
+mod handoff_tests {
+    use super::*;
+
+    #[test]
+    fn prompt_keeps_recent_turns_and_transcript_location() {
+        let path = Path::new("/tmp/claude's-session.jsonl");
+        let said = [
+            Said::User("old task".into()),
+            Said::Claude("a".repeat(13_000)),
+            Said::User("finish the fix".into()),
+        ];
+        let prompt = handoff_prompt(path, &said);
+        assert!(prompt.contains("/tmp/claude's-session.jsonl"));
+        assert!(prompt.contains("User: finish the fix"));
+        assert!(!prompt.contains("old task"));
+        assert!(!prompt.contains(&"a".repeat(13_000)));
+    }
+
+    #[test]
+    fn prompt_includes_tail_of_a_long_last_turn() {
+        let prompt = handoff_prompt(
+            Path::new("/tmp/source.jsonl"),
+            &[Said::User("x".repeat(13_000))],
+        );
+        assert!(prompt.contains(&"x".repeat(100)));
+        assert!(prompt.chars().count() < 13_000);
+    }
+}
+
 /// A line Claude Code writes for itself: notes, a subagent's turns, and a
 /// compaction's summary, which is written as a prompt but nobody typed it.
 fn hidden(v: &Value) -> bool {

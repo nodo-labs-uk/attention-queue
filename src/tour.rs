@@ -419,6 +419,7 @@ fn practice_agents() -> Vec<Agent> {
                     pane: format!("{PANE_PREFIX}{name}"),
                     claude_pid: 0,
                 },
+                kind: crate::agents::AgentKind::Claude,
                 session: "main".into(),
                 window_index,
                 window_name: name.into(),

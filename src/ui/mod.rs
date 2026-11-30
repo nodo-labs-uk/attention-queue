@@ -172,16 +172,16 @@ pub fn draw(frame: &mut Frame, app: &App, hl: &mut Highlighter) {
         Some(Overlay::Help { scroll }) => help::render(frame, body, *scroll, t),
         Some(Overlay::Tour { page }) => tour::render(frame, body, *page, t),
         Some(Overlay::CloseAgent(id)) => {
-            let name = app
-                .agent(id)
-                .map_or_else(|| id.pane.clone(), |a| a.window_name.clone());
+            let agent = app.agent(id);
+            let name = agent.map_or_else(|| id.pane.clone(), |a| a.window_name.clone());
+            let kind = agent.map_or("agent", |a| a.kind.label());
             confirm::render(
                 frame,
                 body,
                 "Close session",
                 &[
-                    format!("Close {name}? Its Claude session ends."),
-                    "Its conversation is kept: claude --resume picks it up.".into(),
+                    format!("Close {name}? Its {kind} session ends."),
+                    "Its conversation remains with the agent's own CLI.".into(),
                 ],
                 &[("y", "yes"), ("n", "no")],
                 t,
@@ -234,6 +234,25 @@ pub fn draw(frame: &mut Frame, app: &App, hl: &mut Highlighter) {
                     "Sends /model to the session. Claude Code also keeps it".into(),
                     "as the default for new sessions. A session with history".into(),
                     "re-reads it on the new model. Esc changes nothing.".into(),
+                ],
+                &hints,
+                t,
+            );
+        }
+        Some(Overlay::Handoff(id)) => {
+            let name = app
+                .agent(id)
+                .map_or_else(|| id.pane.clone(), |a| a.window_name.clone());
+            let hints = [("c", "Claude Code"), ("x", "Codex"), ("a", "Antigravity")];
+            confirm::render(
+                frame,
+                body,
+                &format!("Open {name} with"),
+                &[
+                    "Opens a new window in the same folder.".into(),
+                    "Claude forks the source history. Other agents receive".into(),
+                    "recent context, the transcript path and terminal output.".into(),
+                    "The current session stays open. Esc cancels.".into(),
                 ],
                 &hints,
                 t,

@@ -11,7 +11,7 @@ use crate::quiz::{QuizCard, QuizState, Verdict};
 
 /// The keys that work right now, the likeliest first.
 fn keys_for(app: &App) -> Vec<(&str, String)> {
-    match (&app.overlay, app.queue.current()) {
+    let mut keys = match (&app.overlay, app.queue.current()) {
         (Some(Overlay::Ask(a)), _) if a.input.is_some() => {
             vec![("Enter", "ask".into()), ("Esc", "cancel".into())]
         }
@@ -95,7 +95,7 @@ fn keys_for(app: &App) -> Vec<(&str, String)> {
             }
             keys
         }
-        (Some(Overlay::Model(_) | Overlay::PermissionMode(_)), _) => {
+        (Some(Overlay::Model(_) | Overlay::Handoff(_) | Overlay::PermissionMode(_)), _) => {
             vec![("Esc", "cancel".into())]
         }
         (Some(Overlay::Tour { page }), _) => vec![
@@ -265,6 +265,19 @@ fn keys_for(app: &App) -> Vec<(&str, String)> {
                 ..
             }),
         ) => quiz_keys(qc),
+        (None, None)
+            if app
+                .picked_agent()
+                .is_some_and(|a| a.kind != crate::agents::AgentKind::Claude) =>
+        {
+            vec![
+                ("h/l", "pick".into()),
+                ("g", "go to window".into()),
+                ("T", "open in agent".into()),
+                ("x", "close".into()),
+                ("Q", "quit".into()),
+            ]
+        }
         (None, None) if app.picked_agent().is_some() => vec![
             ("h/l", "pick".into()),
             ("Tab", "last messaged".into()),
@@ -277,6 +290,7 @@ fn keys_for(app: &App) -> Vec<(&str, String)> {
             ("g", "go to window".into()),
             ("p", "open PR".into()),
             ("m", "model".into()),
+            ("T", "open in agent".into()),
             ("P", "permissions".into()),
             ("M", "mode".into()),
             ("Esc Esc", "stop".into()),
@@ -299,7 +313,17 @@ fn keys_for(app: &App) -> Vec<(&str, String)> {
             ("t", "theme".into()),
             ("Q", "quit".into()),
         ],
+    };
+    if app.overlay.is_none()
+        && app.practice_agents.is_empty()
+        && app
+            .queue
+            .current()
+            .is_some_and(|card| app.agent(&card.agent).is_some())
+    {
+        keys.insert(0, ("T", "open in agent".into()));
     }
+    keys
 }
 
 /// The keys flowed into rows of `width`, a key never split from its label.
