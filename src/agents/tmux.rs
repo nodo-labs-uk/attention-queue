@@ -7,8 +7,9 @@ use anyhow::{Context, Result};
 
 use super::claude::{ClaudeProc, list_claude_procs};
 use super::procs::{is_ancestor, pid_alive};
+use super::registry::{self, Record, State};
 use super::{Agent, AgentConn, Checkouts};
-use crate::model::AgentId;
+use crate::model::{AgentId, AgentKind};
 
 pub const LIST_PANES_FORMAT: &str = "#{session_name}|#{window_index}|#{window_name}|#{@aq-group}|#{pane_id}|#{pane_pid}|#{pane_current_command}|#{pane_current_path}|#{@claude_waiting}";
 
@@ -179,8 +180,9 @@ fn join(
         agents.push(Agent {
             id: AgentId {
                 pane: pane.pane_id.clone(),
-                claude_pid: p.pid,
+                pid: p.pid,
             },
+            kind: AgentKind::Claude,
             session: pane.session.clone(),
             group: pane.group.clone(),
             window_index: pane.window_index,
@@ -200,22 +202,82 @@ fn join(
     agents
 }
 
-/// Panes running `claude` that no listed session is in.
-fn unlisted_claude<'a>(panes: &'a [Pane], agents: &[Agent]) -> Vec<&'a Pane> {
+/// Panes running an agent that no listed session is in, each with the
+/// agent `runs` finds in it.
+fn unlisted<'a>(
+    panes: &'a [Pane],
+    agents: &[Agent],
+    runs: impl Fn(&Pane) -> Option<AgentKind>,
+) -> Vec<(&'a Pane, AgentKind)> {
     panes
         .iter()
-        .filter(|p| p.command == "claude")
         .filter(|p| !agents.iter().any(|a| a.id.pane == p.pane_id))
+        .filter_map(|p| Some((p, runs(p)?)))
         .collect()
 }
 
+/// The agent started in `pane`, from the command tmux names or, for Codex,
+/// which npm starts through node, from the pane's command line.
+fn agent_in(pane: &Pane) -> Option<AgentKind> {
+    let started_as = |program: &str| {
+        std::fs::read(format!("/proc/{}/cmdline", pane.pane_pid)).is_ok_and(|line| {
+            line.split(|b| *b == 0).any(|arg| {
+                Path::new(&*String::from_utf8_lossy(arg)).file_name() == Some(program.as_ref())
+            })
+        })
+    };
+    match pane.command.as_str() {
+        "claude" => Some(AgentKind::Claude),
+        "codex" => Some(AgentKind::Codex),
+        "node" if started_as("codex") => Some(AgentKind::Codex),
+        _ => None,
+    }
+}
+
+/// The sessions other agents' hooks have recorded, each in the pane it
+/// named while its process still runs there. A record whose process is gone
+/// is forgotten; one for a pane not listed here (another tmux server's) is
+/// left alone.
+fn recorded(
+    panes: &[Pane],
+    records: Vec<Record>,
+    alive: impl Fn(u32) -> bool,
+    is_ancestor: impl Fn(u32, u32) -> bool,
+    mut forget: impl FnMut(&str),
+) -> Vec<Agent> {
+    let mut agents = Vec::new();
+    for r in records {
+        if !alive(r.pid) {
+            forget(&r.pane);
+            continue;
+        }
+        let Some(pane) = panes.iter().find(|p| {
+            p.pane_id == r.pane && (p.pane_pid == r.pid || is_ancestor(p.pane_pid, r.pid))
+        }) else {
+            continue;
+        };
+        let mut agent = asking_agent(pane, None);
+        agent.id.pid = r.pid;
+        agent.kind = r.agent;
+        agent.session_id = r.session_id;
+        agent.status = match r.state {
+            State::Busy => super::AgentStatus::Busy,
+            State::New | State::Idle => super::AgentStatus::Idle,
+        };
+        agent.waiting = r.state == State::Idle;
+        agents.push(agent);
+    }
+    agents
+}
+
 /// A session Claude Code does not list yet, showing `menu` in `pane`.
-fn asking_agent(pane: &Pane, menu: super::ScreenMenu) -> Agent {
+fn asking_agent(pane: &Pane, menu: Option<super::ScreenMenu>) -> Agent {
     Agent {
         id: AgentId {
             pane: pane.pane_id.clone(),
-            claude_pid: pane.pane_pid,
+            pid: pane.pane_pid,
         },
+        kind: AgentKind::Claude,
         session: pane.session.clone(),
         group: pane.group.clone(),
         window_index: pane.window_index,
@@ -229,7 +291,7 @@ fn asking_agent(pane: &Pane, menu: super::ScreenMenu) -> Agent {
         permission_mode: None,
         suggestion: None,
         last_prompt: None,
-        menu: Some(menu),
+        menu,
     }
 }
 
@@ -240,12 +302,13 @@ const SENT_CHECKS: u32 = 6;
 
 /// Whether the input box on `screen` holds `sent`: as typed, or as the
 /// placeholder Claude Code shows for a long paste.
-fn holds(screen: &str, sent: &str) -> bool {
+fn holds(kind: AgentKind, screen: &str, sent: &str) -> bool {
     let squash = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
-    match super::read_input_box(screen) {
+    match super::read_input_box_of(kind, screen) {
         super::InputBox::Holding(t) => {
             let (t, sent) = (squash(&t), squash(sent));
             t.starts_with("[Pasted text")
+                || t.starts_with("[Pasted Content")
                 || (!t.is_empty() && sent.starts_with(&t))
                 || t.starts_with(&sent)
         }
@@ -258,6 +321,7 @@ fn holds(screen: &str, sent: &str) -> bool {
 /// starting a turn of its own), so Enter is pressed once more. A message
 /// still there after that is an error, so you hear of it.
 fn confirm_sent(
+    kind: AgentKind,
     read: impl Fn() -> Result<String>,
     enter: impl Fn() -> Result<()>,
     sent: &str,
@@ -266,7 +330,7 @@ fn confirm_sent(
     let still_there = || -> Result<bool> {
         for _ in 0..SENT_CHECKS {
             std::thread::sleep(poll);
-            if !holds(&read()?, sent) {
+            if !holds(kind, &read()?, sent) {
                 return Ok(false);
             }
         }
@@ -303,14 +367,40 @@ impl AgentConn for TmuxConn {
             .as_deref()
             .map(|s| vec!["-L", s])
             .unwrap_or_default();
-        // Claude Code lists a session only once its folder is trusted, so
-        // one still asking is found from its pane, and listed while it asks.
-        for pane in unlisted_claude(&panes, &agents) {
-            if let Some(menu) = capture_pane(&pane.pane_id, &server)
-                .ok()
-                .and_then(|s| super::read_menu(&s))
-            {
-                agents.push(asking_agent(pane, menu));
+        // The other agents' sessions, as their hooks recorded them.
+        let dir = registry::dir();
+        let others = recorded(
+            &panes,
+            registry::all(&dir),
+            pid_alive,
+            is_ancestor,
+            |pane| registry::forget(&dir, pane),
+        );
+        for other in others {
+            if !agents.iter().any(|a| a.id.pane == other.id.pane) {
+                agents.push(other);
+            }
+        }
+        // Claude Code lists a session only once its folder is trusted, and
+        // Codex's hooks first run with its first prompt, so a session that
+        // asks something before that is found from its pane, and listed
+        // while it asks.
+        for (pane, kind) in unlisted(&panes, &agents, agent_in) {
+            let Ok(screen) = capture_pane(&pane.pane_id, &server) else {
+                continue;
+            };
+            let menu = super::read_menu_of(kind, &screen);
+            // A new Codex session at its prompt is listed too, so its
+            // first message can come from aq.
+            let at_prompt = kind == AgentKind::Codex
+                && super::read_input_box_of(kind, &screen) != super::InputBox::Unseen;
+            if menu.is_some() || at_prompt {
+                let mut found = asking_agent(pane, menu);
+                found.kind = kind;
+                if at_prompt {
+                    found.status = super::AgentStatus::Idle;
+                }
+                agents.push(found);
             }
         }
         {
@@ -329,11 +419,15 @@ impl AgentConn for TmuxConn {
                 continue;
             };
             let screen = super::plain_screen(&styled);
-            a.permission_mode = permission_mode_on(&screen);
-            a.menu = super::read_menu(&screen);
+            a.menu = super::read_menu_of(a.kind, &screen);
+            if a.kind == AgentKind::Claude {
+                a.permission_mode = permission_mode_on(&screen);
+            }
             if a.waiting || a.status == super::AgentStatus::Idle {
-                a.input = super::read_input_box(&styled);
-                a.suggestion = super::read_suggestion(&styled);
+                a.input = super::read_input_box_of(a.kind, &styled);
+                if a.kind == AgentKind::Claude {
+                    a.suggestion = super::read_suggestion(&styled);
+                }
             }
         }
         for a in &mut agents {
@@ -349,6 +443,7 @@ impl AgentConn for TmuxConn {
         self.run(&["paste-buffer", "-p", "-d", "-b", "aq", "-t", pane], "")?;
         self.run(&["send-keys", "-t", pane, "Enter"], "")?;
         confirm_sent(
+            registry::kind_of(pane),
             || self.capture_styled(pane),
             || self.run(&["send-keys", "-t", pane, "Enter"], ""),
             &text,
@@ -357,7 +452,7 @@ impl AgentConn for TmuxConn {
     }
 
     fn is_alive(&self, agent: &AgentId) -> bool {
-        pid_alive(agent.claude_pid)
+        pid_alive(agent.pid)
             && self
                 .list_panes()
                 .is_ok_and(|ps| ps.iter().any(|p| p.pane_id == agent.pane))
@@ -926,15 +1021,11 @@ const POPUP_PREFIX: &str = "aq-popup-";
 /// first time. aq's hooks are off in it, so its prompts show in the popup.
 /// When the popup closes, the folder goes if it is empty; if the session
 /// left files, they stay and the note returned says where.
-pub fn popup_quick(dir: &Path, look: &PopupLook) -> Result<Option<String>> {
+pub fn popup_quick(agent: AgentKind, dir: &Path, look: &PopupLook) -> Result<Option<String>> {
     std::fs::create_dir_all(dir)?;
-    // A socket that is not there: aq's hooks let Claude go on as without aq.
-    let shown = popup(
-        dir,
-        "Quick session",
-        Some("AQ_SOCKET=/nonexistent/aq.sock claude"),
-        look,
-    );
+    // A socket that is not there: aq's hooks let the agent go on as without aq.
+    let command = format!("AQ_SOCKET=/nonexistent/aq.sock {}", agent.program());
+    let shown = popup(dir, "Quick session", Some(&command), look);
     let empty = std::fs::read_dir(dir).is_ok_and(|mut d| d.next().is_none());
     if empty {
         let _ = std::fs::remove_dir(dir);
@@ -1025,8 +1116,13 @@ fn shell_quote(s: &str) -> String {
 /// the shell, so `claude` is found as in your own windows; the prompt is
 /// quoted for it.
 /// Returns the new window's pane.
-pub fn new_claude(dir: &Path, prompt: Option<&str>, worktree: bool) -> Result<String> {
-    let command = claude_command(prompt, worktree);
+pub fn new_session(
+    agent: AgentKind,
+    dir: &Path,
+    prompt: Option<&str>,
+    worktree: bool,
+) -> Result<String> {
+    let command = start_command(agent, prompt, worktree);
     let mut cmd = Command::new("tmux");
     cmd.args(["new-window", "-d", "-P", "-F", "#{pane_id}", "-c"])
         // The start directory is expanded as a format; the command is not.
@@ -1041,12 +1137,20 @@ pub fn new_claude(dir: &Path, prompt: Option<&str>, worktree: bool) -> Result<St
 /// Starts `claude` in `dir` as a new window of aq's own tmux session,
 /// named after `dir` and tagged with workspace `group`; `system` is added
 /// to its system prompt. Returns the pane. `-d` leaves you where you are.
-pub fn new_claude_in(group: &str, dir: &Path, system: &str) -> Result<String> {
-    let command = format!(
-        "{} --append-system-prompt {}",
-        claude_command(None, false),
-        shell_quote(system)
-    );
+pub fn new_session_in(agent: AgentKind, group: &str, dir: &Path, system: &str) -> Result<String> {
+    let start = start_command(agent, None, false);
+    let command = match agent {
+        AgentKind::Claude => format!("{start} --append-system-prompt {}", shell_quote(system)),
+        // Codex takes more instructions as a config value, written as TOML.
+        AgentKind::Codex => {
+            let toml = serde_json::Value::from(system).to_string();
+            format!(
+                "{start} -c {}",
+                shell_quote(&format!("developer_instructions={toml}"))
+            )
+        }
+        AgentKind::Antigravity => start,
+    };
     let mut cmd = Command::new("tmux");
     cmd.args(["new-window", "-d"]);
     if let Some(name) = dir.file_name() {
@@ -1075,8 +1179,13 @@ const GROUP_OPTION: &str = "@aq-group";
 
 /// Starts a saved session again with `claude --resume`, in a window of its
 /// old name in its old tmux session, tagged with its old workspace.
-pub fn resume_claude_in(s: &crate::persist::OpenSession) -> Result<String> {
-    let command = format!("claude --resume {}", shell_quote(&s.session_id));
+pub fn resume_in(s: &crate::persist::OpenSession) -> Result<String> {
+    let id = shell_quote(&s.session_id);
+    let command = match s.agent {
+        AgentKind::Claude => format!("claude --resume {id}"),
+        AgentKind::Codex => format!("codex resume {id}"),
+        AgentKind::Antigravity => anyhow::bail!("aq cannot resume an Antigravity session"),
+    };
     let pane = window_in(&s.tmux_session, Some(&s.window), &s.dir, &command)?;
     if !s.group.is_empty() {
         tag_group(&pane, &s.group)?;
@@ -1125,14 +1234,21 @@ const START_WAIT: Duration = Duration::from_secs(10);
 /// while it asks, `Some(false)` once Claude Code is past it, `None` while
 /// it is still starting.
 fn asks_for_trust(screen: &str) -> Option<bool> {
-    if screen.contains(TRUST_PROMPT) {
+    if screen.contains(TRUST_PROMPT) || screen.contains(CODEX_TRUST_PROMPT) {
         Some(true)
-    } else if screen.contains(STARTED) {
+    } else if screen.contains(STARTED) || screen.contains(CODEX_STARTED) {
         Some(false)
     } else {
         None
     }
 }
+
+/// The first option of the menu Codex shows on its first start in a folder
+/// nobody has trusted; the cursor starts on it.
+const CODEX_TRUST_PROMPT: &str = "Trust and continue";
+
+/// The banner Codex shows once it is past its first menus.
+const CODEX_STARTED: &str = "OpenAI Codex (v";
 
 /// Watches a new session's `pane` until Claude Code starts; true if it
 /// stops to ask whether to trust the folder.
@@ -1172,12 +1288,18 @@ fn pane_holding(panes: &str, pid: u32, is_ancestor: impl Fn(u32, u32) -> bool) -
 /// Answers the trust menu in `pane` with yes. Number keys do not pick in
 /// that menu; the cursor starts on "No, exit".
 pub fn trust_folder(pane: &str) -> Result<()> {
+    let screen = capture_pane(pane, &[])?;
     anyhow::ensure!(
-        asks_for_trust(&capture_pane(pane, &[])?) == Some(true),
+        asks_for_trust(&screen) == Some(true),
         "it no longer asks to trust its folder"
     );
     let mut cmd = Command::new("tmux");
-    cmd.args(["send-keys", "-t", pane, "Down", "Enter"]);
+    cmd.args(["send-keys", "-t", pane]);
+    // Codex's cursor starts on yes.
+    if !screen.contains(CODEX_TRUST_PROMPT) {
+        cmd.arg("Down");
+    }
+    cmd.arg("Enter");
     let (status, _, err) =
         super::run_for(cmd, "", TMUX_TIMEOUT).context("running tmux send-keys")?;
     anyhow::ensure!(status.success(), "{}", err.trim());
@@ -1186,8 +1308,8 @@ pub fn trust_folder(pane: &str) -> Result<()> {
 
 /// The flag comes last: it takes an optional name, and would take a prompt
 /// after it as one.
-fn claude_command(prompt: Option<&str>, worktree: bool) -> String {
-    let mut command = "claude".to_string();
+fn start_command(agent: AgentKind, prompt: Option<&str>, worktree: bool) -> String {
+    let mut command = agent.program().to_string();
     if let Some(p) = prompt {
         command.push(' ');
         command.push_str(&shell_quote(p));
@@ -1238,8 +1360,13 @@ fn press(pane: &str, key: &str, server: &[&str]) -> Result<()> {
 /// presses Enter. Nothing is pressed unless the screen still shows the
 /// same menu, so a key never lands in something else.
 pub fn pick_menu(pane: &str, menu: &super::ScreenMenu, choice: usize) -> Result<()> {
-    let now = super::read_menu(&capture_pane(pane, &[])?);
-    let Some(now) = now.filter(|m| m.question == menu.question && m.options == menu.options) else {
+    // Whichever agent draws it: only the very menu that was shown counts.
+    let screen = capture_pane(pane, &[])?;
+    let now = AgentKind::ALL
+        .into_iter()
+        .filter_map(|kind| super::read_menu_of(kind, &screen))
+        .find(|m| m.question == menu.question && m.options == menu.options);
+    let Some(now) = now else {
         anyhow::bail!("the menu is no longer on its screen");
     };
     anyhow::ensure!(choice < now.options.len(), "no option {}", choice + 1);
@@ -1384,14 +1511,14 @@ mod tests {
             options: vec!["No, exit".into(), "Yes, I trust this folder".into()],
             cursor: 0,
         };
-        let listed = vec![asking_agent(&panes[0], menu.clone())];
-        let found: Vec<&str> = unlisted_claude(&panes, &listed)
+        let listed = vec![asking_agent(&panes[0], Some(menu.clone()))];
+        let found: Vec<&str> = unlisted(&panes, &listed, agent_in)
             .iter()
-            .map(|p| p.pane_id.as_str())
+            .map(|(p, _)| p.pane_id.as_str())
             .collect();
         assert_eq!(found, ["%2"]);
-        let agent = asking_agent(&panes[1], menu);
-        assert_eq!(agent.id.claude_pid, 20);
+        let agent = asking_agent(&panes[1], Some(menu));
+        assert_eq!(agent.id.pid, 20);
         assert!(agent.session_id.is_empty() && !agent.waiting);
     }
 
@@ -1487,17 +1614,24 @@ mod tests {
 
     #[test]
     fn a_new_session_command_ends_with_the_worktree_flag() {
-        assert_eq!(claude_command(None, false), "claude");
+        assert_eq!(start_command(AgentKind::Claude, None, false), "claude");
         assert_eq!(
-            claude_command(Some("it's on"), false),
+            start_command(AgentKind::Claude, Some("it's on"), false),
             r"claude 'it'\''s on'"
         );
         // After the prompt, or the prompt would be taken as the worktree's name.
         assert_eq!(
-            claude_command(Some("fix it"), true),
+            start_command(AgentKind::Claude, Some("fix it"), true),
             "claude 'fix it' --worktree"
         );
-        assert_eq!(claude_command(None, true), "claude --worktree");
+        assert_eq!(
+            start_command(AgentKind::Claude, None, true),
+            "claude --worktree"
+        );
+        assert_eq!(
+            start_command(AgentKind::Codex, Some("fix it"), true),
+            "codex 'fix it' --worktree"
+        );
     }
 
     #[test]
@@ -1731,7 +1865,7 @@ mod tests {
             )
         };
         let agents = join(&fixture_panes(), &procs, anc);
-        let ids: Vec<_> = agents.iter().map(|a| a.id.claude_pid).collect();
+        let ids: Vec<_> = agents.iter().map(|a| a.id.pid).collect();
         assert_eq!(ids, vec![279801, 7]);
         assert_eq!(agents[1].id.pane, "%48");
     }
@@ -1746,7 +1880,7 @@ mod tests {
             agents[0].id,
             AgentId {
                 pane: "%54".into(),
-                claude_pid: 279801
+                pid: 279801
             }
         );
         assert_eq!(agents[0].window_index, 6);
@@ -1756,10 +1890,55 @@ mod tests {
             agents[1].id,
             AgentId {
                 pane: "%48".into(),
-                claude_pid: 280112
+                pid: 280112
             }
         );
         assert!(agents[1].waiting);
+    }
+
+    #[test]
+    fn recorded_sessions_are_listed_in_the_panes_their_agents_still_run_in() {
+        let panes = parse_list_panes(
+            "main|1|api||%1|10|node|/w/api|\nmain|2|web||%2|20|node|/w/web|\nmain|3|sh||%3|30|zsh|/w|\n",
+        );
+        let record = |pane: &str, pid: u32, state: State| Record {
+            agent: AgentKind::Codex,
+            session_id: format!("s{pid}"),
+            transcript: None,
+            cwd: "/w".into(),
+            pid,
+            pane: pane.into(),
+            state,
+        };
+        let records = vec![
+            record("%1", 11, State::Idle),
+            record("%2", 21, State::Busy),
+            // Its agent has gone: forgotten.
+            record("%3", 31, State::Idle),
+            // Alive, but not under its pane any more: the pid is another's now.
+            record("%2", 99, State::Idle),
+            // Another tmux server's pane: left alone.
+            record("%9", 11, State::Idle),
+        ];
+        let mut forgotten = Vec::new();
+        let agents = recorded(
+            &panes,
+            records,
+            |pid| pid != 31,
+            |pane_pid, pid| pid == pane_pid + 1,
+            |pane| forgotten.push(pane.to_string()),
+        );
+        assert_eq!(forgotten, ["%3"]);
+        assert_eq!(agents.len(), 2);
+        let api = &agents[0];
+        assert_eq!((api.id.pane.as_str(), api.id.pid), ("%1", 11));
+        assert_eq!(
+            (api.kind, api.session_id.as_str()),
+            (AgentKind::Codex, "s11")
+        );
+        // A turn that ended waits for you; one in a turn does not.
+        assert!(api.waiting && api.status == AgentStatus::Idle);
+        assert!(!agents[1].waiting && agents[1].status == AgentStatus::Busy);
     }
 
     #[test]
@@ -1781,6 +1960,7 @@ mod tests {
         let read = std::cell::Cell::new(0);
         let pressed = std::cell::Cell::new(0);
         let result = confirm_sent(
+            AgentKind::Claude,
             || {
                 let i = read.get().min(screens.len() - 1);
                 read.set(read.get() + 1);
@@ -1843,7 +2023,7 @@ mod tests {
             )
         };
         let agents = join(&fixture_panes(), &procs, anc);
-        let pids: Vec<u32> = agents.iter().map(|a| a.id.claude_pid).collect();
+        let pids: Vec<u32> = agents.iter().map(|a| a.id.pid).collect();
         assert_eq!(pids, [279801, 280112]);
     }
 

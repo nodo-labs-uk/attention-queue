@@ -22,6 +22,39 @@ pub fn is_ancestor(ancestor: u32, pid: u32) -> bool {
     false
 }
 
+/// The name of process `pid`, as the kernel keeps it.
+fn name_of(pid: u32) -> Option<String> {
+    Some(
+        fs::read_to_string(format!("/proc/{pid}/comm"))
+            .ok()?
+            .trim()
+            .to_string(),
+    )
+}
+
+/// The agent a hook `pid` runs under: its nearest ancestor named `program`,
+/// or else the nearest that is not a shell (a hook's command is often run
+/// through one).
+pub fn agent_above(pid: u32, program: &str) -> u32 {
+    let mut above = Vec::new();
+    let mut cur = pid;
+    while let Some(parent) = parent_of(cur).filter(|p| *p > 1) {
+        above.push(parent);
+        cur = parent;
+    }
+    let named = |want: &dyn Fn(&str) -> bool| {
+        above
+            .iter()
+            .copied()
+            .find(|p| name_of(*p).is_some_and(|n| want(&n)))
+    };
+    let shell = |n: &str| matches!(n, "sh" | "bash" | "zsh" | "dash" | "fish");
+    named(&|n| n == program)
+        .or_else(|| named(&|n| !shell(n)))
+        .or(above.first().copied())
+        .unwrap_or(pid)
+}
+
 pub fn pid_alive(pid: u32) -> bool {
     fs::metadata(format!("/proc/{pid}")).is_ok()
 }

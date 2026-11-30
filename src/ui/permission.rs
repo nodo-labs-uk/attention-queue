@@ -113,7 +113,7 @@ pub fn flag_rows(flag: &Flag, width: usize, room: usize) -> Vec<(BandRow, String
     }
     let mut others: Vec<(BandRow, String)> = Vec::new();
     if flag.pending {
-        others.push((BandRow::Dim, "Haiku: checking…".into()));
+        others.push((BandRow::Dim, "Checking…".into()));
     } else {
         for (label, text) in [
             ("Who", &flag.who),
@@ -558,7 +558,7 @@ mod tests {
         let at = |screen: &str, text: &str| screen.lines().position(|l| l.contains(text)).unwrap();
         assert_eq!(
             at(&screen, "Bash"),
-            at(&screen, "Haiku: Runs the tests.") + 2,
+            at(&screen, "Summary: Runs the tests.") + 2,
             "{screen}"
         );
         assert!(!screen.contains("Permission:"), "the bar says what it is");

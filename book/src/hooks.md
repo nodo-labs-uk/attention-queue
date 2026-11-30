@@ -2,6 +2,8 @@
 
 aq talks to Claude Code through three hooks. Each one runs `aq hook <event>`, which sends the event to the running aq over a Unix socket and prints aq's answer.
 
+Codex and Antigravity have hooks of their own, set up in their own files: see [Codex and Antigravity](agents.md).
+
 ## The hooks
 
 Add these to `~/.claude/settings.json`, merged into any arrays you already have. The same JSON is in [`contrib/settings-hooks.json`](https://github.com/nodo-labs-uk/attention-queue/blob/main/contrib/settings-hooks.json).

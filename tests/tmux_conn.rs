@@ -34,7 +34,7 @@ fn send_text_reaches_pane() {
     };
     let id = AgentId {
         pane,
-        claude_pid: std::process::id(),
+        pid: std::process::id(),
     };
     let result = conn.send_text(&id, "hello\nworld");
 

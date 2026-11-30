@@ -27,7 +27,7 @@ use crate::flag::facts::{Cli, Me};
 use crate::git;
 use crate::highlight::Highlighter;
 use crate::ipc::{self, HookReply, HookRequest};
-use crate::llm::{Children, ClaudeCli, Llm, LlmJob, run_job};
+use crate::llm::{AgentCli, Children, Llm, LlmJob, run_job};
 use crate::model::{AgentId, Checkout, Mode};
 use crate::new_session::DirListing;
 use crate::persist::{self, SavedState};
@@ -173,10 +173,12 @@ async fn event_loop(
     // Requests the loader is still reading files for.
     let mut loading = Loading::new();
     let children = Arc::new(Children::default());
-    let llm: Arc<dyn Llm> = Arc::new(ClaudeCli {
+    let llm: Arc<dyn Llm> = Arc::new(AgentCli {
         children: children.clone(),
+        engine: crate::llm::engine(&app.config),
     });
-    let (jobs, worker) = spawn_effect_worker(tx.clone(), conn.clone(), paths.clone(), llm);
+    let (jobs, worker) =
+        spawn_effect_worker(tx.clone(), conn.clone(), paths.clone(), llm, app.starts);
     let workers = Workers {
         jobs,
         loads: spawn_loader(tx.clone()),
@@ -917,6 +919,8 @@ fn spawn_effect_worker(
     conn: Arc<dyn AgentConn>,
     paths: Paths,
     llm: Arc<dyn Llm>,
+    // The agent new sessions run.
+    starts: crate::model::AgentKind,
 ) -> (std::sync::mpsc::Sender<Job>, JoinHandle<Option<String>>) {
     let (jobs, rx) = std::sync::mpsc::channel();
     let worker = std::thread::spawn(move || {
@@ -988,7 +992,12 @@ fn spawn_effect_worker(
                     match std::fs::create_dir_all(&dir)
                         .with_context(|| format!("making {}", dir.display()))
                         .and_then(|()| {
-                            crate::agents::tmux::new_claude(&dir, prompt.as_deref(), worktree)
+                            crate::agents::tmux::new_session(
+                                starts,
+                                &dir,
+                                prompt.as_deref(),
+                                worktree,
+                            )
                         }) {
                         Ok(pane) => {
                             watch_trust(pane, dir, tx.clone());
@@ -1007,9 +1016,7 @@ fn spawn_effect_worker(
                 Job::Reopen(sessions) => {
                     let failed: Vec<String> = sessions
                         .iter()
-                        .filter(|s| {
-                            !s.dir.is_dir() || crate::agents::tmux::resume_claude_in(s).is_err()
-                        })
+                        .filter(|s| !s.dir.is_dir() || crate::agents::tmux::resume_in(s).is_err())
                         .map(|s| s.window.clone())
                         .collect();
                     (!failed.is_empty()).then(|| {
@@ -1019,14 +1026,15 @@ fn spawn_effect_worker(
                 Job::OpenWorkspace(group, dirs, system) => {
                     let mut failed = Vec::new();
                     for dir in dirs {
-                        match crate::agents::tmux::new_claude_in(&group, &dir, &system) {
+                        match crate::agents::tmux::new_session_in(starts, &group, &dir, &system) {
                             Ok(pane) => watch_trust(pane, dir, tx.clone()),
                             Err(e) => failed.push(format!("{}: {e:#}", dir.display())),
                         }
                     }
                     (!failed.is_empty()).then(|| {
                         Msg::EffectFailed(format!(
-                            "Could not start Claude in {}",
+                            "Could not start {} in {}",
+                            starts.name(),
                             failed.join("; ")
                         ))
                     })
@@ -1056,8 +1064,8 @@ fn spawn_effect_worker(
                     let tx = tx.clone();
                     let dir = paths.quick_dir.clone();
                     std::thread::spawn(move || {
-                        let note =
-                            crate::agents::tmux::popup_quick(&dir, &look).unwrap_or_else(|e| {
+                        let note = crate::agents::tmux::popup_quick(starts, &dir, &look)
+                            .unwrap_or_else(|e| {
                                 Some(format!("Could not open a quick session: {e:#}"))
                             });
                         if let Some(note) = note {
@@ -2480,7 +2488,7 @@ mod tests {
         let checkout = Checkout::new(dir.path());
         let agent = AgentId {
             pane: "%1".into(),
-            claude_pid: 1,
+            pid: 1,
         };
         let snap = |from: Option<&Taken>, command: bool, approved: Option<(&str, &str)>| {
             let Msg::Snapshot { result, .. } = take_snapshot(SnapshotRequest {
@@ -2574,7 +2582,7 @@ mod tests {
             checkout: crate::model::Checkout::new(dir.path()),
             agent: AgentId {
                 pane: "%1".into(),
-                claude_pid: 1,
+                pid: 1,
             },
             from_tree: None,
             full_branch: false,
@@ -2626,7 +2634,7 @@ mod tests {
                 checkout: crate::model::Checkout::new(dir.path()),
                 agent: AgentId {
                     pane: "%1".into(),
-                    claude_pid: 1,
+                    pid: 1,
                 },
                 from_tree: None,
                 full_branch: false,

@@ -41,8 +41,9 @@ pub fn render(frame: &mut Frame, area: Rect, app: &App, card: &Card, qc: &Questi
             ("b", "/btw"),
         ])
         .collect();
+    let asking = format!("{} is asking", app.agent_kind(&card.agent).name());
     let title = if qc.asks() {
-        "Claude is asking"
+        asking.as_str()
     } else {
         "Your move: it finished its turn"
     };

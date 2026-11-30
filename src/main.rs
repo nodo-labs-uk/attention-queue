@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use aq::agents::TmuxConn;
 use aq::hook::{DEFAULT_DEADLINE_SECS, HookEvent};
+use aq::model::AgentKind;
 use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
@@ -19,9 +20,12 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Claude Code hook entry point
+    /// An agent's hook entry point
     Hook {
         event: HookEvent,
+        /// The agent whose hook this is
+        #[arg(long, value_enum, default_value_t = AgentKind::Claude)]
+        agent: AgentKind,
         /// Seconds to wait for an answer before giving up
         #[arg(long, default_value_t = DEFAULT_DEADLINE_SECS)]
         deadline_secs: u64,
@@ -56,9 +60,10 @@ fn main() -> anyhow::Result<()> {
         }
         Some(Command::Hook {
             event,
+            agent,
             deadline_secs,
         }) => {
-            hook(event, Duration::from_secs(deadline_secs));
+            hook(agent, event, Duration::from_secs(deadline_secs));
             Ok(())
         }
         Some(Command::Tell { to, message }) => {
@@ -100,9 +105,9 @@ impl Drop for OpenFlag {
 }
 
 /// Prints only the decision JSON on stdout and always exits 0, so a broken
-/// hook never gets in Claude's way. Errors go to stderr.
-fn hook(event: HookEvent, deadline: Duration) {
-    match aq::hook::run_hook(event, std::io::stdin().lock(), deadline) {
+/// hook never gets in the agent's way. Errors go to stderr.
+fn hook(agent: AgentKind, event: HookEvent, deadline: Duration) {
+    match aq::hook::run_hook(agent, event, std::io::stdin().lock(), deadline) {
         Ok(Some(json)) => {
             if let Err(e) = writeln!(std::io::stdout(), "{json}") {
                 eprintln!("aq hook: writing the decision: {e}");

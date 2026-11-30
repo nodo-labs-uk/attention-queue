@@ -1,0 +1,29 @@
+{
+  "aq": {
+    "SessionStart": [
+      { "type": "command", "command": "aq hook start --agent antigravity", "timeout": 10 }
+    ],
+    "PreInvocation": [
+      { "type": "command", "command": "aq hook prompt --agent antigravity", "timeout": 10 }
+    ],
+    "Stop": [
+      { "type": "command", "command": "aq hook stop --agent antigravity", "timeout": 10 }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "run_command|write_to_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          { "type": "command", "command": "aq hook pre-tool --agent antigravity --deadline-secs 3570", "timeout": 3600 }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "run_command|write_to_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          { "type": "command", "command": "aq hook post-tool --agent antigravity", "timeout": 30 }
+        ]
+      }
+    ]
+  }
+}

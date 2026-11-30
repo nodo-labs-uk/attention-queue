@@ -11,7 +11,7 @@ use crate::theme::Theme;
 use crate::visible::push_visible;
 
 /// `N`: the prompt box, or after Ctrl-O the folder box with its matches.
-pub fn render(frame: &mut Frame, area: Rect, d: &NewSessionDraft, t: &Theme) {
+pub fn render(frame: &mut Frame, area: Rect, d: &NewSessionDraft, agent: &str, t: &Theme) {
     let Some(pick) = &d.folder else {
         let place = match (d.worktree, d.new) {
             (true, _) => "a new worktree of ",
@@ -19,7 +19,7 @@ pub fn render(frame: &mut Frame, area: Rect, d: &NewSessionDraft, t: &Theme) {
             (false, false) => "",
         };
         let title = format!(
-            "New Claude session in {place}{} (empty starts it bare)",
+            "New {agent} session in {place}{} (empty starts it bare)",
             d.name
         );
         let tab = if d.worktree {

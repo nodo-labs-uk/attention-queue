@@ -208,3 +208,54 @@ showed `tools: [Glob, Grep, Read, StructuredOutput]`, `mcp_servers: []`,
 `slash_commands: []`, `skills: []`, and `structured_output` still came back
 (`{"answer": 5, "lines": 27}`). `--tools` is not in `claude --help` (2.1.319)
 but is honoured.
+
+## Codex hooks (`aq hook <event> --agent codex`)
+
+Checked against Codex CLI 0.156.0 with real runs. Codex's hooks follow Claude
+Code's shape: the same common input (`session_id`, `transcript_path`, `cwd`,
+`hook_event_name`, `permission_mode`, plus `model` and `turn_id`), and the same
+`hookSpecificOutput` answers. What differs:
+
+- `SessionStart` runs with the first prompt, not when Codex opens. The
+  transcript (`~/.codex/sessions/YYYY/MM/DD/rollout-<time>-<session_id>.jsonl`)
+  is made then too.
+- A hook's parent process is the native `codex` binary (npm starts it through
+  `node`, which is what tmux shows as the pane's command).
+- The shell tool is `Bash` with `tool_input.command`, as in Claude Code. File
+  edits are `apply_patch`, and `tool_input.command` holds the whole patch
+  (`*** Begin Patch`, `*** Update File:`, `*** Add File:`, `*** Delete File:`),
+  which can change several files. `aq hook` asks aq about one file at a time,
+  as a `Write` of the file's text after the patch.
+- `PermissionRequest` has `tool_name` and `tool_input` (`command`,
+  `description`) and no `tool_use_id`. `decision.behavior` `allow` ran the
+  command without Codex's own menu.
+- A `PreToolUse` `permissionDecision: "deny"` shows in Codex as "Blocked by
+  hook" with the reason. `allow` is only valid with `updatedInput`, so aq
+  prints nothing to let a call run.
+- A `Stop` hook must print JSON; aq prints `{}`.
+- Codex has an `Interrupt` event for a turn stopped with Esc. aq takes it as
+  the end of the turn, like `Stop` (not checked with a real run).
+- Codex asks the user to trust new or changed hooks at start-up. Until then
+  they do not run.
+
+`codex exec --ephemeral --sandbox read-only --disable hooks -c 'mcp_servers={}'
+--output-schema <file> --output-last-message <file> -` answers aq's own
+questions (prompt on stdin, about 4 s on the fast model). All four of aq's
+schemas are accepted as they are.
+
+## Antigravity hooks (`aq hook <event> --agent antigravity`)
+
+From the hooks reference at antigravity.google/docs/hooks; not run against a
+real session. Fields are camelCase: `conversationId`, `workspacePaths`,
+`transcriptPath`, and for tools `toolCall: {name, args}` and `stepIdx`.
+`aq hook` renames them to the fields above, and maps `run_command`
+(`CommandLine`), `write_to_file` (`TargetFile`, `CodeContent`),
+`replace_file_content` (`TargetContent`, `ReplacementContent`) and
+`multi_replace_file_content` (`ReplacementChunks`) to `Bash`, `Write`, `Edit`
+and `MultiEdit`.
+
+A `PreToolUse` hook must print a `decision`: aq prints `allow` (the call goes
+on to Antigravity's own permission rules) or `deny` with a `reason`. Other
+events get `{}`. There is no permission hook. The events are `SessionStart`,
+`PreInvocation` (before each model call), `PostInvocation`, `PreToolUse`,
+`PostToolUse` and `Stop`.

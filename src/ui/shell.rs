@@ -42,7 +42,10 @@ pub fn render(
         ));
     }
     head.push(Line::styled(
-        "Already ran. y keeps the changes; u asks Claude to undo them.",
+        format!(
+            "Already ran. y keeps the changes; u asks {} to undo them.",
+            app.agent_kind(&card.agent).name()
+        ),
         Style::new().fg(t.dim),
     ));
     // A blank row sets the heading apart from the diff, as on a review.

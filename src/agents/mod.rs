@@ -1,5 +1,8 @@
+pub mod antigravity;
 pub mod claude;
+pub mod codex;
 pub mod procs;
+pub mod registry;
 pub mod tmux;
 
 use std::collections::HashMap;
@@ -9,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::Result;
 
-use crate::model::{AgentId, Checkout};
+use crate::model::{AgentId, AgentKind, Checkout};
 
 pub use claude::{ClaudeProc, parse_agents_json};
 pub use procs::is_ancestor;
@@ -25,6 +28,8 @@ pub enum AgentStatus {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Agent {
     pub id: AgentId,
+    /// Which coding agent runs in it.
+    pub kind: AgentKind,
     pub session: String,
     /// The workspace aq opened its window for (`@aq-group`), or empty.
     pub group: String,
@@ -81,7 +86,40 @@ pub fn read_menu(screen: &str) -> Option<ScreenMenu> {
     if input_row(&rows).is_some() {
         return None;
     }
-    let p = rows.iter().rposition(|r| r.trim_start().starts_with('❯'))?;
+    menu_at(&rows, CLAUDE_MARK)
+}
+
+/// The mark Claude Code draws before its input box and a menu's cursor.
+const CLAUDE_MARK: char = '❯';
+/// The mark Codex draws in the same places.
+const CODEX_MARK: char = '›';
+
+/// The menu on the plain screen of a session of `kind`, if one is waiting.
+pub fn read_menu_of(kind: AgentKind, screen: &str) -> Option<ScreenMenu> {
+    match kind {
+        AgentKind::Claude => read_menu(screen),
+        AgentKind::Codex => codex_menu(&screen.lines().map(unboxed).collect::<Vec<_>>()),
+        // Not known well enough to answer for you.
+        AgentKind::Antigravity => None,
+    }
+}
+
+/// Codex's menu on `rows`. It has no rule over its input box to tell the
+/// two apart, but numbers every option of a menu, and a prompt's second
+/// line is seldom a numbered one.
+fn codex_menu(rows: &[&str]) -> Option<ScreenMenu> {
+    let numbered = |option: &String| {
+        let digits = option.chars().take_while(char::is_ascii_digit).count();
+        digits > 0 && option[digits..].starts_with(". ")
+    };
+    menu_at(rows, CODEX_MARK).filter(|m| m.options.iter().all(numbered))
+}
+
+/// The menu whose cursor, drawn as `mark`, is the last on `rows`.
+fn menu_at(rows: &[&str], mark: char) -> Option<ScreenMenu> {
+    let p = rows
+        .iter()
+        .rposition(|r| r.trim_start().starts_with(mark))?;
     let indent = |r: &str| r.chars().take_while(|c| *c == ' ').count();
     // The option text starts two columns after the cursor mark.
     let col = indent(rows[p]) + 2;
@@ -100,7 +138,7 @@ pub fn read_menu(screen: &str) -> Option<ScreenMenu> {
     for (i, row) in rows.iter().enumerate().take(last + 1).skip(first) {
         if i == p {
             cursor = options.len();
-            options.push(row.trim_start().trim_start_matches('❯').trim().to_string());
+            options.push(row.trim_start().trim_start_matches(mark).trim().to_string());
         } else if is_option(row) {
             options.push(row.trim().to_string());
         }
@@ -185,7 +223,7 @@ pub fn read_input_box(screen: &str) -> InputBox {
     let Some(p) = input_row(&rows) else {
         return InputBox::Unseen;
     };
-    let mut text = typed_after_prompt(styled[p]);
+    let mut text = typed_after_prompt(styled[p], CLAUDE_MARK);
     // A broadcast from `wall` can be written over the rule that closes the
     // box: it and what follows are not typed.
     for row in rows[p + 1..]
@@ -194,6 +232,46 @@ pub fn read_input_box(screen: &str) -> InputBox {
     {
         text.push('\n');
         text.push_str(row);
+    }
+    let text = text.trim().to_string();
+    if text.is_empty() {
+        InputBox::Empty
+    } else {
+        InputBox::Holding(text)
+    }
+}
+
+/// The input box of a session of `kind`, from its screen captured with its
+/// colours.
+pub fn read_input_box_of(kind: AgentKind, screen: &str) -> InputBox {
+    match kind {
+        AgentKind::Claude => read_input_box(screen),
+        AgentKind::Codex => codex_input_box(screen),
+        // Unseen: a message is sent once its own hooks say its turn ended.
+        AgentKind::Antigravity => InputBox::Unseen,
+    }
+}
+
+/// Codex's input box: the last line it marks, when that is not a menu's
+/// cursor, and the lines under it up to the first empty one. What it
+/// suggests typing is dimmed, and does not count as typed.
+fn codex_input_box(screen: &str) -> InputBox {
+    let styled: Vec<&str> = screen.lines().collect();
+    let plain: Vec<String> = styled.iter().map(|l| strip_escapes(l)).collect();
+    let rows: Vec<&str> = plain.iter().map(String::as_str).collect();
+    if codex_menu(&rows).is_some() {
+        return InputBox::Unseen;
+    }
+    let Some(p) = rows.iter().rposition(|r| r.starts_with(CODEX_MARK)) else {
+        return InputBox::Unseen;
+    };
+    let mut text = typed_after_prompt(styled[p], CODEX_MARK);
+    for row in rows[p + 1..]
+        .iter()
+        .take_while(|r| !r.trim().is_empty() && !is_broadcast(r))
+    {
+        text.push('\n');
+        text.push_str(row.trim());
     }
     let text = text.trim().to_string();
     if text.is_empty() {
@@ -268,9 +346,9 @@ fn strip_escapes(line: &str) -> String {
     out
 }
 
-/// The text after `❯` on a styled line that is drawn in the default colour
-/// and not dimmed.
-fn typed_after_prompt(line: &str) -> String {
+/// The text after `mark` on a styled line that is drawn in the default
+/// colour and not dimmed.
+fn typed_after_prompt(line: &str, mark: char) -> String {
     let (mut dim, mut coloured, mut seen) = (false, false, false);
     let mut out = String::new();
     let mut chars = line.chars();
@@ -287,7 +365,7 @@ fn typed_after_prompt(line: &str) -> String {
                 seq.push(d);
             }
         } else if !seen {
-            seen = c == '❯';
+            seen = c == mark;
         } else if !dim && !coloured {
             out.push(if c == '\u{a0}' { ' ' } else { c });
         }
@@ -447,18 +525,18 @@ mod tests {
     fn pane_identity_includes_claude_pid() {
         let a = AgentId {
             pane: "%1".into(),
-            claude_pid: 10,
+            pid: 10,
         };
         let b = AgentId {
             pane: "%1".into(),
-            claude_pid: 11,
+            pid: 11,
         };
         assert_ne!(a, b);
         assert_eq!(
             a,
             AgentId {
                 pane: "%1".into(),
-                claude_pid: 10
+                pid: 10
             }
         );
     }
@@ -586,5 +664,77 @@ mod input_box_tests {
             InputBox::Unseen
         );
         assert_eq!(read_input_box("✻ Working… (12s)\n"), InputBox::Unseen);
+    }
+
+    /// Codex's screen, as tmux captures it with colours: an old prompt,
+    /// its answer, then the input box drawn as `prompt_line`.
+    fn codex_screen(prompt_line: &str) -> String {
+        format!(
+            "\x1b[1m›\x1b[0m an old prompt\n\n• Done.\n\n{prompt_line}\n\n  \x1b[38;2;171;223;167m/w/api\x1b[39m \x1b[38;5;2mVim: Insert\x1b[39m\n"
+        )
+    }
+
+    #[test]
+    fn codexs_input_box_is_its_last_marked_line() {
+        let box_of = |line: &str| read_input_box_of(AgentKind::Codex, &codex_screen(line));
+        // What it suggests typing is dimmed, and is not typed.
+        assert_eq!(
+            box_of("\x1b[1m›\x1b[0m \x1b[2mAsk Codex to do anything\x1b[0m"),
+            InputBox::Empty
+        );
+        assert_eq!(
+            box_of("\x1b[1m›\x1b[0m fix the bug in a.txt"),
+            InputBox::Holding("fix the bug in a.txt".into())
+        );
+        assert_eq!(
+            box_of("\x1b[1m›\x1b[0m a long message that\n  goes on a second line"),
+            InputBox::Holding("a long message that\ngoes on a second line".into())
+        );
+        assert_eq!(
+            read_input_box_of(AgentKind::Codex, "• Working (3s • esc to interrupt)\n"),
+            InputBox::Unseen
+        );
+        // Claude Code's box is not looked for on Codex's screen, nor the
+        // other way round.
+        assert_eq!(
+            read_input_box_of(AgentKind::Claude, &codex_screen("› hi")),
+            InputBox::Unseen
+        );
+    }
+
+    const CODEX_APPROVAL: &str = "\
+• Running touch /home/a/probe.txt
+
+  Would you like to run the following command?
+
+  Reason: May I create /home/a/probe.txt as you requested?
+
+  $ touch /home/a/probe.txt
+
+› 1. Yes, proceed (y)
+  2. Yes, and don't ask again for commands that start with `touch /home/a/probe.txt` (p)
+  3. No, and tell Codex what to do differently (esc)
+
+  Press enter to confirm or esc to cancel
+";
+
+    #[test]
+    fn codexs_menu_is_read_and_takes_the_place_of_its_input_box() {
+        let menu = read_menu_of(AgentKind::Codex, CODEX_APPROVAL).unwrap();
+        assert_eq!(menu.options.len(), 3);
+        assert_eq!(menu.options[0], "1. Yes, proceed (y)");
+        assert_eq!(menu.cursor, 0);
+        assert!(
+            menu.question
+                .contains(&"Would you like to run the following command?".to_string())
+        );
+        assert_eq!(
+            read_input_box_of(AgentKind::Codex, CODEX_APPROVAL),
+            InputBox::Unseen
+        );
+        // A prompt of two lines is no menu: its lines carry no numbers.
+        let typed = codex_screen("› a long message that\n  goes on a second line");
+        assert_eq!(read_menu_of(AgentKind::Codex, &plain_screen(&typed)), None);
+        assert_eq!(read_menu_of(AgentKind::Codex, &codex_screen("› ")), None);
     }
 }

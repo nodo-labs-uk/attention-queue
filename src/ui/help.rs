@@ -11,6 +11,9 @@ pub const TEXT: &str = "\
 # What aq does
 aq collects what your Claude sessions in tmux need from you and shows it
 one card at a time. The top bar counts what is waiting behind the card.
+Codex and Antigravity sessions join the queue once their hooks are set
+up (the docs' Codex and Antigravity page); /btw, m, P and C stay Claude
+Code's own.
 
 # Modes
 Each project (git checkout) has one mode, shown on its tab when it is not
@@ -113,7 +116,7 @@ Someone else's PR:
   j/k line   ]c/[c change   H/L or tab file   v view   f file list
 
 # Permission card
-Haiku's summary is on top and the request is hidden under it.
+A summary is on top and the request is hidden under it.
   y  allow, on the summary alone (on a plan, y also picks Yes, and
      use auto mode in Claude's plan menu)   n  deny with a reason
   v  show the whole request, or hide it again; shown, y needs you to

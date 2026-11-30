@@ -55,11 +55,13 @@ I run several Claude Code sessions in tmux and kept losing track of which one wa
 | [**Messages**](https://nodo-labs-uk.github.io/attention-queue/cards/message.html) | A session runs `aq tell` to ask another for work, and you approve the message first. |
 | **Restarts** | Unsent comments survive aq restarting, and after a reboot aq reopens the sessions that were open. |
 
-aq is keyboard first, with vim keys and a short tour on the first run. It connects to Claude Code through hooks; if aq isn't running, the hooks do nothing and Claude carries on as normal. [Why it works this way](https://nodo-labs-uk.github.io/attention-queue/introduction.html#design-principles)
+aq is keyboard first, with vim keys and a short tour on the first run. It connects to Claude Code through hooks; if aq isn't running, the hooks do nothing and Claude carries on as normal.
+
+**Codex and Antigravity sessions** join the same queue through hooks of their own, and without Claude Code aq writes its summaries with Codex's models. [What works for each agent, and how to set it up](https://nodo-labs-uk.github.io/attention-queue/agents.html) [Why it works this way](https://nodo-labs-uk.github.io/attention-queue/introduction.html#design-principles)
 
 ## Get started
 
-**You need** Linux, tmux and Claude Code. The GitHub features also need `gh`, logged in as you.
+**You need** Linux, tmux and Claude Code (or [Codex or Antigravity](https://nodo-labs-uk.github.io/attention-queue/agents.html)). The GitHub features also need `gh`, logged in as you.
 
 > [!TIP]
 > **Quickest install: paste this into Claude Code and let it do the setup.**

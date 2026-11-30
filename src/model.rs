@@ -35,11 +35,53 @@ impl Checkout {
     }
 }
 
+/// Which coding agent a session runs.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, clap::ValueEnum,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum AgentKind {
+    #[default]
+    Claude,
+    Codex,
+    Antigravity,
+}
+
+impl AgentKind {
+    pub const ALL: [AgentKind; 3] = [AgentKind::Claude, AgentKind::Codex, AgentKind::Antigravity];
+
+    /// Its name as shown to the user.
+    pub fn name(self) -> &'static str {
+        match self {
+            AgentKind::Claude => "Claude",
+            AgentKind::Codex => "Codex",
+            AgentKind::Antigravity => "Antigravity",
+        }
+    }
+
+    /// The program's name, where it and not its model is meant.
+    pub fn product(self) -> &'static str {
+        match self {
+            AgentKind::Claude => "Claude Code",
+            other => other.name(),
+        }
+    }
+
+    /// The command that starts it.
+    pub fn program(self) -> &'static str {
+        match self {
+            AgentKind::Claude => "claude",
+            AgentKind::Codex => "codex",
+            AgentKind::Antigravity => "agy",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct AgentId {
     /// tmux pane id, like `%54`.
     pub pane: String,
-    pub claude_pid: u32,
+    pub pid: u32,
 }
 
 impl AgentId {
@@ -47,7 +89,7 @@ impl AgentId {
     pub fn unknown() -> Self {
         AgentId {
             pane: "?".into(),
-            claude_pid: 0,
+            pid: 0,
         }
     }
 }

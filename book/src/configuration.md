@@ -13,6 +13,7 @@ You rarely need to edit these by hand: aq writes them as you use it.
 | `read_wpm` | the fast reader's speed | `↑` `↓` in the reader |
 | `tutorial_done` | whether the tour has been finished or skipped | the tour |
 | `workspaces` | saved workspaces: a root folder and its repos | `O` |
+| `agent` | `"claude"` or `"codex"`: the agent that new sessions start and whose models write aq's [summaries](agents.md#summaries-without-claude). Unset, it is Claude Code if installed, else Codex | by hand |
 
 `XDG_CONFIG_HOME` moves the folder.
 

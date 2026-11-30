@@ -12,7 +12,7 @@ use crate::flag::facts::{Facts, Me};
 use crate::git::{FileDiff, GrepHit};
 use crate::ipc::{HookReply, HookRequest};
 use crate::llm::{LlmEvent, LlmJob};
-use crate::model::{AgentId, Card, CardKind, Checkout, Mode};
+use crate::model::{AgentId, AgentKind, Card, CardKind, Checkout, Mode};
 use crate::new_session::DirListing;
 pub use crate::new_session::NewSessionDraft;
 use crate::permission::{DenyDraft, PermissionRequest};
@@ -587,6 +587,8 @@ pub struct App {
     /// The card `c` last copied from, and how many texts back from its last.
     /// Any other key forgets it, so the next `c` starts at the last again.
     copy_step: Option<(u64, usize)>,
+    /// The agent new sessions run, from the config as aq started.
+    pub starts: AgentKind,
     pub quit: bool,
     /// Last sent review round per checkout root.
     pub rounds: BTreeMap<PathBuf, LastRound>,
@@ -769,6 +771,7 @@ impl App {
             .iter()
             .position(|t| t.name == config.theme)
             .unwrap_or(0);
+        let starts = config.agent();
         App {
             queue: Queue::new(),
             agents: Vec::new(),
@@ -778,6 +781,7 @@ impl App {
             overlay: None,
             status_msg: None,
             copy_step: None,
+            starts,
             quit: false,
             rounds: BTreeMap::new(),
             sending: BTreeMap::new(),
@@ -875,6 +879,33 @@ impl App {
     }
 
     /// The window name of `id`'s session, or its pane when it has gone.
+    /// Which agent runs session `id`; Claude Code when the session is not
+    /// known.
+    pub fn agent_kind(&self, id: &AgentId) -> AgentKind {
+        self.agent(id).map_or(AgentKind::Claude, |a| a.kind)
+    }
+
+    /// Whether session `id` runs Claude Code, whose own command `what` is.
+    /// If it does not, the status line says so.
+    pub(crate) fn runs_claude(&mut self, id: &AgentId, what: &str) -> bool {
+        let kind = self.agent_kind(id);
+        if kind != AgentKind::Claude {
+            self.set_status(format!(
+                "{what} is Claude Code's own: this is a {} session",
+                kind.name()
+            ));
+        }
+        kind == AgentKind::Claude
+    }
+
+    /// The name of the agent the card on show comes from.
+    pub fn current_agent_name(&self) -> &'static str {
+        self.queue
+            .current()
+            .map_or(AgentKind::Claude, |c| self.agent_kind(&c.agent))
+            .name()
+    }
+
     pub fn window_name(&self, id: &AgentId) -> String {
         self.agent(id)
             .map_or_else(|| id.pane.clone(), |a| a.window_name.clone())
@@ -969,11 +1000,19 @@ impl App {
                     "Zen mode off"
                 });
             }
-            KeyCode::Char('C') => return self.open_slash("/mcp"),
+            KeyCode::Char('C') if self.runs_claude(&current, "/mcp") => {
+                return self.open_slash("/mcp");
+            }
             KeyCode::Char('c') => return self.want_reply(ReplyFor::Copy),
             KeyCode::Char('r') => return self.want_reply(ReplyFor::Reader),
-            KeyCode::Char('m') => self.open_model(current),
-            KeyCode::Char('P') => self.overlay = Some(Overlay::PermissionMode(current)),
+            KeyCode::Char('m') if self.runs_claude(&current, "The model menu") => {
+                self.open_model(current);
+            }
+            KeyCode::Char('P') if self.runs_claude(&current, "The permission mode") => {
+                self.overlay = Some(Overlay::PermissionMode(current));
+            }
+            // Said on the status line: not Claude Code's session.
+            KeyCode::Char('C' | 'm' | 'P') => {}
             KeyCode::Esc => return self.on_empty_esc(current),
             KeyCode::Char('x') => self.overlay = Some(Overlay::CloseAgent(current)),
             KeyCode::Enter | KeyCode::Char('i') => {
@@ -2316,6 +2355,7 @@ impl App {
                 window: a.window_name.clone(),
                 dir: a.cwd.clone(),
                 session_id: a.session_id.clone(),
+                agent: a.kind,
             })
             .collect();
         let is_live =
@@ -2991,8 +3031,9 @@ pub(crate) mod tests {
         Agent {
             id: AgentId {
                 pane: pane.into(),
-                claude_pid: window * 100,
+                pid: window * 100,
             },
+            kind: crate::model::AgentKind::Claude,
             session: "main".into(),
             group: String::new(),
             window_index: window,
@@ -4014,7 +4055,7 @@ pub(crate) mod tests {
         let send = |pane: &str, n: u32, text: &str| Effect::Send {
             agent: AgentId {
                 pane: pane.into(),
-                claude_pid: n * 100,
+                pid: n * 100,
             },
             text: text.into(),
             card: None,

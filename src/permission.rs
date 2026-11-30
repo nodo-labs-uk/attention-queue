@@ -192,11 +192,11 @@ impl PermissionCard {
     /// ends in "…". A plan's key points keep a line each.
     pub fn gist_rows(&self, width: usize, max: usize) -> Vec<String> {
         let text = match (&self.gist, self.is_plan()) {
-            (Gist::Pending, false) => "Haiku: summarising…".to_string(),
-            (Gist::Pending, true) => "Haiku: picking out the key points…".to_string(),
-            (Gist::Done(s), false) => format!("Haiku: {s}"),
-            (Gist::Done(s), true) => format!("Haiku's key points:\n{s}"),
-            (Gist::Failed(why), _) => format!("Haiku: no summary ({why})"),
+            (Gist::Pending, false) => "Summarising…".to_string(),
+            (Gist::Pending, true) => "Picking out the key points…".to_string(),
+            (Gist::Done(s), false) => format!("Summary: {s}"),
+            (Gist::Done(s), true) => format!("Key points:\n{s}"),
+            (Gist::Failed(why), _) => format!("No summary ({why})"),
         };
         let lines = if self.is_plan() {
             visible_lines(&text)
@@ -620,7 +620,7 @@ impl App {
         if self.screen.is_some_and(|s| folded_on(s, pc)) {
             return match pc.gist {
                 Gist::Done(_) => None,
-                _ => Some("Wait for Haiku's summary, or v shows the request"),
+                _ => Some("Wait for the summary, or v shows the request"),
             };
         }
         if pc.is_plan()
@@ -1046,7 +1046,7 @@ mod tests {
         }];
         // No summary yet: nothing to go on, and scrolling moves nothing.
         assert!(a.update(key('y', t)).is_empty());
-        assert!(a.status_text().unwrap().contains("Wait for Haiku"));
+        assert!(a.status_text().unwrap().contains("Wait for the summary"));
         a.update(key('j', t));
         assert_eq!(perm(&a).scroll, 0);
         // Shown, the request is read to its end as before.
@@ -1192,7 +1192,7 @@ mod tests {
                 result,
             }))
         };
-        assert!(crate::ui::tests::render(&a, 80, 24).contains("Haiku: summarising…"));
+        assert!(crate::ui::tests::render(&a, 80, 24).contains("Summarising…"));
         // An answer for a card that is gone changes nothing.
         done(&mut a, 99, Ok("x".into()));
         assert_eq!(perm(&a).gist, Gist::Pending);
@@ -1203,11 +1203,11 @@ mod tests {
         );
         let screen = crate::ui::tests::render(&a, 80, 24);
         assert!(
-            screen.contains("Haiku: Runs the tests to check the fix."),
+            screen.contains("Summary: Runs the tests to check the fix."),
             "{screen}"
         );
         done(&mut a, job.card, Err("not logged in".into()));
-        assert!(crate::ui::tests::render(&a, 80, 24).contains("Haiku: no summary (not logged in)"));
+        assert!(crate::ui::tests::render(&a, 80, 24).contains("No summary (not logged in)"));
     }
 
     #[test]
@@ -1229,14 +1229,14 @@ mod tests {
         assert!(job.prompt.starts_with(PLAN_GIST_PROMPT));
         let mut pc = perm(&a).clone();
         assert_eq!(pc.gist_max(), PLAN_GIST_ROWS);
-        assert_eq!(pc.gist_rows(40, 8), ["Haiku: picking out the key points…"]);
+        assert_eq!(pc.gist_rows(40, 8), ["Picking out the key points…"]);
         pc.gist = Gist::Done("- Adds a flag\n\n- Moves the config".into());
         assert_eq!(
             pc.gist_rows(40, 8),
-            ["Haiku's key points:", "- Adds a flag", "- Moves the config"]
+            ["Key points:", "- Adds a flag", "- Moves the config"]
         );
         let rows = pc.gist_rows(40, 2);
-        assert_eq!(rows, ["Haiku's key points:", "- Adds a flag…"]);
+        assert_eq!(rows, ["Key points:", "- Adds a flag…"]);
         // On a short screen the key points get fewer rows, then none.
         let area = |h| Rect::new(0, 1, 80, h);
         assert_eq!(card_areas(area(30), false, PLAN_GIST_ROWS)[3].height, 9);
@@ -1261,7 +1261,7 @@ mod tests {
         // The panel's text keeps a column clear each side.
         assert_eq!((caption.x, caption.width, body.width), (2, 76, 76));
         let mut pc = card_of("Bash", json!({"command": "ls"}));
-        assert_eq!(pc.gist_rows(40, 4), ["Haiku: summarising…"]);
+        assert_eq!(pc.gist_rows(40, 4), ["Summarising…"]);
         pc.gist = Gist::Done("word ".repeat(40));
         let rows = pc.gist_rows(20, 4);
         assert_eq!(rows.len(), 4);
@@ -1442,7 +1442,7 @@ mod tests {
         a.update(Msg::Tick(t0));
         let t = t0 + Duration::from_millis(400);
         assert!(a.update(key('y', t)).is_empty(), "no key points yet");
-        assert!(a.status_text().unwrap().contains("Wait for Haiku"));
+        assert!(a.status_text().unwrap().contains("Wait for the summary"));
         a.update(Msg::Llm(LlmEvent {
             card: job.card,
             kind: job.kind.clone(),

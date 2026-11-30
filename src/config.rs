@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
-use crate::model::{Checkout, Mode};
+use crate::model::{AgentKind, Checkout, Mode};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -23,6 +23,33 @@ pub struct Config {
     /// `O`: sets of repos opened together, by name. Saved by aq when one is
     /// opened, not written by hand.
     pub workspaces: BTreeMap<String, Workspace>,
+    /// The agent new sessions start and whose models write aq's summaries.
+    /// Unset, it is Claude Code if installed, else Codex.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent: Option<AgentKind>,
+}
+
+impl Config {
+    /// The agent to start sessions with and to ask for summaries: the one
+    /// set, else the first installed of Claude Code and Codex, else Claude
+    /// Code, so its absence is what the error names.
+    pub fn agent(&self) -> AgentKind {
+        // aq shows Antigravity's sessions, but cannot start one or ask its
+        // models, so that setting counts as none.
+        let set = self.agent.filter(|a| *a != AgentKind::Antigravity);
+        set.unwrap_or_else(|| {
+            [AgentKind::Claude, AgentKind::Codex]
+                .into_iter()
+                .find(|a| on_path(a.program()))
+                .unwrap_or_default()
+        })
+    }
+}
+
+/// Whether `program` is a file in one of `$PATH`'s folders.
+pub fn on_path(program: &str) -> bool {
+    std::env::var_os("PATH")
+        .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(program).is_file()))
 }
 
 /// A folder and the git repos in it that open together, each a session in
@@ -44,6 +71,7 @@ impl Default for Config {
             show_keys: false,
             read_wpm: 350,
             workspaces: BTreeMap::new(),
+            agent: None,
         }
     }
 }
