@@ -1670,11 +1670,11 @@ mod tests {
             String::from_utf8_lossy(&out.stdout).trim().to_string()
         };
         tmux(&["new-session", "-d", "-s", "t", "-x", "80", "-y", "24"]);
-        let first = tmux(&["display-message", "-p", "-t", "t", "#{pane_id}"]);
+        let first = tmux(&["display-message", "-p", "-t", "t:", "#{pane_id}"]);
         tmux(&["new-window", "-t", "t:"]);
-        let before = tmux(&["display-message", "-p", "-t", "t", "#{pane_id}"]);
+        let before = tmux(&["display-message", "-p", "-t", "t:", "#{pane_id}"]);
         let result = go_to_window(&first, &["-L", &name]);
-        let active = tmux(&["display-message", "-p", "-t", "t", "#{pane_id}"]);
+        let active = tmux(&["display-message", "-p", "-t", "t:", "#{pane_id}"]);
         tmux(&["kill-server"]);
         result.unwrap();
         assert_ne!(before, first, "the second window starts active");
