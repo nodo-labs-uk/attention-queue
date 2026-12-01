@@ -547,6 +547,8 @@ pub enum Overlay {
     Model(AgentId),
     /// Picking a session's permission mode.
     PermissionMode(AgentId),
+    /// `F4`: the settings window.
+    Settings(crate::settings::SettingsView),
     /// `R`: picking a PR to review.
     PrFinder(Box<crate::pr::app::PrFinder>),
     /// `s`, `a` or `X` on someone else's PR card: the review's summary.
@@ -2044,6 +2046,10 @@ impl App {
             self.overlay = Some(Overlay::Help { scroll: 0 });
             return Vec::new();
         }
+        if key.code == KeyCode::F(4) && self.overlay.is_none() {
+            self.open_settings();
+            return Vec::new();
+        }
         // Anywhere: it types nothing.
         if key.code == KeyCode::F(3) {
             self.config.show_keys = !self.config.show_keys;
@@ -2071,6 +2077,7 @@ impl App {
             Some(Overlay::SetupHooks { .. }) => return self.on_setup_hooks_key(key),
             Some(Overlay::Workspace(_)) => return self.on_workspace_key(key),
             Some(Overlay::Model(_)) => return self.on_model_key(key),
+            Some(Overlay::Settings(_)) => return self.on_settings_key(key),
             Some(Overlay::PermissionMode(_)) => return self.on_permission_mode_key(key),
             Some(Overlay::Ask(_)) => return self.on_ask_key(key),
             Some(Overlay::Comment(_)) => {

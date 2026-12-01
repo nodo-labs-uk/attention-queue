@@ -16,6 +16,10 @@ pub fn log_path(state_dir: &Path) -> PathBuf {
     state_dir.join("activity.jsonl")
 }
 
+/// How many days the log keeps a line: `activity_log_days`, kept up to
+/// date as the config is saved.
+pub static KEEP_DAYS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(7);
+
 /// Keys on the same card closer together than this write one line.
 pub const EVERY: Duration = Duration::from_secs(60);
 

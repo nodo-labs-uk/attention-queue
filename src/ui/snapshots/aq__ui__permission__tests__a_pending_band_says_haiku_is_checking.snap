@@ -2,7 +2,7 @@
 source: src/ui/permission.rs
 expression: "shown(Held::Flagged(flag))"
 ---
-" aq   ▌▌ PERMISSION  socratui · window %1                            1 permission  F3 keys  F1 help "
+" aq   ▌▌ PERMISSION  socratui · window %1               1 permission  F4 settings  F3 keys  F1 help "
 "                                                                                                    "
 "                                                                                                    "
 "   ▌▌ SOMEONE ELSE  nodo-labs-uk/socratui PR #5 by Timonsc  outside your org                        "

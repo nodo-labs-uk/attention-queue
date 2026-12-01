@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::sync::mpsc::RecvTimeoutError;
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -187,10 +188,8 @@ async fn event_loop(
     spawn_agent_poll(tx.clone(), conn);
     spawn_key_reader(tx.clone());
     spawn_ticker(tx);
-    spawn_activity_log_pruner(
-        crate::activity::log_path(&paths.state_dir),
-        app.config.activity_log_days,
-    );
+    crate::activity::KEEP_DAYS.store(app.config.activity_log_days, Ordering::Relaxed);
+    spawn_activity_log_pruner(crate::activity::log_path(&paths.state_dir));
 
     let result = serve(
         terminal,
@@ -986,10 +985,12 @@ fn spawn_effect_worker(
                         (None, Err(e)) => Some(Msg::EffectFailed(e)),
                     }
                 }
-                Job::SaveConfig(config) => config
-                    .save(&paths.config_file)
-                    .err()
-                    .map(|e| Msg::EffectFailed(format!("Could not save settings: {e:#}"))),
+                Job::SaveConfig(config) => {
+                    crate::activity::KEEP_DAYS.store(config.activity_log_days, Ordering::Relaxed);
+                    config.save(&paths.config_file)
+                }
+                .err()
+                .map(|e| Msg::EffectFailed(format!("Could not save settings: {e:#}"))),
                 Job::Review(req) => Some(compute_review(req)),
                 Job::Quiz {
                     checkout,
@@ -1800,9 +1801,9 @@ fn spawn_key_reader(tx: UnboundedSender<Msg>) {
 /// How often the activity log loses its old lines while aq runs.
 const ACTIVITY_LOG_PRUNE: Duration = Duration::from_secs(60 * 60);
 
-/// Removes the activity log's lines older than `days`, now and every
+/// Removes the activity log's lines older than `KEEP_DAYS`, now and every
 /// `ACTIVITY_LOG_PRUNE`. A failure is ignored: the log is only for reading.
-fn spawn_activity_log_pruner(log: PathBuf, days: u32) {
+fn spawn_activity_log_pruner(log: PathBuf) {
     tokio::spawn(async move {
         let mut every = tokio::time::interval(ACTIVITY_LOG_PRUNE);
         loop {
@@ -1812,6 +1813,7 @@ fn spawn_activity_log_pruner(log: PathBuf, days: u32) {
                 let now = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |d| d.as_secs());
+                let days = crate::activity::KEEP_DAYS.load(Ordering::Relaxed);
                 let cutoff = now.saturating_sub(u64::from(days) * 24 * 60 * 60);
                 crate::flag::log::prune(&log, cutoff)
             })

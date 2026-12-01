@@ -2,7 +2,7 @@
 source: src/ui/pr.rs
 expression: "render(&a, 100, 24)"
 ---
-" aq   REVIEW  w · window ? · round 1                                     1 review  F3 keys  F1 help "
+" aq   REVIEW  w · window ? · round 1                        1 review  F4 settings  F3 keys  F1 help "
 " PR #5 · Fix the parser · by alice  (not yours: comments go to GitHub)                              "
 " 2 files · +5 −3 · 4 comments                                                                       "
 "                                                                                                    "

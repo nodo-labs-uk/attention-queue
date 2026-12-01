@@ -9,6 +9,7 @@ This is the same list as aq's help page (`F1`).
 | `F1` | help |
 | `F2` | the tour again |
 | `F3` | show or hide the keys row |
+| `F4` | settings: `j` `k` pick a setting, `h` `l` choose its value, which is saved at once; `Enter` types a number |
 | `M` | next mode for this project |
 | `t` | next theme |
 | `Ctrl-Q` | close any window or popup; `Esc` closes aq's own windows too |
