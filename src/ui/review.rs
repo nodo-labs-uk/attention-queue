@@ -1,7 +1,7 @@
 //! The review board card: heading, file tree and diff.
 
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Layout, Margin, Rect};
+use ratatui::layout::{Alignment, Constraint, Flex, Layout, Margin, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
@@ -57,7 +57,13 @@ pub fn render(
                 Span::styled(" shows the files again.", dim),
             ]),
         ];
-        frame.render_widget(Paragraph::new(note), diff_area.inner(Margin::new(2, 1)));
+        let [middle] = Layout::vertical([Constraint::Length(note.len() as u16)])
+            .flex(Flex::Center)
+            .areas(diff_area);
+        frame.render_widget(
+            Paragraph::new(note).alignment(Alignment::Center),
+            middle.inner(Margin::new(2, 0)),
+        );
     } else {
         diffview::render(frame, diff_area, rc, &tags(pr, rc), t, hl);
     }
@@ -265,6 +271,17 @@ mod tests {
             comment("src/limit.rs", 43, 43, "closing brace moved", 1),
         ];
         rc
+    }
+
+    #[test]
+    fn every_file_done_shows_the_note_in_the_middle() {
+        let mut rc = fixture_card(2);
+        rc.done = rc
+            .files
+            .iter()
+            .map(|f| crate::review::file_path(f).to_path_buf())
+            .collect();
+        insta::assert_snapshot!(render(&review_app(rc), 100, 24));
     }
 
     #[test]
