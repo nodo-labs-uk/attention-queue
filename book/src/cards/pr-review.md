@@ -22,7 +22,7 @@ A PR that is already open is shown, not opened again.
 
 aq never switches a branch in a session's folder.
 
-- Your own PR, when a session's folder already has its branch checked out: the card reviews that folder.
+- Your own PR, when a worktree of the clone already has its branch checked out: the card reviews that folder, whether or not a session works in it. git checks a branch out in one place only, so aq does not try to check it out again. aq leaves that folder in place afterwards.
 - Any other PR: aq makes a worktree in its state folder, at `pr/<owner>-<repo>-<number>` (see [Files and configuration](../configuration.md#pr-worktrees)), and checks the PR out there with `gh pr checkout`. Someone else's PR is checked out on its head commit with no branch, and aq never pushes from it.
 
 A PR counts as someone else's unless you wrote it. A teammate's PR is someone else's.
