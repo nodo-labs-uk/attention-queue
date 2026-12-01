@@ -50,9 +50,9 @@ pub fn render(frame: &mut Frame, area: Rect, app: &App, view: &SettingsView, t: 
     frame.render_widget(Paragraph::new(lines), inner);
 }
 
-/// The line for `setting`: its name, then its values with the one set
-/// marked. Values too wide for the line show as the one set between
-/// arrows.
+/// The line for `setting`: its name, then at the right its values with
+/// the one set marked. Values too wide for the line show as the one set
+/// between arrows.
 fn row(app: &App, setting: Setting, on: bool, width: usize, t: &Theme) -> Line<'static> {
     let (values, at) = app.setting_values(setting);
     let name = Style::new().fg(if on { t.acc } else { t.fg });
@@ -63,23 +63,29 @@ fn row(app: &App, setting: Setting, on: bool, width: usize, t: &Theme) -> Line<'
     };
     let set = Style::new().fg(t.fg).bg(t.sel).add_modifier(Modifier::BOLD);
     let other = Style::new().fg(t.dim);
-    let mut spans = vec![Span::styled(format!("{:<LABEL$}", setting.label()), name)];
-    let all: usize = values.iter().map(|v| v.chars().count() + 3).sum();
-    if LABEL + all <= width {
-        for (i, v) in values.iter().enumerate() {
-            spans.push(Span::styled(
-                format!(" {v} "),
-                if i == at { set } else { other },
-            ));
-            spans.push(Span::raw(" "));
+    let mut shown: Vec<Span> = Vec::new();
+    for (i, v) in values.iter().enumerate() {
+        if i > 0 {
+            shown.push(Span::raw(" "));
         }
-    } else {
-        spans.extend([
+        shown.push(Span::styled(
+            format!(" {v} "),
+            if i == at { set } else { other },
+        ));
+    }
+    let fits = |spans: &[Span]| LABEL + spans.iter().map(Span::width).sum::<usize>() <= width;
+    if !fits(&shown) {
+        shown = vec![
             Span::styled("◂ ", other),
             Span::styled(format!(" {} ", values[at]), set),
             Span::styled(" ▸", other),
-        ]);
+        ];
     }
+    let used: usize = shown.iter().map(Span::width).sum();
+    let label = setting.label();
+    let gap = width.saturating_sub(used).max(LABEL);
+    let mut spans = vec![Span::styled(format!("{label:<gap$}"), name)];
+    spans.extend(shown);
     let line = Line::from(spans);
     if on {
         line.style(Style::new().bg(t.line))

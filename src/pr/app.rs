@@ -53,11 +53,25 @@ pub struct PrCards {
     /// The user's own PR cards being approved: the PR review ends when
     /// the card closes.
     pub approved: BTreeSet<u64>,
+    /// Approvals being posted with no comments: once posted, aq asks
+    /// whether to merge.
+    pub merge_after: BTreeSet<u64>,
+}
+
+/// The merge question on PR card `card`, asked after an approval with no
+/// comments. `posted` is the status line of an approval already posted on
+/// someone else's PR; on the user's own PR the approval waits for the
+/// answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MergeAsk {
+    pub card: u64,
+    pub posted: Option<String>,
 }
 
 impl PrCards {
     fn forget(&mut self, id: u64) {
         self.posting.remove(&id);
+        self.merge_after.remove(&id);
         self.refreshing.remove(&id);
         self.stale.remove(&id);
         self.uncertain.remove(&id);
@@ -458,6 +472,67 @@ impl App {
         Some(Vec::new())
     }
 
+    /// `a` with no comments on review card `id` of the user's own PR: true
+    /// if aq asks whether to merge it, and the approval waits for the
+    /// answer.
+    pub(crate) fn asks_to_merge(&mut self, id: u64) -> bool {
+        let Some(card) = self.queue.current().filter(|c| c.id == id) else {
+            return false;
+        };
+        let CardKind::Review(rc) = &card.kind else {
+            return false;
+        };
+        let mine = self
+            .pr_reviews
+            .get(&card.checkout.0)
+            .is_some_and(|pr| pr.info.mine);
+        if !mine || rc.current_comments().next().is_some() {
+            return false;
+        }
+        self.merging_pr = Some(MergeAsk {
+            card: id,
+            posted: None,
+        });
+        true
+    }
+
+    /// y or Enter merges the PR the merge question is about, by the
+    /// method set in the config; n, q or Esc does not. Either way the
+    /// approval goes ahead (on the user's own PR) or the card closes (the
+    /// approval already posted). `None` when nothing is asked, or the
+    /// card is no longer on screen.
+    pub(crate) fn on_merge_pr_key(&mut self, key: KeyEvent) -> Option<Vec<Effect>> {
+        let ask = self.merging_pr.clone()?;
+        let Some(card) = self.queue.current().filter(|c| c.id == ask.card) else {
+            self.merging_pr = None;
+            return None;
+        };
+        let merge = match key.code {
+            KeyCode::Char('y') | KeyCode::Enter => true,
+            KeyCode::Char('n' | 'q') | KeyCode::Esc => false,
+            _ => return Some(Vec::new()),
+        };
+        self.merging_pr = None;
+        let pr = self.pr_reviews.get(&card.checkout.0)?;
+        let method = self.config.merge_method;
+        let merging = merge.then(|| Effect::MergePr {
+            main: pr.main.clone(),
+            repo: pr.info.repo.clone(),
+            number: pr.info.number,
+            method,
+        });
+        let number = pr.info.number;
+        let mut effects = match ask.posted {
+            Some(done) => self.close_pr(ask.card, Some(done)),
+            None => self.approve_review(),
+        };
+        if let Some(m) = merging {
+            self.set_status(format!("Merging PR #{number} by {}…", method.name()));
+            effects.push(m);
+        }
+        Some(effects)
+    }
+
     /// y or Enter closes the PR review `D` asked about; n, q or Esc keeps
     /// it. `None` when nothing is asked, or the card is no longer on screen.
     pub(crate) fn on_close_pr_key(&mut self, key: KeyEvent) -> Option<Vec<Effect>> {
@@ -683,6 +758,9 @@ then commit and push to the PR's branch.\n\n{}",
         let count = rc.current_comments().count();
         self.overlay = None;
         self.pr_cards.posting.insert(id, count);
+        if event == Event::Approve && count == 0 {
+            self.pr_cards.merge_after.insert(id);
+        }
         self.set_status(format!("Posting your review of PR #{number}…"));
         vec![effect]
     }
@@ -739,6 +817,14 @@ then commit and push to the PR's branch.\n\n{}",
                     k => format!(" with {k} comments"),
                 };
                 let done = format!("Posted your review on {pr}{with}");
+                if number.is_some() && self.pr_cards.merge_after.remove(&id) {
+                    self.set_status(done.clone());
+                    self.merging_pr = Some(MergeAsk {
+                        card: id,
+                        posted: Some(done),
+                    });
+                    return Vec::new();
+                }
                 if number.is_some() {
                     return self.close_pr(id, Some(done));
                 }
@@ -1535,6 +1621,9 @@ comments below ask, run the tests, then commit and push to the PR's branch.\n\n"
         let mut a = app();
         pr_card(&mut a, Path::new("/w"), true);
         assert!(a.update(key('a')).is_empty());
+        // No comments: aq asks whether to merge first, and n does not.
+        assert!(a.merging_pr.is_some());
+        assert!(a.update(key('n')).is_empty());
         assert!(a.queue.is_empty());
         assert_eq!(a.status_text(), Some("Approved"));
         assert!(
@@ -1546,7 +1635,8 @@ comments below ask, run the tests, then commit and push to the PR's branch.\n\n"
         let mut a = app();
         let dir = pr_dir();
         pr_card(&mut a, &dir, true);
-        let effects = a.update(key('a'));
+        a.update(key('a'));
+        let effects = a.update(key('n'));
         assert_eq!(
             effects,
             [Effect::RemovePrWorktree {
@@ -1560,6 +1650,58 @@ comments below ask, run the tests, then commit and push to the PR's branch.\n\n"
     }
 
     #[test]
+    fn y_merges_my_pr_with_no_comments_by_the_method_set() {
+        let mut a = app();
+        let dir = pr_dir();
+        pr_card(&mut a, &dir, true);
+        a.update(key('a'));
+        let screen = crate::ui::tests::render(&a, 100, 30);
+        assert!(screen.contains("Ready to merge?"), "{screen}");
+        assert!(screen.contains("Merge it into dev by rebase?"), "{screen}");
+        let effects = a.update(key('y'));
+        assert_eq!(
+            effects,
+            [
+                Effect::RemovePrWorktree {
+                    main: "/m".into(),
+                    dir: dir.clone(),
+                },
+                Effect::MergePr {
+                    main: "/m".into(),
+                    repo: "o/api".into(),
+                    number: 5,
+                    method: crate::config::MergeMethod::Rebase,
+                },
+            ]
+        );
+        assert!(a.queue.is_empty());
+        assert_eq!(a.merging_pr, None);
+        // The method set in F4 is the one used.
+        let mut a = app();
+        a.config.merge_method = crate::config::MergeMethod::Squash;
+        pr_card(&mut a, &dir, true);
+        a.update(key('a'));
+        let effects = a.update(press(KeyCode::Enter));
+        assert!(effects.iter().any(|e| matches!(
+            e,
+            Effect::MergePr {
+                method: crate::config::MergeMethod::Squash,
+                ..
+            }
+        )));
+    }
+
+    #[test]
+    fn a_on_my_pr_with_comments_does_not_ask_to_merge() {
+        let mut a = app();
+        pr_card(&mut a, Path::new("/w"), true);
+        write_comment(&mut a, "rename this");
+        a.update(key('a'));
+        assert_eq!(a.merging_pr, None);
+        assert!(a.queue.is_empty());
+    }
+
+    #[test]
     fn approving_my_pr_to_a_waiting_session_ends_the_pr_review_once_sent() {
         let mut a = app();
         let dir = pr_dir();
@@ -1567,7 +1709,8 @@ comments below ask, run the tests, then commit and push to the PR's branch.\n\n"
         a.update(Msg::Agents(vec![agent("%1", 1, "pr", &d, true)]));
         let id = pr_card(&mut a, &dir, true);
         a.queue.current_mut().unwrap().agent = a.agents[0].id.clone();
-        let effects = a.update(key('a'));
+        a.update(key('a'));
+        let effects = a.update(key('n'));
         assert!(matches!(effects.as_slice(), [Effect::Send { .. }]));
         assert!(a.pr_reviews.contains_key(&dir), "not yet sent");
         // D waits while the message is on its way.
@@ -1794,10 +1937,11 @@ diff --git a/src/limit.rs b/src/limit.rs
         let id = their_pr(&mut a, &dir);
         a.update(key('a'));
         a.update(press(KeyCode::Enter));
-        let effects = a.update(Msg::ReviewPosted {
+        a.update(Msg::ReviewPosted {
             card: id,
             result: Ok(()),
         });
+        let effects = a.update(key('n'));
         assert!(effects.is_empty());
         assert!(a.queue.is_empty());
         assert_eq!(
@@ -1852,6 +1996,50 @@ diff --git a/src/limit.rs b/src/limit.rs
             a.update(press(KeyCode::Enter)).as_slice(),
             [Effect::PostReview { .. }]
         ));
+    }
+
+    #[test]
+    fn a_posted_approval_with_no_comments_asks_to_merge() {
+        let mut a = app();
+        let dir = pr_dir();
+        let id = their_pr(&mut a, &dir);
+        a.update(key('a'));
+        a.update(press(KeyCode::Enter));
+        let effects = a.update(Msg::ReviewPosted {
+            card: id,
+            result: Ok(()),
+        });
+        assert!(effects.is_empty(), "the card stays for the question");
+        assert!(a.merging_pr.is_some());
+        let effects = a.update(key('y'));
+        assert_eq!(
+            effects,
+            [
+                Effect::RemovePrWorktree {
+                    main: "/m".into(),
+                    dir,
+                },
+                Effect::MergePr {
+                    main: "/m".into(),
+                    repo: "o/api".into(),
+                    number: 5,
+                    method: crate::config::MergeMethod::Rebase,
+                },
+            ]
+        );
+        assert!(a.queue.is_empty());
+        // With a comment, the approval closes the card as before.
+        let mut a = app();
+        let id = their_pr(&mut a, &pr_dir());
+        write_comment(&mut a, "nice");
+        a.update(key('a'));
+        a.update(press(KeyCode::Enter));
+        a.update(Msg::ReviewPosted {
+            card: id,
+            result: Ok(()),
+        });
+        assert_eq!(a.merging_pr, None);
+        assert!(a.queue.is_empty());
     }
 
     #[test]

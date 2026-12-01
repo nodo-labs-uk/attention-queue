@@ -37,6 +37,8 @@ Comment as on any review card. `s` sends every comment to the Claude session in 
 
 `a` approves as on any review card, and ends the PR review: the folder's next review is an ordinary session review again. A worktree that aq made is removed under the same rules as `D` below.
 
+If you approve with no comments, aq first asks whether the PR is ready to merge. `y` merges it with `gh pr merge`, by rebase unless you set another way with `F4` (`merge_method`: `rebase`, `merge` or `squash`). `n` approves without merging. aq switches and deletes no local branch.
+
 ## Asking about a PR
 
 `W` asks a copy of the session where the PR stands, with the PR's description, on your own PR or someone else's. `b` asks a [side question](../tools.md#side-questions) with `/btw` when a session works in the PR's folder.
@@ -53,7 +55,7 @@ Comment as on any review card. `s` sends every comment to the Claude session in 
 
 `s`, `a` and `X` open a summary box first. It counts where each comment will go and takes one line of text for the review. `Enter` posts and `Esc` cancels. A comment review or a request for changes needs a comment or a summary. Approving needs neither.
 
-When the review is posted, the card closes, and the worktree is removed under the same rules as `D` below.
+When the review is posted, the card closes, and the worktree is removed under the same rules as `D` below. After an approval with no comments, aq first asks whether to merge the PR, as on your own PR. Merging needs your rights on the repo; if GitHub refuses, the status line says why.
 
 ## Where comments land
 
