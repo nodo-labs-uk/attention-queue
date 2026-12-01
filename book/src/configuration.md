@@ -15,6 +15,7 @@ You rarely need to edit these by hand: aq writes them as you use it.
 | `workspaces` | saved workspaces: a root folder and its repos | `O` |
 | `agent` | `"claude"` or `"codex"`: the agent that new sessions start and whose models write aq's [summaries](agents.md#summaries-without-claude). Unset, it is Claude Code if installed, else Codex | by hand |
 | `activity_log` | whether aq writes the [activity log](#activity-log-localstateaqactivityjsonl) for timesheets. Off unless you set it | by hand |
+| `activity_log_days` | how many days the activity log keeps a line; 7 unless set | by hand |
 
 `XDG_CONFIG_HOME` moves the folder.
 
@@ -67,6 +68,8 @@ Reading a diff, answering cards and reviewing someone else's PR in aq leave no t
 ```
 
 `at` is the time in Unix seconds and `card` is the card's kind. `repo`, `pr` and `main` (the clone the PR worktree belongs to) are there only on a PR review. aq logs only your key presses, so an aq window left open with nobody at it adds nothing. The tour's practice cards are not logged. The file stays on your machine; aq never sends it anywhere. Delete it whenever you like, and set `activity_log = false` to stop.
+
+aq keeps a line for 7 days, or for the number of days in `activity_log_days`. While aq runs, it removes older lines when it starts and then once an hour, and deletes the file when no line is left.
 
 ## PR worktrees
 

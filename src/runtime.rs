@@ -187,6 +187,10 @@ async fn event_loop(
     spawn_agent_poll(tx.clone(), conn);
     spawn_key_reader(tx.clone());
     spawn_ticker(tx);
+    spawn_activity_log_pruner(
+        crate::activity::log_path(&paths.state_dir),
+        app.config.activity_log_days,
+    );
 
     let result = serve(
         terminal,
@@ -1789,6 +1793,29 @@ fn spawn_key_reader(tx: UnboundedSender<Msg>) {
             if tx.send(msg).is_err() {
                 return;
             }
+        }
+    });
+}
+
+/// How often the activity log loses its old lines while aq runs.
+const ACTIVITY_LOG_PRUNE: Duration = Duration::from_secs(60 * 60);
+
+/// Removes the activity log's lines older than `days`, now and every
+/// `ACTIVITY_LOG_PRUNE`. A failure is ignored: the log is only for reading.
+fn spawn_activity_log_pruner(log: PathBuf, days: u32) {
+    tokio::spawn(async move {
+        let mut every = tokio::time::interval(ACTIVITY_LOG_PRUNE);
+        loop {
+            every.tick().await;
+            let log = log.clone();
+            let _ = tokio::task::spawn_blocking(move || {
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_secs());
+                let cutoff = now.saturating_sub(u64::from(days) * 24 * 60 * 60);
+                crate::flag::log::prune(&log, cutoff)
+            })
+            .await;
         }
     });
 }
