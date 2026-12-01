@@ -215,6 +215,8 @@ aq leaves branches and merging to you and Claude: start Claude however you like 
 
 aq keeps its settings in `~/.config/aq/config.toml` and its state in `~/.local/state/aq/`. [Files and configuration](https://nodo-labs-uk.github.io/attention-queue/configuration.html) lists each file, and how to add your own theme.
 
+For timesheets, aq can keep a log of the cards you work on, PR reviews included, in `~/.local/state/aq/activity.jsonl`. It is off unless you set `activity_log = true` in the config. See [Activity log](https://nodo-labs-uk.github.io/attention-queue/configuration.html#activity-log-localstateaqactivityjsonl).
+
 `cargo test` runs everything, including end-to-end tests against a private tmux server. `demo/record.py` re-records the videos with fake sessions and a stand-in `claude`, so it needs no login and costs nothing. Pushing a `v*` tag builds a release.
 
 [MIT](LICENSE): use it, change it and share it, for anything.

@@ -634,6 +634,7 @@ fn apply(
             },
             Effect::FlagFacts { card, cwd, action } => Job::FlagFacts { card, cwd, action },
             Effect::LogFlag(entry) => Job::LogFlag(entry),
+            Effect::LogActivity(entry) => Job::LogActivity(entry),
             Effect::ListPrs { dirs } => Job::ListPrs(dirs),
             Effect::OpenPr {
                 dir,
@@ -845,6 +846,7 @@ enum Job {
         action: Action,
     },
     LogFlag(serde_json::Value),
+    LogActivity(serde_json::Value),
     /// Started on its own thread: `gh` can take a while.
     ListPrs(Vec<PathBuf>),
     /// Started on its own thread: a checkout can take minutes.
@@ -1308,6 +1310,11 @@ fn spawn_effect_worker(
                 Job::LogFlag(entry) => {
                     let log = crate::flag::log::log_path(&paths.state_dir);
                     let _ = crate::flag::log::append(&log, &entry);
+                    None
+                }
+                Job::LogActivity(entry) => {
+                    let log = crate::activity::log_path(&paths.state_dir);
+                    let _ = crate::flag::log::append(&log, &crate::activity::stamped(entry));
                     None
                 }
                 Job::Snapshot(req) => Some(take_snapshot(req)),

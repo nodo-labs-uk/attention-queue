@@ -14,6 +14,7 @@ You rarely need to edit these by hand: aq writes them as you use it.
 | `tutorial_done` | whether the tour has been finished or skipped | the tour |
 | `workspaces` | saved workspaces: a root folder and its repos | `O` |
 | `agent` | `"claude"` or `"codex"`: the agent that new sessions start and whose models write aq's [summaries](agents.md#summaries-without-claude). Unset, it is Claude Code if installed, else Codex | by hand |
+| `activity_log` | whether aq writes the [activity log](#activity-log-localstateaqactivityjsonl) for timesheets. Off unless you set it | by hand |
 
 `XDG_CONFIG_HOME` moves the folder.
 
@@ -50,6 +51,22 @@ Review rounds, unsent comments and quiz progress, so a restart loses nothing. `X
 ## Flagged actions: `~/.local/state/aq/flags.jsonl`
 
 One line for each GitHub action aq checked: what Claude ran, why it was flagged or cleared, and your answer. See [Flagged action](cards/flagged.md).
+
+## Activity log: `~/.local/state/aq/activity.jsonl`
+
+The activity log is for keeping track of your time in aq for a timesheet. It is off by default, and aq writes nothing to the file until you turn it on in `config.toml`:
+
+```toml
+activity_log = true
+```
+
+Reading a diff, answering cards and reviewing someone else's PR in aq leave no trace in an agent's transcript, so a timesheet built from transcripts and commits cannot see that time. With the log on, aq writes one line when you press a key on a card, and at most one line a minute for the same card:
+
+```json
+{"checkout":"/home/you/.local/state/aq/pr/o-api-5","card":"review","repo":"o/api","pr":5,"main":"/home/you/devel/api","at":1764583200}
+```
+
+`at` is the time in Unix seconds and `card` is the card's kind. `repo`, `pr` and `main` (the clone the PR worktree belongs to) are there only on a PR review. aq logs only your key presses, so an aq window left open with nobody at it adds nothing. The tour's practice cards are not logged. The file stays on your machine; aq never sends it anywhere. Delete it whenever you like, and set `activity_log = false` to stop.
 
 ## PR worktrees
 
