@@ -318,6 +318,8 @@ pub enum Effect {
     },
     /// Append a line to the flag log.
     LogFlag(serde_json::Value),
+    /// Append a line, stamped with the time, to the activity log.
+    LogActivity(serde_json::Value),
     /// Write the config to disk. (Saved state is written by the runtime
     /// whenever `App::state_to_save` has something.)
     SaveConfig,
@@ -553,6 +555,8 @@ pub enum Overlay {
     Handoff(AgentId),
     /// Picking a session's permission mode.
     PermissionMode(AgentId),
+    /// `F4`: the settings window.
+    Settings(crate::settings::SettingsView),
     /// `R`: picking a PR to review.
     PrFinder(Box<crate::pr::app::PrFinder>),
     /// `s`, `a` or `X` on someone else's PR card: the review's summary.
@@ -718,6 +722,8 @@ pub struct App {
     pub(crate) closing_pr: Option<u64>,
     /// What is under way on someone else's PR cards.
     pub(crate) pr_cards: crate::pr::app::PrCards,
+    /// The card the activity log last wrote a line for, and when.
+    pub(crate) activity_at: Option<(u64, Instant)>,
 }
 
 /// A pane's screen as last read, or why it could not be.
@@ -857,6 +863,7 @@ impl App {
             pr_reviews: BTreeMap::new(),
             closing_pr: None,
             pr_cards: Default::default(),
+            activity_at: None,
         }
     }
 
@@ -1675,6 +1682,33 @@ impl App {
         vec![Effect::SetPermissionMode { agent, mode }]
     }
 
+    /// With the activity log on, a line for a key pressed on a real card,
+    /// unless one for the same card was written under a minute ago.
+    fn log_activity(&mut self, msg: &Msg) -> Option<Effect> {
+        if !self.config.activity_log {
+            return None;
+        }
+        let Msg::Key(key, t) = msg else {
+            return None;
+        };
+        if key.kind == KeyEventKind::Release {
+            return None;
+        }
+        let card = self.queue.current()?;
+        if crate::tour::is_practice(card) {
+            return None;
+        }
+        if let Some((id, last)) = self.activity_at
+            && id == card.id
+            && t.saturating_duration_since(last) < crate::activity::EVERY
+        {
+            return None;
+        }
+        self.activity_at = Some((card.id, *t));
+        let pr = self.pr_reviews.get(&card.checkout.0);
+        Some(Effect::LogActivity(crate::activity::entry(card, pr)))
+    }
+
     pub fn update(&mut self, msg: Msg) -> Vec<Effect> {
         // The user's own doing: a key, or the send a key started landing.
         let by_user = matches!(msg, Msg::Key(..) | Msg::SendDone { .. });
@@ -1693,7 +1727,10 @@ impl App {
             }
             self.expire_step_decisions(t);
         }
+        // Before the key acts, so it is logged for the card it was pressed on.
+        let logged = self.log_activity(&msg);
         let mut effects = self.handle(msg);
+        effects.extend(logged);
         effects.extend(self.release_held());
         // A trust question waits for any box open when it came to close.
         if self.overlay.is_none() && !self.pending_trust.is_empty() {
@@ -2075,6 +2112,10 @@ impl App {
             self.overlay = Some(Overlay::Help { scroll: 0 });
             return Vec::new();
         }
+        if key.code == KeyCode::F(4) && self.overlay.is_none() {
+            self.open_settings();
+            return Vec::new();
+        }
         // Anywhere: it types nothing.
         if key.code == KeyCode::F(3) {
             self.config.show_keys = !self.config.show_keys;
@@ -2103,6 +2144,7 @@ impl App {
             Some(Overlay::Workspace(_)) => return self.on_workspace_key(key),
             Some(Overlay::Model(_)) => return self.on_model_key(key),
             Some(Overlay::Handoff(_)) => return self.on_handoff_key(key),
+            Some(Overlay::Settings(_)) => return self.on_settings_key(key),
             Some(Overlay::PermissionMode(_)) => return self.on_permission_mode_key(key),
             Some(Overlay::Ask(_)) => return self.on_ask_key(key),
             Some(Overlay::Comment(_)) => {
@@ -5028,5 +5070,54 @@ pub(crate) mod tests {
             shared_checkout_warning(&c, &two).unwrap(),
             "shared checkout: diff may mix work from windows api and tests"
         );
+    }
+
+    fn activity(effects: &[Effect]) -> Vec<&serde_json::Value> {
+        effects
+            .iter()
+            .filter_map(|e| match e {
+                Effect::LogActivity(v) => Some(v),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn down(t: Instant) -> Msg {
+        Msg::Key(KeyEvent::from(KeyCode::Down), t)
+    }
+
+    fn review_at(checkout: &str) -> Card {
+        card(1, checkout, CardKind::Review(ReviewCard::default()), 0)
+    }
+
+    #[test]
+    fn the_activity_log_is_off_unless_turned_on() {
+        let mut a = app();
+        a.queue.push(review_at("/a"));
+        assert!(activity(&a.update(down(Instant::now()))).is_empty());
+    }
+
+    #[test]
+    fn the_activity_log_writes_a_line_a_minute_for_a_card() {
+        let mut a = app();
+        a.config.activity_log = true;
+        a.queue.push(review_at("/a"));
+        let t0 = Instant::now();
+        assert_eq!(
+            activity(&a.update(down(t0))),
+            [&serde_json::json!({"checkout": "/a", "card": "review"})]
+        );
+        assert!(activity(&a.update(down(t0 + Duration::from_secs(59)))).is_empty());
+        assert_eq!(
+            activity(&a.update(down(t0 + Duration::from_secs(60)))).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn the_activity_log_skips_keys_with_no_card() {
+        let mut a = app();
+        a.config.activity_log = true;
+        assert!(activity(&a.update(down(Instant::now()))).is_empty());
     }
 }

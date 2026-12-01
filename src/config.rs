@@ -27,6 +27,10 @@ pub struct Config {
     /// Unset, it is Claude Code if installed, else Codex.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent: Option<AgentKind>,
+    /// Write `activity.jsonl` for timesheets. Off unless set by hand.
+    pub activity_log: bool,
+    /// How many days the activity log keeps a line.
+    pub activity_log_days: u32,
 }
 
 impl Config {
@@ -72,6 +76,8 @@ impl Default for Config {
             read_wpm: 350,
             workspaces: BTreeMap::new(),
             agent: None,
+            activity_log: false,
+            activity_log_days: 7,
         }
     }
 }

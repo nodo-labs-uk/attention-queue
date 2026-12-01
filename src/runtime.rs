@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::sync::mpsc::RecvTimeoutError;
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -187,6 +188,8 @@ async fn event_loop(
     spawn_agent_poll(tx.clone(), conn);
     spawn_key_reader(tx.clone());
     spawn_ticker(tx);
+    crate::activity::KEEP_DAYS.store(app.config.activity_log_days, Ordering::Relaxed);
+    spawn_activity_log_pruner(crate::activity::log_path(&paths.state_dir));
 
     let result = serve(
         terminal,
@@ -635,6 +638,7 @@ fn apply(
             },
             Effect::FlagFacts { card, cwd, action } => Job::FlagFacts { card, cwd, action },
             Effect::LogFlag(entry) => Job::LogFlag(entry),
+            Effect::LogActivity(entry) => Job::LogActivity(entry),
             Effect::ListPrs { dirs } => Job::ListPrs(dirs),
             Effect::OpenPr {
                 dir,
@@ -847,6 +851,7 @@ enum Job {
         action: Action,
     },
     LogFlag(serde_json::Value),
+    LogActivity(serde_json::Value),
     /// Started on its own thread: `gh` can take a while.
     ListPrs(Vec<PathBuf>),
     /// Started on its own thread: a checkout can take minutes.
@@ -982,10 +987,12 @@ fn spawn_effect_worker(
                         (None, Err(e)) => Some(Msg::EffectFailed(e)),
                     }
                 }
-                Job::SaveConfig(config) => config
-                    .save(&paths.config_file)
-                    .err()
-                    .map(|e| Msg::EffectFailed(format!("Could not save settings: {e:#}"))),
+                Job::SaveConfig(config) => {
+                    crate::activity::KEEP_DAYS.store(config.activity_log_days, Ordering::Relaxed);
+                    config.save(&paths.config_file)
+                }
+                .err()
+                .map(|e| Msg::EffectFailed(format!("Could not save settings: {e:#}"))),
                 Job::Review(req) => Some(compute_review(req)),
                 Job::Quiz {
                     checkout,
@@ -1310,6 +1317,11 @@ fn spawn_effect_worker(
                 Job::LogFlag(entry) => {
                     let log = crate::flag::log::log_path(&paths.state_dir);
                     let _ = crate::flag::log::append(&log, &entry);
+                    None
+                }
+                Job::LogActivity(entry) => {
+                    let log = crate::activity::log_path(&paths.state_dir);
+                    let _ = crate::flag::log::append(&log, &crate::activity::stamped(entry));
                     None
                 }
                 Job::Snapshot(req) => Some(take_snapshot(req)),
@@ -1794,6 +1806,30 @@ fn spawn_key_reader(tx: UnboundedSender<Msg>) {
             if tx.send(msg).is_err() {
                 return;
             }
+        }
+    });
+}
+
+/// How often the activity log loses its old lines while aq runs.
+const ACTIVITY_LOG_PRUNE: Duration = Duration::from_secs(60 * 60);
+
+/// Removes the activity log's lines older than `KEEP_DAYS`, now and every
+/// `ACTIVITY_LOG_PRUNE`. A failure is ignored: the log is only for reading.
+fn spawn_activity_log_pruner(log: PathBuf) {
+    tokio::spawn(async move {
+        let mut every = tokio::time::interval(ACTIVITY_LOG_PRUNE);
+        loop {
+            every.tick().await;
+            let log = log.clone();
+            let _ = tokio::task::spawn_blocking(move || {
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_secs());
+                let days = crate::activity::KEEP_DAYS.load(Ordering::Relaxed);
+                let cutoff = now.saturating_sub(u64::from(days) * 24 * 60 * 60);
+                crate::flag::log::prune(&log, cutoff)
+            })
+            .await;
         }
     });
 }

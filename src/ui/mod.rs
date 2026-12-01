@@ -16,6 +16,7 @@ mod question;
 mod quiz;
 mod reader;
 mod review;
+mod settings;
 mod shell;
 mod step;
 mod tour;
@@ -283,6 +284,7 @@ pub fn draw(frame: &mut Frame, app: &App, hl: &mut Highlighter) {
                 t,
             );
         }
+        Some(Overlay::Settings(view)) => settings::render(frame, body, app, view, t),
         Some(Overlay::Model(id)) => {
             let name = app.window_name(id);
             let keys: Vec<String> = crate::app::MODELS

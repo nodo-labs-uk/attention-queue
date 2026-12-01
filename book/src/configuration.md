@@ -2,18 +2,22 @@
 
 You rarely need to edit these by hand: aq writes them as you use it.
 
+`F4` opens the settings window. `j` and `k` pick a setting, and `h` and `l` choose its value, which aq saves at once. On a number, `Enter` lets you type one of your own. A change of agent applies the next time aq starts; the rest apply at once.
+
 ## Config: `~/.config/aq/config.toml`
 
 | Setting | What it holds | Changed with |
 |---|---|---|
-| `theme` | the theme's name | `t` |
+| `theme` | the theme's name | `t`, `F4` |
 | `modes` | each project's mode | `M` |
-| `hide_files` | whether review cards hide the file list | `f` |
-| `show_keys` | whether the keys row shows | `F3` |
-| `read_wpm` | the fast reader's speed | `↑` `↓` in the reader |
+| `hide_files` | whether review cards hide the file list | `f`, `F4` |
+| `show_keys` | whether the keys row shows | `F3`, `F4` |
+| `read_wpm` | the fast reader's speed | `↑` `↓` in the reader, `F4` |
 | `tutorial_done` | whether the tour has been finished or skipped | the tour |
 | `workspaces` | saved workspaces: a root folder and its repos | `O` |
-| `agent` | `"claude"` or `"codex"`: the agent that new sessions start and whose models write aq's [summaries](agents.md#summaries-without-claude). Unset, it is Claude Code if installed, else Codex | by hand |
+| `agent` | `"claude"` or `"codex"`: the agent that new sessions start and whose models write aq's [summaries](agents.md#summaries-without-claude). Unset, it is Claude Code if installed, else Codex | `F4` |
+| `activity_log` | whether aq writes the [activity log](#activity-log-localstateaqactivityjsonl) for timesheets. Off unless you set it | `F4` |
+| `activity_log_days` | how many days the activity log keeps a line; 7 unless set | `F4` |
 
 `XDG_CONFIG_HOME` moves the folder.
 
@@ -50,6 +54,24 @@ Review rounds, unsent comments and quiz progress, so a restart loses nothing. `X
 ## Flagged actions: `~/.local/state/aq/flags.jsonl`
 
 One line for each GitHub action aq checked: what Claude ran, why it was flagged or cleared, and your answer. See [Flagged action](cards/flagged.md).
+
+## Activity log: `~/.local/state/aq/activity.jsonl`
+
+The activity log is for keeping track of your time in aq for a timesheet. It is off by default, and aq writes nothing to the file until you turn it on, with `F4` or in `config.toml`:
+
+```toml
+activity_log = true
+```
+
+Reading a diff, answering cards and reviewing someone else's PR in aq leave no trace in an agent's transcript, so a timesheet built from transcripts and commits cannot see that time. With the log on, aq writes one line when you press a key on a card, and at most one line a minute for the same card:
+
+```json
+{"checkout":"/home/you/.local/state/aq/pr/o-api-5","card":"review","repo":"o/api","pr":5,"main":"/home/you/devel/api","at":1764583200}
+```
+
+`at` is the time in Unix seconds and `card` is the card's kind. `repo`, `pr` and `main` (the clone the PR worktree belongs to) are there only on a PR review. aq logs only your key presses, so an aq window left open with nobody at it adds nothing. The tour's practice cards are not logged. The file stays on your machine; aq never sends it anywhere. Delete it whenever you like, and set `activity_log = false` to stop.
+
+aq keeps a line for 7 days, or for the number of days in `activity_log_days`. While aq runs, it removes older lines when it starts and then once an hour, and deletes the file when no line is left.
 
 ## PR worktrees
 

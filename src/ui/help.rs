@@ -65,6 +65,7 @@ finished turn; the card on screen stays as it is.
   t    next theme                         Ctrl-Q close any window or popup (Esc too)
   F1   this help                          Q    quit aq
   F2   the tour again                     F3   show or hide the keys row
+  F4   settings: h/l chooses, and it is saved at once
 
 # Moving around, vim style
   j/k        line                 Ctrl-d/Ctrl-u  half a page

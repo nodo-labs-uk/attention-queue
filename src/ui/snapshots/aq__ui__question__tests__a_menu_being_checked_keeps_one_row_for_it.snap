@@ -2,7 +2,7 @@
 source: src/ui/question.rs
 expression: "render(&a, 100, 24)"
 ---
-" aq   QUESTION  socratui · window %1                                   1 question  F3 keys  F1 help "
+" aq   QUESTION  socratui · window %1                      1 question  F4 settings  F3 keys  F1 help "
 "                                                                                                    "
 "                                                                                                    "
 "                                                                                                    "

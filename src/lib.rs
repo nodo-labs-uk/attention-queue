@@ -1,3 +1,4 @@
+pub mod activity;
 pub mod agents;
 pub mod app;
 pub mod ask;
@@ -24,6 +25,7 @@ pub mod quiz;
 pub mod reader;
 pub mod review;
 pub mod runtime;
+pub mod settings;
 pub mod setup;
 pub mod shell;
 pub mod step;

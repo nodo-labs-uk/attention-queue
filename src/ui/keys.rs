@@ -172,7 +172,15 @@ fn keys_here(app: &App) -> Vec<(&str, String)> {
             }
             keys
         }
-        (Some(Overlay::Model(_) | Overlay::Handoff(_) | Overlay::PermissionMode(_)), _) => {
+        (
+            Some(
+                Overlay::Model(_)
+                | Overlay::Handoff(_)
+                | Overlay::PermissionMode(_)
+                | Overlay::Settings(_),
+            ),
+            _,
+        ) => {
             vec![("Ctrl-Q", "close".into())]
         }
         (Some(Overlay::Tour { page }), _) => vec![

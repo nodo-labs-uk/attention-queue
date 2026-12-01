@@ -127,7 +127,7 @@ Then run `aq` in a tmux window. The tour starts on its own.
 | `N` `R` | start a new Claude session, review a GitHub PR |
 | `!` `E` | the project's shell in a popup, which stays alive between uses, or a quick throwaway Claude session for a small job |
 | `Ctrl-Q` | close any window or popup |
-| `F1` `F2` `F3` | every key, the tour again, the keys row along the bottom |
+| `F1` `F2` `F3` `F4` | every key, the tour again, the keys row along the bottom, settings |
 
 Moving around works as in vim. [Every key](https://nodo-labs-uk.github.io/attention-queue/keys.html)
 
@@ -214,6 +214,8 @@ aq leaves branches and merging to you and Claude: start Claude however you like 
 ## Files, development and licence
 
 aq keeps its settings in `~/.config/aq/config.toml` and its state in `~/.local/state/aq/`. [Files and configuration](https://nodo-labs-uk.github.io/attention-queue/configuration.html) lists each file, and how to add your own theme.
+
+For timesheets, aq can keep a log of the cards you work on, PR reviews included, in `~/.local/state/aq/activity.jsonl`. It is off unless you set `activity_log = true` in the config. See [Activity log](https://nodo-labs-uk.github.io/attention-queue/configuration.html#activity-log-localstateaqactivityjsonl).
 
 `cargo test` runs everything, including end-to-end tests against a private tmux server. `demo/record.py` re-records the videos with fake sessions and a stand-in `claude`, so it needs no login and costs nothing. Pushing a `v*` tag builds a release.
 
