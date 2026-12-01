@@ -2,6 +2,8 @@
 
 ## Side questions
 
+![T sums up the latest turn and W says where the session is up to; both come from a fork, and the session's own conversation is unchanged](media/fork.svg)
+
 `b` asks the session a side question with Claude Code's own `/btw`: the session of the card on screen, or the picked session in the sessions view. You type the question in aq's window. aq types `/btw` and your question into the session's box, waits for the answer, copies it out of the `/btw` panel and closes the panel, so only the answer shows in aq. `/btw` answers from the conversation without adding to it, even while the session is working. The session's box must be empty: aq never types over a half-written message. The panel's copy also puts the answer on your clipboard.
 
 `W` asks a copy of the session (`claude --resume --fork-session`) where it is up to: a short summary of what is done and what is left. It runs at low effort, so it answers in about half the time; the copy still uses the session's own model and its prompt cache, so it costs no more.

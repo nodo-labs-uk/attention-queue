@@ -1,6 +1,6 @@
-<h1 align="center"><img src="docs/media/banner.svg" width="640" alt="aq: an attention queue for Claude Code"></h1>
+<h1 align="center"><img src="docs/media/banner.svg" width="640" alt="aq: an attention queue for coding agents"></h1>
 
-<p align="center"><b>Every Claude Code session that needs you, in one queue in your terminal.</b><br>
+<p align="center"><b>Every Claude Code, Codex and Antigravity session that needs you, in one queue in your terminal.</b><br>
 Diffs to review, edits to allow, permission prompts and questions, one card at a time.</p>
 
 <p align="center">
@@ -14,20 +14,20 @@ Diffs to review, edits to allow, permission prompts and questions, one card at a
 
 <p align="center">
   <a href="#key-features">Key features</a> ·
+  <a href="#see-it-work">See it work</a> ·
   <a href="#get-started">Get started</a> ·
   <a href="#first-keys">First keys</a> ·
-  <a href="#see-it-work">See it work</a> ·
   <a href="#compared-with-other-tools">Compared</a> ·
   <a href="https://nodo-labs-uk.github.io/attention-queue/">Documentation</a>
 </p>
 
-I run several Claude Code sessions in tmux and kept losing track of which one was waiting on me. aq watches all of them and puts whatever needs me in one queue, shown one card at a time. A card that comes in while I'm on another waits its turn, so nothing takes the screen from under me.
+I run several coding agents in tmux and kept losing track of which one was waiting on me. aq watches all of them and puts whatever needs me in one queue, shown one card at a time. A card that comes in while I'm on another waits its turn, so nothing takes the screen from under me.
 
-![Three sessions at work: a permission prompt is allowed, a finished turn is reviewed and the comment sent back, and a question is answered, all from aq](docs/media/hero.svg)
+![Three sessions at work: a permission prompt is allowed, a finished turn is reviewed and the comment sent back, a question is answered, and a fork of a session says where it is up to, all from aq](docs/media/hero.svg)
 
 ## Key features
 
-### Check what Claude changes
+### Check what your agents change
 
 | Feature | What you get |
 |---|---|
@@ -43,21 +43,117 @@ I run several Claude Code sessions in tmux and kept losing track of which one wa
 | [**Permission prompts**](https://nodo-labs-uk.github.io/attention-queue/cards/permission.html) | A line from Claude Haiku says what the call does and why, or a plan's key points, and that is all the card shows: `v` brings up the whole request. `y` allows it, and approves a plan in Claude's own menu too. |
 | [**Flagged actions**](https://nodo-labs-uk.github.io/attention-queue/cards/flagged.html) | Merges, pushes to main, force pushes and comments posted as you wait for a yes, in every mode. |
 | [**Questions and your move**](https://nodo-labs-uk.github.io/attention-queue/cards/question.html) | Every finished turn becomes a card, so you never go hunting through tabs. `a` approves, `d` stops for now, `Enter` replies, `T` sums up the turn, `c` copies a link or a command from it, `Space` leaves it for later. |
-| [**Side questions**](https://nodo-labs-uk.github.io/attention-queue/tools.html) | `W` asks where a session is up to and `T` has Haiku sum up its latest turn. `b` asks anything with Claude Code's own `/btw`, and only the answer shows. None of them adds to the session's conversation. |
+
+### Ask without getting in the way
+
+| Feature | What you get |
+|---|---|
+| [**Questions to a fork**](https://nodo-labs-uk.github.io/attention-queue/tools.html) | `W` asks a fork of the session where it is up to, and `T` has Haiku sum up its latest turn. The fork answers and is thrown away, so nothing is added to the session's conversation or its context. For Codex and Antigravity, a separate call reads the end of the transcript instead. `b` asks anything with Claude Code's own `/btw`, and only the answer shows. |
+| **Throwaway answers** | Each answer opens in a window over what you were doing and goes when you close it. Card summaries come from a read-only fork too. |
+| [**Hand work to another agent**](https://nodo-labs-uk.github.io/attention-queue/sessions.html) | `F` opens the session's work in Claude Code, Codex or Antigravity, in a new window; the first session keeps running. Claude Code to Claude Code, or Codex to Codex, forks the whole conversation; any other pair starts with the latest turns and the path to the transcript. |
+| [**Quick sessions**](https://nodo-labs-uk.github.io/attention-queue/tools.html#quick-session) | `E` opens a throwaway Claude in a popup for a small job, such as an email, in a folder of its own away from your projects. |
 
 ### Run many sessions
 
 | Feature | What you get |
 |---|---|
+| [**Any agent**](https://nodo-labs-uk.github.io/attention-queue/agents.html) | Claude Code, Codex and Antigravity sessions join the same queue through hooks of their own. Without Claude Code, aq writes its summaries with Codex's models. |
 | [**Sessions view**](https://nodo-labs-uk.github.io/attention-queue/sessions.html) | With nothing waiting, watch every session live in tabs, or in zen mode (`z`) with no tabs. Message one, switch its model, open its `/mcp`, hand it over to another agent with `F`, or stop it. |
 | [**New sessions**](https://nodo-labs-uk.github.io/attention-queue/new-sessions.html) | `N` starts a session, in a worktree of its own if you like. `O` opens one for each repo in a folder. |
-| [**Quick sessions**](https://nodo-labs-uk.github.io/attention-queue/tools.html#quick-session) | `E` opens a throwaway Claude in a popup for a small job, such as an email, in a folder of its own away from your projects. |
 | [**Messages**](https://nodo-labs-uk.github.io/attention-queue/cards/message.html) | A session runs `aq tell` to ask another for work, and you approve the message first. |
 | **Restarts** | Unsent comments survive aq restarting, and after a reboot aq reopens the sessions that were open. |
 
 aq is keyboard first, with vim keys and a short tour on the first run. It connects to Claude Code through hooks; if aq isn't running, the hooks do nothing and Claude carries on as normal.
 
-**Codex and Antigravity sessions** join the same queue through hooks of their own, and without Claude Code aq writes its summaries with Codex's models. [What works for each agent, and how to set it up](https://nodo-labs-uk.github.io/attention-queue/agents.html) [Why it works this way](https://nodo-labs-uk.github.io/attention-queue/introduction.html#design-principles)
+[What works for each agent, and how to set it up](https://nodo-labs-uk.github.io/attention-queue/agents.html) · [Why it works this way](https://nodo-labs-uk.github.io/attention-queue/introduction.html#design-principles)
+
+## See it work
+
+<details>
+<summary>Review a finished turn and send the comment back</summary>
+
+![A finished turn becomes a review card, and the comment goes back to the session](docs/media/review.svg)
+</details>
+
+<details>
+<summary>Allow or refuse each edit in step mode</summary>
+
+![An edit waiting on a step card, allowed with y, then another rejected with a reason](docs/media/step.svg)
+</details>
+
+<details>
+<summary>Explain the change in quiz mode</summary>
+
+![A quiz question on part of the diff: a first try gets a leading question, the second is marked right](docs/media/quiz.svg)
+</details>
+
+<details>
+<summary>Answer a question or Claude's own menu</summary>
+
+![A session asks to approve a PR draft and a approves it; then Claude's option menu is answered from a card](docs/media/questions.svg)
+</details>
+
+<details>
+<summary>Approve a plan from its card</summary>
+
+![A plan comes up as a card with Haiku's key points; y approves it and picks yes in Claude Code's own plan menu](docs/media/plan.svg)
+</details>
+
+<details>
+<summary>Switch between sessions and message one</summary>
+
+![Switching between sessions, messaging one, and asking where it's up to](docs/media/sessions.svg)
+</details>
+
+<details>
+<summary>Zen mode: one session, no tabs</summary>
+
+![z hides the tabs and shows the picked session in a centred column; h and l still switch sessions](docs/media/zen.svg)
+</details>
+
+<details>
+<summary>Start a session in a worktree or a new folder</summary>
+
+![N starts a session in a worktree of its own, then Ctrl-O starts one in a folder that is made for it](docs/media/new.svg)
+</details>
+
+<details>
+<summary>Ask a fork of the session: a TL;DR, and where it is up to</summary>
+
+![T sums up the latest turn and W says where the session is up to; both come from a fork, and the session's own conversation is unchanged](docs/media/fork.svg)
+</details>
+
+<details>
+<summary>Hand a Claude Code session over to Codex</summary>
+
+![F picks an agent, and Codex opens in a new window with the session's latest turns and the path to its transcript](docs/media/handoff.svg)
+</details>
+
+<details>
+<summary>Review your own PR and merge it</summary>
+
+![R lists the open PRs and opens one as a review card; a approves it with no comments, and y merges it by rebase](docs/media/merge.svg)
+</details>
+
+<details>
+<summary>Change settings with F4</summary>
+
+![F4 opens the settings; h and l choose a value, which is saved as it is chosen](docs/media/settings.svg)
+</details>
+
+<details>
+<summary>Run a command Claude can't, in a shell popup</summary>
+
+![Claude asks for a command that needs sudo; ! opens a shell with it typed in](docs/media/shell.svg)
+
+Each project has one shell. `Ctrl-Q` hides it and it keeps running, so `sudo` does not ask for your password on every use.
+</details>
+
+<details>
+<summary>The first-run tour</summary>
+
+![The first-run tour: practice cards for review, step and quiz, then made-up sessions, asking for each key](docs/media/tour.svg)
+</details>
 
 ## Get started
 
@@ -131,82 +227,6 @@ Then run `aq` in a tmux window. The tour starts on its own.
 
 Moving around works as in vim. [Every key](https://nodo-labs-uk.github.io/attention-queue/keys.html)
 
-## See it work
-
-<details>
-<summary>Review a finished turn and send the comment back</summary>
-
-![A finished turn becomes a review card, and the comment goes back to the session](docs/media/review.svg)
-</details>
-
-<details>
-<summary>Allow or refuse each edit in step mode</summary>
-
-![An edit waiting on a step card, allowed with y, then another rejected with a reason](docs/media/step.svg)
-</details>
-
-<details>
-<summary>Explain the change in quiz mode</summary>
-
-![A quiz question on part of the diff: a first try gets a leading question, the second is marked right](docs/media/quiz.svg)
-</details>
-
-<details>
-<summary>Answer a question or Claude's own menu</summary>
-
-![A session asks to approve a PR draft and a approves it; then Claude's option menu is answered from a card](docs/media/questions.svg)
-</details>
-
-<details>
-<summary>Approve a plan from its card</summary>
-
-![A plan comes up as a card with Haiku's key points; y approves it and picks yes in Claude Code's own plan menu](docs/media/plan.svg)
-</details>
-
-<details>
-<summary>Switch between sessions and message one</summary>
-
-![Switching between sessions, messaging one, and asking where it's up to](docs/media/sessions.svg)
-</details>
-
-<details>
-<summary>Zen mode: one session, no tabs</summary>
-
-![z hides the tabs and shows the picked session in a centred column; h and l still switch sessions](docs/media/zen.svg)
-</details>
-
-<details>
-<summary>Start a session in a worktree or a new folder</summary>
-
-![N starts a session in a worktree of its own, then Ctrl-O starts one in a folder that is made for it](docs/media/new.svg)
-</details>
-
-<details>
-<summary>Review your own PR and merge it</summary>
-
-![R lists the open PRs and opens one as a review card; a approves it with no comments, and y merges it by rebase](docs/media/merge.svg)
-</details>
-
-<details>
-<summary>Change settings with F4</summary>
-
-![F4 opens the settings; h and l choose a value, which is saved as it is chosen](docs/media/settings.svg)
-</details>
-
-<details>
-<summary>Run a command Claude can't, in a shell popup</summary>
-
-![Claude asks for a command that needs sudo; ! opens a shell with it typed in](docs/media/shell.svg)
-
-Each project has one shell. `Ctrl-Q` hides it and it keeps running, so `sudo` does not ask for your password on every use.
-</details>
-
-<details>
-<summary>The first-run tour</summary>
-
-![The first-run tour: practice cards for review, step and quiz, then made-up sessions, asking for each key](docs/media/tour.svg)
-</details>
-
 ## Compared with other tools
 
 | | aq | [Claude Squad](https://github.com/smtg-ai/claude-squad) | [Conductor](https://www.conductor.build) | [Vibe Kanban](https://github.com/BloopAI/vibe-kanban) | [tuicr](https://github.com/agavra/tuicr) |
@@ -221,7 +241,7 @@ Each project has one shell. `Ctrl-Q` hides it and it keeps running, so `sudo` do
 | Starts new sessions | ✓ in a tmux window | ✓ | ✓ | ✓ | – |
 | Sets up a worktree per session | optional, `Tab` on `N` | ✓ | ✓ | ✓ | – |
 
-aq leaves branches and merging to you and Claude: start Claude however you like and aq picks it up. If you'd rather have one app that manages every session's branch for you, one of the others is a better fit.
+aq leaves branches to you and your agents, and merges a PR only when you say yes: start an agent however you like and aq picks it up. If you'd rather have one app that manages every session's branch for you, one of the others is a better fit.
 
 ## Files, development and licence
 

@@ -65,6 +65,11 @@ PLAN_POINTS = """- Replaces the shared 60-a-minute window with a token bucket pe
 - Rewrites tests/test_limiter.py for the new behaviour.
 - Changes only limiter.py and its tests; nothing leaves the repo."""
 
+TLDR = """Decide whether a burst of 10 calls is right for the public API.
+limiter.py is now a token bucket per key, refilled at per_minute.
+The old window shared one limit between every caller.
+Both tests pass; the README still describes the old limit."""
+
 args = sys.argv[1:]
 if args[:1] == ["agents"]:
     sys.exit("fake-claude: aq reads the agent list from AQ_AGENTS_JSON in the demo")
@@ -77,6 +82,8 @@ elif '"verdict"' in schema:
     # The first try gets a leading question; the next is right.
     first = "Earlier tries" not in prompt
     out = {"is_error": False, "structured_output": NOT_YET if first else VERDICT}
+elif "TL;DR of your latest message" in prompt + " ".join(args):
+    out = {"is_error": False, "result": TLDR}
 elif "haiku" in args and "key points of the plan" in prompt:
     out = {"is_error": False, "result": PLAN_POINTS}
 elif "haiku" in args:

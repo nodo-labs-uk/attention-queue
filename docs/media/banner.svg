@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="720" height="220" viewBox="0 0 720 220" role="img" aria-label="aq: an attention queue for Claude Code">
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="220" viewBox="0 0 720 220" role="img" aria-label="aq: an attention queue for coding agents">
   <!-- A queue of cards, the front one waiting for you, and the name. -->
   <rect width="720" height="220" rx="20" fill="#282c34"/>
   <g transform="translate(44 30) scale(1.25)">
@@ -12,6 +12,6 @@
   </g>
   <text x="236" y="122" font-family="'JetBrains Mono','DejaVu Sans Mono',Menlo,Consolas,monospace" font-size="104" font-weight="bold" fill="#ffffff">aq</text>
   <text x="390" y="92" font-family="'JetBrains Mono','DejaVu Sans Mono',Menlo,Consolas,monospace" font-size="22" fill="#f0c674">attention queue</text>
-  <text x="390" y="122" font-family="'JetBrains Mono','DejaVu Sans Mono',Menlo,Consolas,monospace" font-size="22" fill="#9099a6">for Claude Code</text>
+  <text x="390" y="122" font-family="'JetBrains Mono','DejaVu Sans Mono',Menlo,Consolas,monospace" font-size="22" fill="#9099a6">for coding agents</text>
   <text x="240" y="172" font-family="'JetBrains Mono','DejaVu Sans Mono',Menlo,Consolas,monospace" font-size="17" fill="#9099a6">review · step · quiz · vibe</text>
 </svg>
