@@ -15,7 +15,7 @@ Nothing in the tour reaches a real session. `F2` runs it again at any time.
 
 ## The screen
 
-- **The top bar** shows how many cards are waiting behind the one on screen, how many questions are stashed (`S` lists them), and `F3 keys  F1 help` on the right.
+- **The top bar** shows how many cards are waiting behind the one on screen, how many questions are stashed (`S` lists them), and `F4 settings  F3 keys  F1 help` on the right.
 - **The middle** is the card on screen, or, when nothing is waiting, the [sessions view](sessions.md).
 - **The keys row** along the bottom lists the keys for what is on screen. It is hidden until `F3` shows it, and aq remembers the choice. While it is hidden, status messages show in the top bar.
 
@@ -23,6 +23,7 @@ Nothing in the tour reaches a real session. `F2` runs it again at any time.
 
 - `F1` opens the help page with every key. `j` and `k` scroll it, `Ctrl-Q` or `Esc` closes it.
 - `F3` shows or hides the keys row.
+- `F4` opens the [settings](configuration.md).
 - [Every key](keys.md) has the same list as this site.
 
 ## Quitting
