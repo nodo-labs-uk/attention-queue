@@ -2,7 +2,7 @@
 source: src/ui/review.rs
 expression: "render(&pr_app(true, Some(GH_DIFF)), 100, 30)"
 ---
-" aq   REVIEW  api · window api · round 2                                 1 review  F3 keys  F1 help "
+" aq   REVIEW  api · window api · round 2                    1 review  F4 settings  F3 keys  F1 help "
 " PR #5 · Fix the parser · by smnai                                                                  "
 " 2 files · +5 −3 · 1 comment · changes since round 1                                                "
 "                                                                                                    "

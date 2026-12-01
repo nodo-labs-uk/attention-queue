@@ -2,7 +2,7 @@
 source: src/ui/permission.rs
 expression: "shown(Held::Flagged(flag))"
 ---
-" aq   ▲ PERMISSION  socratui · window %1                             1 permission  F3 keys  F1 help "
+" aq   ▲ PERMISSION  socratui · window %1                1 permission  F4 settings  F3 keys  F1 help "
 "                                                                                                    "
 "                                                                                                    "
 "   ▲ MAIN BRANCH  nodo-labs-uk/aq PR #5 into main                                                   "

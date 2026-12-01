@@ -127,7 +127,7 @@ Then run `aq` in a tmux window. The tour starts on its own.
 | `N` `R` | start a new Claude session, review a GitHub PR |
 | `!` `E` | the project's shell in a popup, which stays alive between uses, or a quick throwaway Claude session for a small job |
 | `Ctrl-Q` | close any window or popup |
-| `F1` `F2` `F3` | every key, the tour again, the keys row along the bottom |
+| `F1` `F2` `F3` `F4` | every key, the tour again, the keys row along the bottom, settings |
 
 Moving around works as in vim. [Every key](https://nodo-labs-uk.github.io/attention-queue/keys.html)
 

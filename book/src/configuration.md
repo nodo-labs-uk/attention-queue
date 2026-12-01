@@ -2,20 +2,22 @@
 
 You rarely need to edit these by hand: aq writes them as you use it.
 
+`F4` opens the settings window. `j` and `k` pick a setting, and `h` and `l` choose its value, which aq saves at once. On a number, `Enter` lets you type one of your own. A change of agent applies the next time aq starts; the rest apply at once.
+
 ## Config: `~/.config/aq/config.toml`
 
 | Setting | What it holds | Changed with |
 |---|---|---|
-| `theme` | the theme's name | `t` |
+| `theme` | the theme's name | `t`, `F4` |
 | `modes` | each project's mode | `M` |
-| `hide_files` | whether review cards hide the file list | `f` |
-| `show_keys` | whether the keys row shows | `F3` |
-| `read_wpm` | the fast reader's speed | `↑` `↓` in the reader |
+| `hide_files` | whether review cards hide the file list | `f`, `F4` |
+| `show_keys` | whether the keys row shows | `F3`, `F4` |
+| `read_wpm` | the fast reader's speed | `↑` `↓` in the reader, `F4` |
 | `tutorial_done` | whether the tour has been finished or skipped | the tour |
 | `workspaces` | saved workspaces: a root folder and its repos | `O` |
-| `agent` | `"claude"` or `"codex"`: the agent that new sessions start and whose models write aq's [summaries](agents.md#summaries-without-claude). Unset, it is Claude Code if installed, else Codex | by hand |
-| `activity_log` | whether aq writes the [activity log](#activity-log-localstateaqactivityjsonl) for timesheets. Off unless you set it | by hand |
-| `activity_log_days` | how many days the activity log keeps a line; 7 unless set | by hand |
+| `agent` | `"claude"` or `"codex"`: the agent that new sessions start and whose models write aq's [summaries](agents.md#summaries-without-claude). Unset, it is Claude Code if installed, else Codex | `F4` |
+| `activity_log` | whether aq writes the [activity log](#activity-log-localstateaqactivityjsonl) for timesheets. Off unless you set it | `F4` |
+| `activity_log_days` | how many days the activity log keeps a line; 7 unless set | `F4` |
 
 `XDG_CONFIG_HOME` moves the folder.
 
@@ -55,7 +57,7 @@ One line for each GitHub action aq checked: what Claude ran, why it was flagged 
 
 ## Activity log: `~/.local/state/aq/activity.jsonl`
 
-The activity log is for keeping track of your time in aq for a timesheet. It is off by default, and aq writes nothing to the file until you turn it on in `config.toml`:
+The activity log is for keeping track of your time in aq for a timesheet. It is off by default, and aq writes nothing to the file until you turn it on, with `F4` or in `config.toml`:
 
 ```toml
 activity_log = true

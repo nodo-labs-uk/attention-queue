@@ -201,17 +201,22 @@ pub fn render(frame: &mut Frame, area: Rect, app: &App) {
         ]);
     }
     let help = [
+        Span::styled("F4", key),
+        Span::styled(" settings  ", Style::new().fg(t.dim)),
         Span::styled("F3", key),
         Span::styled(" keys  ", Style::new().fg(t.dim)),
         Span::styled("F1", key),
         Span::styled(" help ", Style::new().fg(t.dim)),
     ];
-    let help_w: usize = help.iter().map(Span::width).sum();
     let right_w: usize = right.iter().map(Span::width).sum();
-    // On a narrow screen the help keys go first, so the card and the
-    // counts keep their room; F1 still opens the help.
-    if usize::from(left_w) + right_w + help_w < usize::from(area.width) {
-        right.extend(help);
+    // On a narrow screen the help keys go first, F4 before the others, so
+    // the card and the counts keep their room; the keys still work.
+    let fits = |spans: &[Span]| {
+        let w: usize = spans.iter().map(Span::width).sum();
+        usize::from(left_w) + right_w + w < usize::from(area.width)
+    };
+    if let Some(shown) = [&help[..], &help[2..]].into_iter().find(|h| fits(h)) {
+        right.extend(shown.iter().cloned());
     }
     let right = Line::from(right);
     let right_w = right.width() as u16;
