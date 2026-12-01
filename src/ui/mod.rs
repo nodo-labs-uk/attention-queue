@@ -260,6 +260,30 @@ pub fn draw(frame: &mut Frame, app: &App, hl: &mut Highlighter) {
                 );
             }
         }
+        Some(Overlay::Handoff(id)) => {
+            let name = app.window_name(id);
+            let keys: Vec<String> = crate::app::HANDOFF_KEYS
+                .iter()
+                .map(|(k, _)| k.to_string())
+                .collect();
+            let hints: Vec<(&str, &str)> = keys
+                .iter()
+                .zip(crate::app::HANDOFF_KEYS)
+                .map(|(k, (_, agent))| (k.as_str(), agent.product()))
+                .collect();
+            confirm::render(
+                frame,
+                body,
+                &format!("Hand {name} over to"),
+                &[
+                    "Opens the agent in a new window in the same folder; this".into(),
+                    "session keeps running. The same agent forks the conversation;".into(),
+                    "another starts with its latest turns. Esc changes nothing.".into(),
+                ],
+                &hints,
+                t,
+            );
+        }
         Some(Overlay::Settings(view)) => settings::render(frame, body, app, view, t),
         Some(Overlay::Model(id)) => {
             let name = app.window_name(id);

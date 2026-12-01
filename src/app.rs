@@ -392,6 +392,12 @@ pub enum Effect {
         agent: AgentId,
         model: &'static str,
     },
+    /// Open session `from`'s work in agent `to`, in a new window, and go
+    /// there.
+    Handoff {
+        from: crate::persist::OpenSession,
+        to: AgentKind,
+    },
     /// Press Shift+Tab in a session until its footer shows `mode`.
     SetPermissionMode {
         agent: AgentId,
@@ -545,6 +551,8 @@ pub enum Overlay {
     },
     /// `m` on the empty screen: choosing a model for an agent.
     Model(AgentId),
+    /// `F`: choosing the agent to take over a session's work.
+    Handoff(AgentId),
     /// Picking a session's permission mode.
     PermissionMode(AgentId),
     /// `F4`: the settings window.
@@ -760,6 +768,13 @@ pub const MODELS: [(char, &str); 4] = [
     ('o', "opus"),
     ('s', "sonnet"),
     ('h', "haiku"),
+];
+
+/// The agents `F` offers to take over a session's work, by key.
+pub const HANDOFF_KEYS: [(char, AgentKind); 3] = [
+    ('c', AgentKind::Claude),
+    ('x', AgentKind::Codex),
+    ('a', AgentKind::Antigravity),
 ];
 
 /// The keys that pick a permission mode, with the mode's name as
@@ -1592,6 +1607,57 @@ impl App {
         vec![Effect::SwitchModel { agent, model }]
     }
 
+    /// `F`: the agent picker for the card's session, or with no card the
+    /// picked one.
+    fn open_handoff(&mut self) -> Vec<Effect> {
+        if !self.practice_agents.is_empty() {
+            return Vec::new();
+        }
+        let id = match self.queue.current() {
+            Some(card) => Some(card.agent.clone()),
+            None => self.picked_agent().map(|a| a.id.clone()),
+        };
+        match id.filter(|id| self.agent(id).is_some()) {
+            Some(id) => self.overlay = Some(Overlay::Handoff(id)),
+            None => self.set_status("No running session to hand over"),
+        }
+        Vec::new()
+    }
+
+    /// An agent's key opens the session's work in it; q or Esc does nothing.
+    fn on_handoff_key(&mut self, key: KeyEvent) -> Vec<Effect> {
+        let Some(Overlay::Handoff(id)) = &self.overlay else {
+            return Vec::new();
+        };
+        let id = id.clone();
+        let to = match key.code {
+            KeyCode::Char('q') | KeyCode::Esc => None,
+            KeyCode::Char(c) => match HANDOFF_KEYS.iter().find(|(k, _)| *k == c) {
+                Some((_, to)) => Some(*to),
+                None => return Vec::new(),
+            },
+            _ => return Vec::new(),
+        };
+        self.overlay = None;
+        let Some(to) = to else {
+            return Vec::new();
+        };
+        let Some(a) = self.agent(&id) else {
+            self.set_status("That session is no longer running");
+            return Vec::new();
+        };
+        let from = crate::persist::OpenSession {
+            tmux_session: a.session.clone(),
+            group: a.group.clone(),
+            window: a.window_name.clone(),
+            dir: a.cwd.clone(),
+            session_id: a.session_id.clone(),
+            agent: a.kind,
+        };
+        self.set_status(format!("Opening {} in {}", from.window, to.product()));
+        vec![Effect::Handoff { from, to }]
+    }
+
     /// A mode's key presses Shift+Tab in the session until it is on; q or
     /// Esc changes nothing.
     fn on_permission_mode_key(&mut self, key: KeyEvent) -> Vec<Effect> {
@@ -2077,6 +2143,7 @@ impl App {
             Some(Overlay::SetupHooks { .. }) => return self.on_setup_hooks_key(key),
             Some(Overlay::Workspace(_)) => return self.on_workspace_key(key),
             Some(Overlay::Model(_)) => return self.on_model_key(key),
+            Some(Overlay::Handoff(_)) => return self.on_handoff_key(key),
             Some(Overlay::Settings(_)) => return self.on_settings_key(key),
             Some(Overlay::PermissionMode(_)) => return self.on_permission_mode_key(key),
             Some(Overlay::Ask(_)) => return self.on_ask_key(key),
@@ -2149,6 +2216,7 @@ impl App {
             }
             KeyCode::Char('W') => self.ask_where_are_we(),
             KeyCode::Char('T') => self.summarise_turn(),
+            KeyCode::Char('F') => self.open_handoff(),
             KeyCode::Char('!') => self.open_shell(),
             KeyCode::Char('E') => self.open_quick_session(),
             KeyCode::Char('N') => {
@@ -4572,6 +4640,68 @@ pub(crate) mod tests {
                     .any(|(m, _)| *m == mode)
             );
         }
+    }
+
+    #[test]
+    fn f_hands_the_picked_session_to_the_chosen_agent() {
+        let mut a = App::new(Config::default(), builtin_themes());
+        let mut codex = agent("%2", 2, "web", "/w/web", true);
+        codex.kind = AgentKind::Codex;
+        codex.group = "shop".into();
+        a.agents = vec![agent("%1", 1, "api", "/w/api", true), codex];
+        a.picked = Some(a.agents[1].id.clone());
+        assert!(a.update(key('F')).is_empty());
+        assert_eq!(a.overlay, Some(Overlay::Handoff(a.agents[1].id.clone())));
+        let screen = crate::ui::tests::render(&a, 90, 12);
+        assert!(screen.contains("Hand web over to"), "{screen}");
+        assert!(screen.contains("x Codex"), "{screen}");
+        assert!(a.update(key('j')).is_empty(), "other keys do nothing");
+        assert!(a.overlay.is_some());
+        assert_eq!(
+            a.update(key('c')),
+            [Effect::Handoff {
+                from: crate::persist::OpenSession {
+                    tmux_session: "main".into(),
+                    group: "shop".into(),
+                    window: "web".into(),
+                    dir: PathBuf::from("/w/web"),
+                    session_id: "s2".into(),
+                    agent: AgentKind::Codex,
+                },
+                to: AgentKind::Claude,
+            }]
+        );
+        assert_eq!(a.overlay, None);
+        a.update(key('F'));
+        assert!(a.update(key('q')).is_empty());
+        assert_eq!(a.overlay, None);
+    }
+
+    #[test]
+    fn f_on_a_card_hands_over_the_cards_session() {
+        let mut a = App::new(Config::default(), builtin_themes());
+        a.agents = vec![
+            agent("%1", 1, "api", "/w/api", true),
+            agent("%2", 2, "web", "/w/web", true),
+        ];
+        a.picked = Some(a.agents[0].id.clone());
+        let mut c = crate::queue::tests::card(
+            1,
+            "/w/web",
+            CardKind::Review(crate::model::ReviewCard::new(
+                1,
+                "a".into(),
+                "b".into(),
+                Vec::new(),
+                Vec::new(),
+                false,
+            )),
+            0,
+        );
+        c.agent = a.agents[1].id.clone();
+        a.queue.push(c);
+        a.update(key('F'));
+        assert_eq!(a.overlay, Some(Overlay::Handoff(a.agents[1].id.clone())));
     }
 
     #[test]

@@ -49,7 +49,7 @@ I run several Claude Code sessions in tmux and kept losing track of which one wa
 
 | Feature | What you get |
 |---|---|
-| [**Sessions view**](https://nodo-labs-uk.github.io/attention-queue/sessions.html) | With nothing waiting, watch every session live in tabs, or in zen mode (`z`) with no tabs. Message one, switch its model, open its `/mcp`, or stop it. |
+| [**Sessions view**](https://nodo-labs-uk.github.io/attention-queue/sessions.html) | With nothing waiting, watch every session live in tabs, or in zen mode (`z`) with no tabs. Message one, switch its model, open its `/mcp`, hand it over to another agent with `F`, or stop it. |
 | [**New sessions**](https://nodo-labs-uk.github.io/attention-queue/new-sessions.html) | `N` starts a session, in a worktree of its own if you like. `O` opens one for each repo in a folder. |
 | [**Quick sessions**](https://nodo-labs-uk.github.io/attention-queue/tools.html#quick-session) | `E` opens a throwaway Claude in a popup for a small job, such as an email, in a folder of its own away from your projects. |
 | [**Messages**](https://nodo-labs-uk.github.io/attention-queue/cards/message.html) | A session runs `aq tell` to ask another for work, and you approve the message first. |

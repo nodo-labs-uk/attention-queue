@@ -37,6 +37,7 @@ While aq's window is showing, tmux's own status line is hidden, since the tabs l
 | `C` | the session's own window in a popup over aq, with `/mcp ` typed in; Enter shows the session's MCP servers, to connect, reconnect or turn one off. Ctrl-Q closes it, and the menu in the session with it |
 | `p` | ask an idle session to open a PR (`/create-pr`) and go there |
 | `m` | switch its model: `f` fable, `o` opus, `s` sonnet, `h` haiku |
+| `F` | hand it over to another agent: `c` Claude Code, `x` Codex, `a` Antigravity |
 | `P` | switch its permission mode: `a` auto, `m` manual, `e` accept edits, `p` plan |
 | `x` | close the session's pane, after a yes (`claude --resume` reopens it) |
 | `Esc Esc` | stop what it is doing, as `Esc` in Claude Code; also drops a message queued for it |
@@ -49,6 +50,15 @@ While aq's window is showing, tmux's own status line is hidden, since the tabs l
 Claude Code's suggested next prompt, when it has one, shows in lighter text in the box. `Tab` or `Ctrl-F` fills it in.
 
 `p` and `m` use Claude Code's own commands: `/create-pr`, and `/model`, which also makes the model the default for new sessions.
+
+## Handing a session over
+
+`F` opens the picked session's work in another agent, in a new window in the same folder and tmux session. The old session keeps running, and aq takes you to the new window. On a card, `F` hands over that card's session.
+
+- The same agent forks the conversation: `claude --resume <id> --fork-session`, or `codex fork <id>`.
+- Another agent starts with the session's latest turns, up to about 12,000 characters, and the path of its whole transcript.
+
+The agent you pick must be on your `PATH`. With its hooks added (`aq setup`), the new session joins the queue like any other.
 
 ## Scrolling back
 
