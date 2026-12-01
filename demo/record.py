@@ -150,7 +150,7 @@ WORLDS = []
 class World:
     """A private tmux server with fake agents and aq, removed on close."""
 
-    def __init__(self, agents, modes=None, client=False, tour=False, gh=False):
+    def __init__(self, agents, modes=None, client=False, tour=False, gh=False, codex=False):
         WORLDS.append(self)
         self.client = None
         self.tmp = tempfile.TemporaryDirectory()
@@ -164,6 +164,8 @@ class World:
         bin_dir = base / "bin"
         bin_dir.mkdir()
         (bin_dir / "claude").symlink_to(HERE / "fake-claude")
+        if codex:
+            (bin_dir / "codex").symlink_to(HERE / "fake-codex")
         if gh:
             (bin_dir / "gh").symlink_to(HERE / "fake-gh")
         conf = base / "tmux.conf"
@@ -240,13 +242,15 @@ class World:
         self.overlay = None
         # A line of text under the terminal saying what is going on.
         self.caption = None
+        # The pane recorded instead of aq's, once aq has switched to it.
+        self.shown = None
 
     def tmux(self, *args):
         env = {k: v for k, v in os.environ.items() if k not in ("TMUX", "TMUX_PANE")}
         return run("tmux", "-L", self.socket, *args, env=env)
 
     def screen(self):
-        return self.tmux("capture-pane", "-p", "-e", "-t", self.aq)
+        return self.tmux("capture-pane", "-p", "-e", "-t", self.shown or self.aq)
 
     def wait_for(self, what, test, timeout=20):
         end = time.time() + timeout
@@ -1027,7 +1031,15 @@ def scene_hero():
         question.wait(timeout=10)
         w.caption = "The queue is empty: back to the sessions, with api already on your comment."
         time.sleep(4)
+        w.caption = "W asks a fork of the session where it is up to. Its own conversation stays as it was."
+        time.sleep(1.5)
+        w.keys("W")
+        w.see("Needs you")
+        time.sleep(4)
+        w.keys("q", gap=1)
         w.caption = "Each project picks how closely it is checked: review, step, quiz or vibe."
+        time.sleep(4)
+        w.caption = "Codex and Antigravity sessions join the same queue, and F hands work between agents."
         time.sleep(4)
     return w, rec
 
@@ -1109,6 +1121,50 @@ def scene_merge():
     return w, rec
 
 
+def scene_fork():
+    """T and W ask a fork of the session, so its own conversation is left as it was."""
+    w = World([
+        dict(name="api", talk=API_TALK, waiting=True),
+        dict(name="web", talk=WEB_TALK),
+    ])
+    w.see("each key now gets")
+    with Recorder(w) as rec:
+        time.sleep(2)
+        w.keys("T")
+        w.see("Decide whether a burst")
+        time.sleep(5)
+        w.keys("q", gap=1.5)
+        w.keys("W")
+        w.see("Needs you")
+        time.sleep(5)
+        w.keys("q", gap=2)
+    return w, rec
+
+
+def scene_handoff():
+    """F hands a Claude Code session over to Codex, with its latest turns."""
+    w = World([dict(name="api", talk=API_TALK, waiting=True)], client=True, codex=True)
+    said = API_TALK.split("● ", 1)[1].replace("\n  ", "\n").strip()
+    write_transcript(w, "api", "the API's rate limit is one shared window; "
+                     "make it a token bucket per key", said)
+    w.see("each key now gets")
+    with Recorder(w) as rec:
+        time.sleep(2)
+        w.keys("F")
+        w.see("Codex")
+        time.sleep(3)
+        w.keys("x")
+        w.wait_for("Codex's window", lambda: "api-codex" in w.tmux(
+            "list-windows", "-t", "demo", "-F", "#{window_name}"))
+        time.sleep(1)
+        # aq switches tmux to the new window: record that from here on.
+        w.shown = w.tmux("display-message", "-p", "-t", "demo:api-codex", "#{pane_id}").strip()
+        w.wait_for("Codex's reply", lambda: "Next:" in w.tmux(
+            "capture-pane", "-p", "-t", w.shown))
+        time.sleep(5)
+    return w, rec
+
+
 MERGE_TALK = """\033[1m❯ open a PR for the limiter change\033[0m
 
 ● Pushed rate-limit-per-key and opened PR #12: Rate limit per key with a
@@ -1116,7 +1172,8 @@ MERGE_TALK = """\033[1m❯ open a PR for the limiter change\033[0m
 """
 
 
-SCENES = {"hero": scene_hero, "settings": scene_settings, "merge": scene_merge, "review": scene_review, "questions": scene_questions, "new": scene_new, "step": scene_step, "quiz": scene_quiz, "shell": scene_shell,
+SCENES = {"hero": scene_hero, "settings": scene_settings, "merge": scene_merge,
+          "fork": scene_fork, "handoff": scene_handoff, "review": scene_review, "questions": scene_questions, "new": scene_new, "step": scene_step, "quiz": scene_quiz, "shell": scene_shell,
           "tour": scene_tour, "plan": scene_plan, "zen": scene_zen,
           "sessions": scene_sessions}
 

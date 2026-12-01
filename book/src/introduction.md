@@ -1,8 +1,8 @@
 # aq
 
-![aq: an attention queue for Claude Code](media/banner.svg)
+![aq: an attention queue for coding agents](media/banner.svg)
 
-aq is a terminal app for people who run several Claude Code sessions in tmux. It watches every session and puts whatever needs you in one queue, shown one card at a time:
+aq is a terminal app for people who run several coding agents in tmux: Claude Code, Codex and Antigravity. It watches every session and puts whatever needs you in one queue, shown one card at a time:
 
 - a diff to review when a session finishes its turn,
 - an edit to allow before it is applied,
@@ -14,7 +14,9 @@ aq is a terminal app for people who run several Claude Code sessions in tmux. It
 
 A card that comes in while you are on another one waits its turn. It never takes the screen. When nothing is waiting, aq shows every session live, and you can message one, start a new one, or ask where it is up to.
 
-![Three sessions at work: a permission prompt is allowed, a finished turn is reviewed and the comment sent back, and a question is answered, all from aq](media/hero.svg)
+Questions about a session go to a fork of it: `W` asks where it is up to and `T` sums up its latest turn, and the answer goes when you close it. Nothing is added to the session's own conversation. `F` hands a session's work to another agent, and `E` opens a throwaway Claude for a small job.
+
+![Three sessions at work: a permission prompt is allowed, a finished turn is reviewed and the comment sent back, a question is answered, and a fork of a session says where it is up to, all from aq](media/hero.svg)
 
 ## How it works
 
@@ -29,6 +31,8 @@ Sessions of the Codex CLI and the Antigravity CLI join the same queue through ho
 - **Your attention is the bottleneck.** The work comes to you in one queue, so you never cycle through windows to find the session that is waiting.
 - **An easy review loop.** Comment on a line or a range of a diff, and send the comments to the session as one message, like a pull request review. The review is inspired by [tuicr](https://tuicr.dev/).
 - **Checking to suit the project.** Each project has its own [mode](modes.md): review, step by step, quiz or vibe.
+- **Ask without interrupting.** Side questions go to a fork, so a session's context holds only its own work.
+- **Any agent.** Claude Code, Codex and Antigravity share the queue, and `F` moves work between them.
 - **Unobtrusive.** aq runs beside your sessions. It needs tmux and the hooks, nothing else.
 - **Keyboard first,** with vim keys.
 

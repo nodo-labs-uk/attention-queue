@@ -53,6 +53,8 @@ Claude Code's suggested next prompt, when it has one, shows in lighter text in t
 
 ## Handing a session over
 
+![F picks an agent, and Codex opens in a new window with the session's latest turns and the path to its transcript](media/handoff.svg)
+
 `F` opens the picked session's work in another agent, in a new window in the same folder and tmux session. The old session keeps running, and aq takes you to the new window. On a card, `F` hands over that card's session.
 
 - The same agent forks the conversation: `claude --resume <id> --fork-session`, or `codex fork <id>`.
