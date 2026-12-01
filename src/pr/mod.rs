@@ -224,9 +224,9 @@ pub type GhDiffRead = std::result::Result<place::GhDiff, String>;
 
 /// Readies PR `number` for review: finds the known checkout of its repo
 /// (`repo`, else the repo of `dir`), reads the PR, prepares its folder and
-/// reads GitHub's diff of it. `known` holds every known session's checkout;
-/// those of the same clone, with their branches, decide whether the PR is
-/// reviewed in one of them.
+/// reads GitHub's diff of it. `known` holds every known session's checkout,
+/// where the repo is looked for. The user's own PR is reviewed in the
+/// worktree of the clone that has its branch, if any, session or not.
 pub fn open(
     r: &dyn Runner,
     dir: &Path,
@@ -256,18 +256,7 @@ pub fn open(
     };
     let info = view_pr(r, &dir, &repo, number, me)?;
     let main = checkout::main_clone(r, &dir)?;
-    let branches: Vec<(PathBuf, Option<String>)> = known
-        .iter()
-        .filter(|k| checkout::main_clone(r, k).is_ok_and(|m| m == main))
-        .map(|k| {
-            let branch = r
-                .run(k, "git", &["rev-parse", "--abbrev-ref", "HEAD"])
-                .ok()
-                .map(|b| b.trim().to_string())
-                .filter(|b| !b.is_empty() && b != "HEAD");
-            (k.clone(), branch)
-        })
-        .collect();
+    let branches = checkout::worktrees(r, &main)?;
     let mut info = info;
     let prepared = checkout::prepare(r, &info, &main, &branches, state_dir)?;
     info.head_sha = checked_out(r, &prepared.dir)?;
@@ -700,36 +689,35 @@ mod tests {
     }
 
     #[test]
-    fn open_finds_the_linked_repos_checkout_and_reviews_my_pr_on_its_branch() {
+    fn open_reviews_my_pr_in_the_worktree_on_its_branch_session_or_not() {
         let view = format!("/b|gh {VIEW_ARGS}");
         let json = view_json("smnai");
         let keys = [
             format!("/a|gh {REPO_ARGS}"),
             format!("/b|gh {REPO_ARGS}"),
-            format!("/a|{COMMON}"),
             format!("/b|{COMMON}"),
-            format!("/b2|{COMMON}"),
-            "/b|git rev-parse --abbrev-ref HEAD".to_string(),
-            "/b2|git rev-parse --abbrev-ref HEAD".to_string(),
-            "/b2|git fetch origin -- main".to_string(),
-            "/b2|gh pr diff 7 -R o/r".to_string(),
-            "/b2|git rev-parse HEAD".to_string(),
+            "/b|git worktree list --porcelain".to_string(),
+            "/wt|git fetch origin -- main".to_string(),
+            "/wt|gh pr diff 7 -R o/r".to_string(),
+            "/wt|git rev-parse HEAD".to_string(),
         ];
+        // /wt has the PR's branch and no session; /gone's folder is gone.
+        let list = "worktree /b\nHEAD 1\nbranch refs/heads/main\n\n\
+                    worktree /gone\nHEAD 2\nbranch refs/heads/feat\nprunable gitdir file points to non-existent location\n\n\
+                    worktree /s/pr/o-r-3\nHEAD 3\ndetached\n\n\
+                    worktree /wt\nHEAD 4\nbranch refs/heads/feat\n";
         let diff = "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n";
         let r = DirRunner::new(&[
             (&keys[0], Ok(r#"{"nameWithOwner":"o/other"}"#)),
             (&keys[1], Ok(REPO_OUT)),
-            (&keys[2], Ok("/a/.git")),
-            (&keys[3], Ok("/b/.git")),
-            (&keys[4], Ok("/b/.git")),
-            (&keys[5], Ok("main\n")),
-            (&keys[6], Ok("feat\n")),
-            (&keys[7], Ok("")),
-            (&keys[8], Ok(diff)),
-            (&keys[9], Ok("local1\n")),
+            (&keys[2], Ok("/b/.git")),
+            (&keys[3], Ok(list)),
+            (&keys[4], Ok("")),
+            (&keys[5], Ok(diff)),
+            (&keys[6], Ok("local1\n")),
             (&view, Ok(&json)),
         ]);
-        let known = ["/a", "/b", "/b2"].map(PathBuf::from);
+        let known = ["/a", "/b"].map(PathBuf::from);
         let (info, prepared, gh) = open(
             &r,
             Path::new("/a"),
@@ -742,8 +730,8 @@ mod tests {
         .unwrap();
         assert_eq!(info.number, 7);
         assert_eq!(info.head_sha, "local1", "the commit checked out");
-        assert_eq!(prepared.dir, PathBuf::from("/b2"));
-        assert!(!prepared.made);
+        assert_eq!(prepared.dir, PathBuf::from("/wt"));
+        assert!(!prepared.made, "aq leaves a worktree it did not make");
         assert_eq!(prepared.base_ref, "origin/main");
         assert!(gh.is_ok());
     }

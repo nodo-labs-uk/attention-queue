@@ -59,9 +59,29 @@ pub fn main_clone(r: &dyn Runner, any_checkout: &Path) -> Result<PathBuf> {
     Ok(common)
 }
 
-/// Readies the folder for `info`: a known checkout of the user's own PR
-/// branch, or a worktree under `state_dir`. `known` holds each known
-/// checkout of the repo with its current branch.
+/// Every worktree of clone `main`, the clone included, with the branch
+/// checked out in it (none if detached). A worktree whose folder is gone
+/// is left out.
+pub fn worktrees(r: &dyn Runner, main: &Path) -> Result<Vec<(PathBuf, Option<String>)>> {
+    let out = r.run(main, "git", &["worktree", "list", "--porcelain"])?;
+    Ok(out
+        .split("\n\n")
+        .filter(|entry| !entry.lines().any(|l| l.starts_with("prunable")))
+        .filter_map(|entry| {
+            let mut lines = entry.lines();
+            let dir = lines.next()?.strip_prefix("worktree ")?;
+            let branch = lines
+                .find_map(|l| l.strip_prefix("branch refs/heads/"))
+                .map(String::from);
+            Some((PathBuf::from(dir), branch))
+        })
+        .collect())
+}
+
+/// Readies the folder for `info`: the worktree the user's own PR branch is
+/// checked out in, or a worktree under `state_dir`. `known` holds the
+/// clone's worktrees with their branches, as `worktrees` gives them: git
+/// checks out a branch in one place only.
 pub fn prepare(
     r: &dyn Runner,
     info: &PrInfo,
