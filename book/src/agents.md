@@ -19,6 +19,7 @@ Claude Code lists its own sessions, so aq finds those without any setup. Codex a
 | Its own menus as cards | yes | yes | no |
 | `T`, `W`, summaries | a fork of the session | from the transcript | from the transcript |
 | Reopened after a reboot | yes | yes | no |
+| `F` to the same agent | a fork of the session | a fork of the session (`codex fork`) | a new session with its latest turns |
 | `b` (`/btw`), `m`, `P`, `C` | yes | no: these are Claude Code's own commands | no |
 
 Antigravity support is written from its hooks reference and from transcripts other people published. It has not been run against a real Antigravity session yet. If something is off, please open an issue with the hook input or the transcript line that aq misread.

@@ -304,6 +304,42 @@ pub fn last_reply(said: &[Said]) -> Option<String> {
     (!text.is_empty()).then(|| text.join("\n\n"))
 }
 
+/// The most of a conversation a handoff prompt carries, in characters.
+const HANDOFF_MAX: usize = 12_000;
+
+/// The first prompt of an agent taking over a session of agent `from`:
+/// the latest turns of `said` that fit in `HANDOFF_MAX` (at least the end
+/// of the last one), and where the whole `transcript` is.
+pub fn handoff_prompt(from: AgentKind, transcript: &Path, said: &[Said]) -> String {
+    let mut recent = Vec::new();
+    let mut used = 0;
+    for s in said.iter().rev() {
+        let line = match s {
+            Said::User(t) => format!("User: {t}"),
+            Said::Claude(t) => format!("{}: {t}", from.name()),
+            Said::Tool(t) => format!("Tool: {t}"),
+        };
+        let size = line.chars().count();
+        if used + size > HANDOFF_MAX {
+            if recent.is_empty() {
+                recent.push(line.chars().skip(size - HANDOFF_MAX).collect());
+            }
+            break;
+        }
+        used += size;
+        recent.push(line);
+    }
+    recent.reverse();
+    format!(
+        "Take over this work from a {} session in this folder. Check the \
+         working tree before you change anything. Its whole transcript is at \
+         {}. Its latest turns, older ones left out:\n\n{}",
+        from.product(),
+        transcript.display(),
+        recent.join("\n\n")
+    )
+}
+
 /// The command to type into the `!` shell: the last one Claude's latest
 /// reply suggests you run yourself, as a `! command` or else as a plain
 /// command; with neither, the last `! command` of an earlier reply.
@@ -422,6 +458,31 @@ mod tests {
 
     fn fixture() -> std::path::PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/transcript.jsonl")
+    }
+
+    #[test]
+    fn a_handoff_prompt_keeps_the_latest_turns_that_fit() {
+        let path = Path::new("/t/s.jsonl");
+        let said = [
+            Said::User("old task".into()),
+            Said::Claude("a".repeat(HANDOFF_MAX)),
+            Said::User("finish the fix".into()),
+            Said::Tool("Bash(cargo test)".into()),
+        ];
+        let prompt = handoff_prompt(AgentKind::Codex, path, &said);
+        assert!(prompt.contains("a Codex session"), "{prompt}");
+        assert!(prompt.contains("/t/s.jsonl"));
+        assert!(prompt.contains("User: finish the fix\n\nTool: Bash(cargo test)"));
+        assert!(!prompt.contains("old task"));
+        assert!(!prompt.contains('a'.to_string().repeat(100).as_str()));
+    }
+
+    #[test]
+    fn a_handoff_prompt_keeps_the_end_of_a_turn_too_long_to_fit() {
+        let said = [Said::User(format!("{}end", "x".repeat(HANDOFF_MAX)))];
+        let prompt = handoff_prompt(AgentKind::Claude, Path::new("/t/s.jsonl"), &said);
+        assert!(prompt.ends_with("xend"), "{prompt}");
+        assert!(prompt.chars().count() < HANDOFF_MAX + 300);
     }
 
     #[test]

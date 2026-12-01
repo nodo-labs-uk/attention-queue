@@ -37,6 +37,8 @@ finished turn; the card on screen stays as it is.
                                           B      move it to the back of the queue
   W    where are we: a short summary of what is done and what is left
   T    TL;DR: Haiku sums up the latest turn, what matters most first
+  F    hand the session over to another agent: c Claude Code, x Codex,
+       a Antigravity; it opens in a new window and this one keeps going
   N    a new Claude session in this project, in a tmux window of its own
        (with none open, in aq's folder); what you type is its first
        prompt, and Tab gives it a git worktree of its own (claude
@@ -201,6 +203,8 @@ session is the one picked.
   p      ask an idle session to open a PR (/create-pr) and go there
   m      switch an idle session's model: f fable, o opus, s sonnet, h haiku
          (/model, which also makes it the default for new sessions)
+  F      hand it over to another agent: c Claude Code, x Codex,
+         a Antigravity, in a new window; this session keeps going
   P      switch its permission mode: a auto, m manual, e accept edits,
          p plan (presses Shift+Tab in the session until it shows)
   W      ask where it is up to; a copy of the session answers, so the

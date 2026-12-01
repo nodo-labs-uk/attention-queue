@@ -53,6 +53,7 @@ fn every_card(app: &App) -> Vec<(&'static str, String)> {
     keys.extend([
         ("W", "where are we".into()),
         ("T", "sum up last turn".into()),
+        ("F", "hand over".into()),
     ]);
     keys.extend(stashed(app));
     keys.extend([
@@ -171,7 +172,7 @@ fn keys_here(app: &App) -> Vec<(&str, String)> {
             }
             keys
         }
-        (Some(Overlay::Model(_) | Overlay::PermissionMode(_)), _) => {
+        (Some(Overlay::Model(_) | Overlay::Handoff(_) | Overlay::PermissionMode(_)), _) => {
             vec![("Ctrl-Q", "close".into())]
         }
         (Some(Overlay::Tour { page }), _) => vec![
@@ -356,6 +357,7 @@ fn keys_here(app: &App) -> Vec<(&str, String)> {
             ("g", "go to window".into()),
             ("p", "open PR".into()),
             ("m", "model".into()),
+            ("F", "hand over".into()),
             ("P", "permissions".into()),
             ("M", "mode".into()),
             ("Esc Esc", "stop".into()),

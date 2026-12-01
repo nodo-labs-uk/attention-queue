@@ -559,6 +559,7 @@ fn apply(
             Effect::PickMenu { pane, menu, choice } => Job::PickMenu(pane, menu, choice),
             Effect::Redraw { pane } => Job::Redraw(pane),
             Effect::SwitchModel { agent, model } => Job::SwitchModel(agent, model),
+            Effect::Handoff { from, to } => Job::Handoff(from, to),
             Effect::SetPermissionMode { agent, mode } => Job::SetPermissionMode(agent, mode),
             Effect::NewSession {
                 dir,
@@ -800,6 +801,7 @@ enum Job {
     PickMenu(String, crate::agents::ScreenMenu, usize),
     Redraw(String),
     SwitchModel(AgentId, &'static str),
+    Handoff(crate::persist::OpenSession, crate::model::AgentKind),
     SetPermissionMode(AgentId, &'static str),
     Shell(PathBuf, String, Option<String>, PopupLook),
     QuickSession(PopupLook),
@@ -1335,6 +1337,16 @@ fn spawn_effect_worker(
                             ))
                         })
                 }
+                Job::Handoff(from, to) => crate::agents::tmux::handoff_in(&from, to)
+                    .and_then(|pane| crate::permission::go_to_window(&pane, &[]))
+                    .err()
+                    .map(|e| {
+                        Msg::EffectFailed(format!(
+                            "Could not open {} in {}: {e:#}",
+                            from.window,
+                            to.product()
+                        ))
+                    }),
                 Job::SetPermissionMode(agent, mode) => {
                     crate::agents::tmux::set_permission_mode(&agent.pane, mode, &[])
                         .err()

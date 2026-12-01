@@ -1193,6 +1193,43 @@ pub fn resume_in(s: &crate::persist::OpenSession) -> Result<String> {
     Ok(pane)
 }
 
+/// Opens session `from`'s work in agent `to`, in a new window beside it,
+/// tagged with its workspace; `from` keeps running. Returns the new pane.
+pub fn handoff_in(from: &crate::persist::OpenSession, to: AgentKind) -> Result<String> {
+    anyhow::ensure!(
+        crate::config::on_path(to.program()),
+        "{} is not installed or is not on PATH",
+        to.program()
+    );
+    let command = handoff_command(from, to)?;
+    let name = format!("{}-{}", from.window, to.program());
+    let pane = window_in(&from.tmux_session, Some(&name), &from.dir, &command)?;
+    if !from.group.is_empty() {
+        tag_group(&pane, &from.group)?;
+    }
+    Ok(pane)
+}
+
+/// The command that starts `to` on session `from`'s work. An agent forks
+/// its own kind's conversation; another agent starts with the recent
+/// conversation and where the whole transcript is.
+fn handoff_command(from: &crate::persist::OpenSession, to: AgentKind) -> Result<String> {
+    let id = shell_quote(&from.session_id);
+    match (from.agent, to) {
+        (AgentKind::Claude, AgentKind::Claude) => {
+            return Ok(format!("claude --resume {id} --fork-session"));
+        }
+        (AgentKind::Codex, AgentKind::Codex) => return Ok(format!("codex fork {id}")),
+        _ => {}
+    }
+    let path = crate::transcript::find(&from.session_id)
+        .ok_or_else(|| anyhow::anyhow!("no transcript found for {}", from.window))?;
+    let said = crate::transcript::conversation(&path)
+        .with_context(|| format!("reading {}", path.display()))?;
+    let prompt = crate::transcript::handoff_prompt(from.agent, &path, &said);
+    Ok(start_command(to, Some(&prompt), false))
+}
+
 /// Runs `command` in `dir` in tmux session `session`, as a new window
 /// named `name`, or as the session's first if there is no such session.
 fn window_in(session: &str, name: Option<&str>, dir: &Path, command: &str) -> Result<String> {
@@ -1680,6 +1717,26 @@ mod tests {
     #[test]
     fn shell_quote_survives_quotes() {
         assert_eq!(super::shell_quote("it's"), r"'it'\''s'");
+    }
+
+    #[test]
+    fn a_handoff_to_the_same_agent_forks_its_conversation() {
+        let from = |agent| crate::persist::OpenSession {
+            tmux_session: "main".into(),
+            group: String::new(),
+            window: "api".into(),
+            dir: PathBuf::from("/w/api"),
+            session_id: "s-1".into(),
+            agent,
+        };
+        assert_eq!(
+            super::handoff_command(&from(AgentKind::Claude), AgentKind::Claude).unwrap(),
+            "claude --resume 's-1' --fork-session"
+        );
+        assert_eq!(
+            super::handoff_command(&from(AgentKind::Codex), AgentKind::Codex).unwrap(),
+            "codex fork 's-1'"
+        );
     }
 
     /// zsh in a private tmux server, with a bare home so your own startup
