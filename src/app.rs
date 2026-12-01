@@ -479,6 +479,13 @@ pub enum Effect {
         number: u64,
         known: Vec<PathBuf>,
     },
+    /// Merge PR `number` of `repo` by `method`, from clone `main`.
+    MergePr {
+        main: PathBuf,
+        repo: String,
+        number: u64,
+        method: crate::config::MergeMethod,
+    },
     /// Remove the worktree `dir` that aq made for a PR, from clone `main`.
     RemovePrWorktree {
         main: PathBuf,
@@ -720,6 +727,8 @@ pub struct App {
     pub(crate) pr_reviews: BTreeMap<PathBuf, crate::pr::app::PrReview>,
     /// `D` on a PR card: the card whose review is asked about closing.
     pub(crate) closing_pr: Option<u64>,
+    /// The merge question `a` asked on a PR card.
+    pub(crate) merging_pr: Option<crate::pr::app::MergeAsk>,
     /// What is under way on someone else's PR cards.
     pub(crate) pr_cards: crate::pr::app::PrCards,
     /// The card the activity log last wrote a line for, and when.
@@ -862,6 +871,7 @@ impl App {
             read_reply: None,
             pr_reviews: BTreeMap::new(),
             closing_pr: None,
+            merging_pr: None,
             pr_cards: Default::default(),
             activity_at: None,
         }
@@ -1755,6 +1765,13 @@ impl App {
         if self.closing_pr.is_some() && self.closing_pr != current {
             self.closing_pr = None;
         }
+        if self
+            .merging_pr
+            .as_ref()
+            .is_some_and(|m| Some(m.card) != current)
+        {
+            self.merging_pr = None;
+        }
         if self.shown.map(|s| s.id) != current {
             let preempted = !by_user && self.shown.is_some();
             self.shown = current.map(|id| Shown { id, at, preempted });
@@ -2171,6 +2188,9 @@ impl App {
             Some(Overlay::PrFinder(_)) => return self.on_pr_finder_key(key),
             Some(Overlay::PrSubmit { .. }) => return self.on_pr_submit_key(key),
             _ => {}
+        }
+        if let Some(effects) = self.on_merge_pr_key(key) {
+            return effects;
         }
         if let Some(effects) = self.on_close_pr_key(key) {
             return effects;
@@ -2806,19 +2826,32 @@ impl App {
     /// message has reached the agent (`Msg::SendDone`), or at once when
     /// nothing is sent: approving an agent that is working or gone.
     fn finish_review(&mut self, approve: bool) -> Vec<Effect> {
+        self.finish_review_asking(approve, true)
+    }
+
+    /// `a` once the merge question is answered: the approval goes ahead.
+    pub(crate) fn approve_review(&mut self) -> Vec<Effect> {
+        self.finish_review_asking(true, false)
+    }
+
+    /// `finish_review`; with `ask_merge`, `a` on the user's own PR with no
+    /// comments asks whether to merge it first.
+    fn finish_review_asking(&mut self, approve: bool, ask_merge: bool) -> Vec<Effect> {
         let Some(card) = self.queue.current() else {
             return Vec::new();
         };
         if !matches!(card.kind, CardKind::Review(_)) {
             return Vec::new();
         }
-        let id = card.id;
+        let (id, dir) = (card.id, card.checkout.0.clone());
         if self.sending.contains_key(&id) {
             self.take_back(id);
             return Vec::new();
         }
         if approve {
-            let dir = card.checkout.0.clone();
+            if ask_merge && self.asks_to_merge(id) {
+                return Vec::new();
+            }
             self.approving(id, &dir);
         }
         let Some(card) = self.queue.current() else {

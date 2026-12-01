@@ -96,11 +96,14 @@ commit, with no branch.
      and no session runs in it)
 Your PR:  s  send the comments to the session in that folder, which fixes
   and pushes; with none there, a new session starts with them
-  a  approve: the PR review ends, and a worktree goes as with D
+  a  approve: the PR review ends, and a worktree goes as with D. With
+     no comments aq asks whether to merge: y merges (rebase unless F4
+     says otherwise), n only approves
 Someone else's PR:
   r  check it out again, for new commits
   s  comment   a  approve   X  request changes
   Each opens a summary box: Enter posts one review to GitHub, Esc cancels.
+  An approval with no comments then asks whether to merge, as above.
   A comment GitHub cannot take on a line goes in the review's main text
   with its path and lines, tagged file (GitHub's diff has the file, not
   the lines) or top (it has not the file). If GitHub's diff could not be

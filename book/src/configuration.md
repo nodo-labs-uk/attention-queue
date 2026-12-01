@@ -18,6 +18,7 @@ You rarely need to edit these by hand: aq writes them as you use it.
 | `agent` | `"claude"` or `"codex"`: the agent that new sessions start and whose models write aq's [summaries](agents.md#summaries-without-claude). Unset, it is Claude Code if installed, else Codex | `F4` |
 | `activity_log` | whether aq writes the [activity log](#activity-log-localstateaqactivityjsonl) for timesheets. Off unless you set it | `F4` |
 | `activity_log_days` | how many days the activity log keeps a line; 7 unless set | `F4` |
+| `merge_method` | `"rebase"`, `"merge"` or `"squash"`: how aq merges a PR you approve with no comments; rebase unless set | `F4` |
 
 `XDG_CONFIG_HOME` moves the folder.
 

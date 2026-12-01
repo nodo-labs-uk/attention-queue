@@ -4,6 +4,7 @@
 use crossterm::event::{KeyCode, KeyEvent};
 
 use crate::app::{App, Effect, Overlay};
+use crate::config::MergeMethod;
 use crate::model::AgentKind;
 use crate::ui::input::{InputEvent, TextInput};
 
@@ -25,9 +26,10 @@ pub enum Setting {
     ReadWpm,
     ActivityLog,
     ActivityLogDays,
+    MergeMethod,
 }
 
-pub const SETTINGS: [Setting; 7] = [
+pub const SETTINGS: [Setting; 8] = [
     Setting::Theme,
     Setting::Agent,
     Setting::ShowKeys,
@@ -35,6 +37,7 @@ pub const SETTINGS: [Setting; 7] = [
     Setting::ReadWpm,
     Setting::ActivityLog,
     Setting::ActivityLogDays,
+    Setting::MergeMethod,
 ];
 
 /// The agents the agent row offers; `None` is the one found installed.
@@ -52,6 +55,7 @@ impl Setting {
             Setting::ReadWpm => "Reading speed (wpm)",
             Setting::ActivityLog => "Activity log",
             Setting::ActivityLogDays => "Keep activity (days)",
+            Setting::MergeMethod => "Merge PRs by",
         }
     }
 
@@ -96,6 +100,13 @@ impl App {
             Setting::ShowKeys => on_off(self.config.show_keys, "shown", "hidden"),
             Setting::HideFiles => on_off(!self.config.hide_files, "shown", "hidden"),
             Setting::ActivityLog => on_off(self.config.activity_log, "on", "off"),
+            Setting::MergeMethod => (
+                MergeMethod::ALL.iter().map(|m| m.name().into()).collect(),
+                MergeMethod::ALL
+                    .iter()
+                    .position(|m| *m == self.config.merge_method)
+                    .unwrap_or(0),
+            ),
             Setting::ReadWpm | Setting::ActivityLogDays => {
                 let now = self.number(setting);
                 let mut values: Vec<u32> = setting.presets().to_vec();
@@ -129,6 +140,7 @@ impl App {
             Setting::ShowKeys => self.config.show_keys = index == 1,
             Setting::HideFiles => self.config.hide_files = index == 0,
             Setting::ActivityLog => self.config.activity_log = index == 1,
+            Setting::MergeMethod => self.config.merge_method = MergeMethod::ALL[index],
             Setting::ReadWpm | Setting::ActivityLogDays => {
                 let (values, _) = self.setting_values(setting);
                 if let Some(n) = values.get(index).and_then(|v| v.parse().ok()) {

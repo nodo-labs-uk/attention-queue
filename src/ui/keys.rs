@@ -73,7 +73,11 @@ fn stashed(app: &App) -> Option<(&'static str, String)> {
 /// The keys that work right now, the likeliest first.
 fn keys_for(app: &App) -> Vec<(&str, String)> {
     let mut keys = keys_here(app);
-    if app.overlay.is_none() && app.queue.current().is_some() && app.closing_pr.is_none() {
+    if app.overlay.is_none()
+        && app.queue.current().is_some()
+        && app.closing_pr.is_none()
+        && app.merging_pr.is_none()
+    {
         keys.extend(every_card(app));
     }
     keys
@@ -245,6 +249,9 @@ fn keys_here(app: &App) -> Vec<(&str, String)> {
             ("Space", "skip".into()),
             ("B", "move to back".into()),
         ],
+        (None, Some(card)) if app.merging_pr.as_ref().is_some_and(|m| m.card == card.id) => {
+            vec![("y", "merge".into()), ("n", "not now".into())]
+        }
         (None, Some(card)) if app.closing_pr == Some(card.id) => {
             vec![("y", "close it".into()), ("n", "keep it".into())]
         }

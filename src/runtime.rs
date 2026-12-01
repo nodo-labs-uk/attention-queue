@@ -652,6 +652,17 @@ fn apply(
                 known,
             },
             Effect::RemovePrWorktree { main, dir } => Job::RemovePrWorktree { main, dir },
+            Effect::MergePr {
+                main,
+                repo,
+                number,
+                method,
+            } => Job::MergePr {
+                main,
+                repo,
+                number,
+                method,
+            },
             Effect::PostReview {
                 dir,
                 repo,
@@ -862,6 +873,13 @@ enum Job {
         known: Vec<PathBuf>,
     },
     /// Started on its own thread: `git status` reads the whole worktree.
+    /// Started on its own thread: GitHub can take a while.
+    MergePr {
+        main: PathBuf,
+        repo: String,
+        number: u64,
+        method: crate::config::MergeMethod,
+    },
     RemovePrWorktree {
         main: PathBuf,
         dir: PathBuf,
@@ -1245,6 +1263,22 @@ fn spawn_effect_worker(
                             asked: (repo, number),
                             result,
                         });
+                    });
+                    None
+                }
+                Job::MergePr {
+                    main,
+                    repo,
+                    number,
+                    method,
+                } => {
+                    let tx = tx.clone();
+                    std::thread::spawn(move || {
+                        let said = match crate::pr::merge(&Cli, &main, &repo, number, method) {
+                            Ok(()) => format!("Merged PR #{number} by {}", method.name()),
+                            Err(e) => format!("Could not merge PR #{number}: {e:#}"),
+                        };
+                        let _ = tx.send(Msg::EffectFailed(said));
                     });
                     None
                 }

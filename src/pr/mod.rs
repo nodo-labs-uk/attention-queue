@@ -109,6 +109,21 @@ fn prs_of(r: &dyn Runner, dir: &Path, repo: &str, me: &Me) -> Result<Vec<PrSumma
     Ok(prs)
 }
 
+/// Merges PR `number` of `repo` by `method`, from clone `main`. Nothing
+/// local changes: no branch is switched or deleted.
+pub fn merge(
+    r: &dyn Runner,
+    main: &Path,
+    repo: &str,
+    number: u64,
+    method: crate::config::MergeMethod,
+) -> Result<()> {
+    let n = number.to_string();
+    let how = format!("--{}", method.name());
+    r.run_with(main, "gh", &["pr", "merge", &n, "-R", repo, &how], slow())?;
+    Ok(())
+}
+
 /// One PR of `repo`, read in full.
 pub fn view_pr(r: &dyn Runner, dir: &Path, repo: &str, number: u64, me: &Me) -> Result<PrInfo> {
     let n = number.to_string();
@@ -734,6 +749,18 @@ mod tests {
         assert!(!prepared.made, "aq leaves a worktree it did not make");
         assert_eq!(prepared.base_ref, "origin/main");
         assert!(gh.is_ok());
+    }
+
+    #[test]
+    fn merge_runs_gh_with_the_method_from_the_main_clone() {
+        use crate::config::MergeMethod;
+        let r = DirRunner::new(&[
+            ("/m|gh pr merge 7 -R o/r --rebase", Ok("")),
+            ("/m|gh pr merge 7 -R o/r --squash", Err("not mergeable")),
+        ]);
+        merge(&r, Path::new("/m"), "o/r", 7, MergeMethod::Rebase).unwrap();
+        let e = merge(&r, Path::new("/m"), "o/r", 7, MergeMethod::Squash).unwrap_err();
+        assert_eq!(e.to_string(), "not mergeable");
     }
 
     #[test]

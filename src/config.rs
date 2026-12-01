@@ -31,6 +31,31 @@ pub struct Config {
     pub activity_log: bool,
     /// How many days the activity log keeps a line.
     pub activity_log_days: u32,
+    /// How `a` merges a PR once you say yes.
+    pub merge_method: MergeMethod,
+}
+
+/// How a PR is merged: `gh pr merge`'s `--rebase`, `--merge` or `--squash`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MergeMethod {
+    #[default]
+    Rebase,
+    Merge,
+    Squash,
+}
+
+impl MergeMethod {
+    pub const ALL: [MergeMethod; 3] =
+        [MergeMethod::Rebase, MergeMethod::Merge, MergeMethod::Squash];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            MergeMethod::Rebase => "rebase",
+            MergeMethod::Merge => "merge",
+            MergeMethod::Squash => "squash",
+        }
+    }
 }
 
 impl Config {
@@ -78,6 +103,7 @@ impl Default for Config {
             agent: None,
             activity_log: false,
             activity_log_days: 7,
+            merge_method: MergeMethod::Rebase,
         }
     }
 }

@@ -61,6 +61,23 @@ pub fn render(
     } else {
         diffview::render(frame, diff_area, rc, &tags(pr, rc), t, hl);
     }
+    if let Some(pr) = pr.filter(|_| app.merging_pr.as_ref().is_some_and(|m| m.card == card.id)) {
+        let method = app.config.merge_method.name();
+        confirm::render(
+            frame,
+            area,
+            "Ready to merge?",
+            &[
+                format!(
+                    "No comments on PR #{}. Merge it into {} by {method}?",
+                    pr.info.number, pr.info.base_ref
+                ),
+                "n approves it and leaves it open. F4 changes how aq merges.".into(),
+            ],
+            &[("y", "merge"), ("n", "not now")],
+            t,
+        );
+    }
     if let Some(pr) = pr.filter(|_| app.closing_pr == Some(card.id)) {
         let folder = if pr.made {
             "Its worktree is removed if it is clean and no session runs in it."
