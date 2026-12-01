@@ -37,6 +37,8 @@ Comment as on any review card. `s` sends every comment to the Claude session in 
 
 `a` approves as on any review card, and ends the PR review: the folder's next review is an ordinary session review again. A worktree that aq made is removed under the same rules as `D` below.
 
+![R lists the open PRs and opens one as a review card; a approves it with no comments, and y merges it by rebase](../media/merge.svg)
+
 If you approve with no comments, aq first asks whether the PR is ready to merge. `y` merges it with `gh pr merge`, by rebase unless you set another way with `F4` (`merge_method`: `rebase`, `merge` or `squash`). `n` approves without merging. aq switches and deletes no local branch.
 
 ## Asking about a PR

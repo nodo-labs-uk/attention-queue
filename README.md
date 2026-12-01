@@ -34,7 +34,7 @@ I run several Claude Code sessions in tmux and kept losing track of which one wa
 | [**One queue**](https://nodo-labs-uk.github.io/attention-queue/queue.html) | Diffs, edits, permission prompts and questions from all your sessions arrive as cards, one at a time. |
 | [**Review like a PR**](https://nodo-labs-uk.github.io/attention-queue/cards/review.html) | Comment on lines of a finished turn's diff and send them back as one message. |
 | [**A mode per project**](https://nodo-labs-uk.github.io/attention-queue/modes.html) | Review each turn, approve each edit, get quizzed on the change, or check nothing. |
-| [**GitHub PR review**](https://nodo-labs-uk.github.io/attention-queue/cards/pr-review.html) | `R` opens any open PR as a review card. Comments go to the session to fix, or to GitHub as one review. |
+| [**GitHub PR review**](https://nodo-labs-uk.github.io/attention-queue/cards/pr-review.html) | `R` opens any open PR as a review card. Comments go to the session to fix, or to GitHub as one review. Approve with no comments and aq asks whether to merge it. |
 
 ### Answer from one place
 
@@ -182,6 +182,18 @@ Moving around works as in vim. [Every key](https://nodo-labs-uk.github.io/attent
 </details>
 
 <details>
+<summary>Review your own PR and merge it</summary>
+
+![R lists the open PRs and opens one as a review card; a approves it with no comments, and y merges it by rebase](docs/media/merge.svg)
+</details>
+
+<details>
+<summary>Change settings with F4</summary>
+
+![F4 opens the settings; h and l choose a value, which is saved as it is chosen](docs/media/settings.svg)
+</details>
+
+<details>
 <summary>Run a command Claude can't, in a shell popup</summary>
 
 ![Claude asks for a command that needs sudo; ! opens a shell with it typed in](docs/media/shell.svg)
@@ -215,7 +227,7 @@ aq leaves branches and merging to you and Claude: start Claude however you like 
 
 aq keeps its settings in `~/.config/aq/config.toml` and its state in `~/.local/state/aq/`. [Files and configuration](https://nodo-labs-uk.github.io/attention-queue/configuration.html) lists each file, and how to add your own theme.
 
-For timesheets, aq can keep a log of the cards you work on, PR reviews included, in `~/.local/state/aq/activity.jsonl`. It is off unless you set `activity_log = true` in the config. See [Activity log](https://nodo-labs-uk.github.io/attention-queue/configuration.html#activity-log-localstateaqactivityjsonl).
+For timesheets, aq can keep a log of the cards you work on, PR reviews included, in `~/.local/state/aq/activity.jsonl`. It is off unless you turn it on with `F4` or set `activity_log = true` in the config. aq keeps each line for 7 days; `F4` changes that. See [Activity log](https://nodo-labs-uk.github.io/attention-queue/configuration.html#activity-log-localstateaqactivityjsonl).
 
 `cargo test` runs everything, including end-to-end tests against a private tmux server. `demo/record.py` re-records the videos with fake sessions and a stand-in `claude`, so it needs no login and costs nothing. Pushing a `v*` tag builds a release.
 

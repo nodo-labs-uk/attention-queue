@@ -6,6 +6,8 @@ You rarely need to edit these by hand: aq writes them as you use it.
 
 ## Config: `~/.config/aq/config.toml`
 
+![F4 opens the settings; h and l choose a value, which is saved as it is chosen](media/settings.svg)
+
 | Setting | What it holds | Changed with |
 |---|---|---|
 | `theme` | the theme's name | `t`, `F4` |

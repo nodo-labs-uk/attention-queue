@@ -150,7 +150,7 @@ WORLDS = []
 class World:
     """A private tmux server with fake agents and aq, removed on close."""
 
-    def __init__(self, agents, modes=None, client=False, tour=False):
+    def __init__(self, agents, modes=None, client=False, tour=False, gh=False):
         WORLDS.append(self)
         self.client = None
         self.tmp = tempfile.TemporaryDirectory()
@@ -164,6 +164,8 @@ class World:
         bin_dir = base / "bin"
         bin_dir.mkdir()
         (bin_dir / "claude").symlink_to(HERE / "fake-claude")
+        if gh:
+            (bin_dir / "gh").symlink_to(HERE / "fake-gh")
         conf = base / "tmux.conf"
         conf.write_text("set -g status off\nset -g escape-time 10\n"
                         "set -g default-terminal tmux-256color\n")
@@ -1058,7 +1060,63 @@ def scene_new():
     return w, rec
 
 
-SCENES = {"hero": scene_hero, "review": scene_review, "questions": scene_questions, "new": scene_new, "step": scene_step, "quiz": scene_quiz, "shell": scene_shell,
+def scene_settings():
+    w = World([dict(name="api", talk=API_TALK, waiting=True)])
+    w.see("each key now gets")
+    with Recorder(w) as rec:
+        time.sleep(2)
+        w.keys("F4", gap=2.5)
+        # The theme changes as it is chosen.
+        w.keys("l", gap=1.5)
+        w.keys("l", gap=1.5)
+        w.keys("h", "h", gap=1.2)
+        for _ in range(7):
+            w.keys("j", gap=0.5)
+        w.see("Merge PRs by")
+        time.sleep(1.2)
+        w.keys("l", gap=1.5)
+        w.keys("h", gap=2)
+        w.keys("Escape", gap=2)
+    return w, rec
+
+
+def scene_merge():
+    # The session works on the PR's branch, so aq reviews the PR in its folder.
+    w = World([api_agent(after={}, talk=MERGE_TALK)], gh=True)
+    repo, origin = w.repos["api"], w.base / "origin.git"
+    run("git", "init", "-q", "--bare", "-b", "main", str(origin))
+    git(repo, "remote", "add", "origin", str(origin))
+    git(repo, "push", "-q", "origin", "main")
+    git(repo, "checkout", "-q", "-b", "rate-limit-per-key")
+    (repo / "limiter.py").write_text(LIMITER_NEW)
+    (repo / "tests" / "test_limiter.py").write_text(TEST_NEW)
+    git(repo, "commit", "-qam", "Rate limit per key with a token bucket")
+    w.see("○")
+    with Recorder(w) as rec:
+        time.sleep(2)
+        w.keys("R")
+        w.see("#12")
+        time.sleep(2)
+        w.keys("Enter")
+        w.see("limiter.py")
+        time.sleep(3)
+        w.keys("a")
+        w.see("Ready to merge")
+        time.sleep(3)
+        w.keys("y")
+        w.see("Merged PR #12")
+        time.sleep(3)
+    return w, rec
+
+
+MERGE_TALK = """\033[1m❯ open a PR for the limiter change\033[0m
+
+● Pushed rate-limit-per-key and opened PR #12: Rate limit per key with a
+  token bucket. The tests pass.
+"""
+
+
+SCENES = {"hero": scene_hero, "settings": scene_settings, "merge": scene_merge, "review": scene_review, "questions": scene_questions, "new": scene_new, "step": scene_step, "quiz": scene_quiz, "shell": scene_shell,
           "tour": scene_tour, "plan": scene_plan, "zen": scene_zen,
           "sessions": scene_sessions}
 
