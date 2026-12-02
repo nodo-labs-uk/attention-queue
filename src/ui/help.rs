@@ -211,8 +211,8 @@ session is the one picked.
          a Antigravity, in a new window; this session keeps going
   P      switch its permission mode: a auto, m manual, e accept edits,
          p plan (presses Shift+Tab in the session until it shows)
-  W      ask where it is up to; a copy of the session answers, so the
-         session itself never sees it
+  W      where it is up to: Haiku answers from its last two turns, so
+         the session itself never sees the question
   T      Haiku sums up its latest turn, in the same box as W
   x      close the session's pane, after a yes (claude --resume reopens it)
   Esc Esc  stop what it is doing, as Esc in Claude Code; also drops a

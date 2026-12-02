@@ -23,7 +23,7 @@ Diffs to review, edits to allow, permission prompts and questions, one card at a
 
 I run several coding agents in tmux and kept losing track of which one was waiting on me. aq watches all of them and puts whatever needs me in one queue, shown one card at a time. A card that comes in while I'm on another waits its turn, so nothing takes the screen from under me.
 
-![Three sessions at work: a permission prompt is allowed, a finished turn is reviewed and the comment sent back, a question is answered, a fork of a session says where it is up to, and F hands a session to Codex in its own worktree, all from aq](docs/media/hero.svg)
+![Three sessions at work: a permission prompt is allowed, a finished turn is reviewed and the comment sent back, a question is answered, W says where a session is up to, and F hands a session to Codex in its own worktree, all from aq](docs/media/hero.svg)
 
 ## Key features
 
@@ -48,7 +48,7 @@ I run several coding agents in tmux and kept losing track of which one was waiti
 
 | Feature | What you get |
 |---|---|
-| [**Questions to a fork**](https://nodo-labs-uk.github.io/attention-queue/tools.html) | `W` asks a fork of the session where it is up to, and `T` has Haiku sum up its latest turn. The fork answers and is thrown away, so nothing is added to the session's conversation or its context. For Codex and Antigravity, a separate call reads the end of the transcript instead. `b` asks anything with Claude Code's own `/btw`, and only the answer shows. |
+| [**Quick questions**](https://nodo-labs-uk.github.io/attention-queue/tools.html) | `W` says where a session is up to, and `T` sums up its latest turn. Haiku answers from the session's last two turns in a few seconds, and nothing is added to the session's conversation or its context. `b` asks anything with Claude Code's own `/btw`, and only the answer shows. |
 | **Throwaway answers** | Each answer opens in a window over what you were doing and goes when you close it. Card summaries come from a read-only fork too. |
 | [**Hand work to another agent**](https://nodo-labs-uk.github.io/attention-queue/sessions.html) | `F` opens the session's work in Claude Code, Codex or Antigravity, in a new window and, in a repo, a git worktree of its own; the first session keeps running and you stay in aq. Claude Code to Claude Code, or Codex to Codex, forks the whole conversation; any other pair starts with the latest turns and the path to the transcript. |
 | [**Quick sessions**](https://nodo-labs-uk.github.io/attention-queue/tools.html#quick-session) | `E` opens a throwaway session of your agent in a popup for a small job, such as an email, in a folder of its own away from your projects. |
@@ -119,9 +119,9 @@ aq is keyboard first, with vim keys and a short tour on the first run. It connec
 </details>
 
 <details>
-<summary>Ask a fork of the session: a TL;DR, and where it is up to</summary>
+<summary>A TL;DR of a session, and where it is up to</summary>
 
-![T sums up the latest turn and W says where the session is up to; both come from a fork, and the session's own conversation is unchanged](docs/media/fork.svg)
+![T sums up the latest turn and W says where the session is up to; both read the session's last turns, and the session's own conversation is unchanged](docs/media/fork.svg)
 </details>
 
 <details>

@@ -1031,7 +1031,7 @@ def scene_hero():
         question.wait(timeout=10)
         w.caption = "Nothing waits: back to the sessions. api is on your comment."
         time.sleep(3.5)
-        w.caption = "W asks a fork where api is up to. api is not disturbed."
+        w.caption = "W says where api is up to. api itself is not asked."
         time.sleep(1.5)
         w.keys("W")
         w.see("Needs you")

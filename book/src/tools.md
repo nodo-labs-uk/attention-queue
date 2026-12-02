@@ -2,13 +2,15 @@
 
 ## Side questions
 
-![T sums up the latest turn and W says where the session is up to; both come from a fork, and the session's own conversation is unchanged](media/fork.svg)
+![T sums up the latest turn and W says where the session is up to; both read the session's last turns, and the session's own conversation is unchanged](media/fork.svg)
 
 `b` asks the session a side question with Claude Code's own `/btw`: the session of the card on screen, or the picked session in the sessions view. You type the question in aq's window. aq types `/btw` and your question into the session's box, waits for the answer, copies it out of the `/btw` panel and closes the panel, so only the answer shows in aq. `/btw` answers from the conversation without adding to it, even while the session is working. The session's box must be empty: aq never types over a half-written message. The panel's copy also puts the answer on your clipboard.
 
-`W` asks a copy of the session (`claude --resume --fork-session`) where it is up to: a short summary of what is done and what is left. It runs at low effort, so it answers in about half the time; the copy still uses the session's own model and its prompt cache, so it costs no more.
+`W` says where the session is up to: a short summary of what is done, what is left and what needs you. aq reads the session's last two turns from its transcript and asks Claude Haiku, so the answer takes a few seconds even on a session with a long history. The session itself is not asked and never sees the question.
 
-`T` sums up the latest turn only, in a short window titled TL;DR. The first line is the one thing you most need to know or decide. Up to four short lines follow with the facts you need to act on it: what changed, what Claude found, what is left, and the options if you must choose. It runs on Claude Haiku, through your own `claude` login, so it is quick and cheap. Haiku gets no tools: it reads the conversation and nothing else.
+`T` sums up the latest turn only, in a short window titled TL;DR. The first line is the one thing you most need to know or decide. Up to four short lines follow with the facts you need to act on it: what changed, what Claude found, what is left, and the options if you must choose. It also runs on Claude Haiku, through your own `claude` login, from the last two turns. Haiku gets no tools: it reads those turns and nothing else.
+
+These calls, like every call aq makes to `claude`, run in Claude Code's safe mode, with no plugins, skills, MCP servers or CLAUDE.md. Loading those took most of the time of a call.
 
 `b` in that window asks a `/btw` question of the same session, and `W` and `T` ask again.
 

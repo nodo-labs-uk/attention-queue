@@ -304,6 +304,19 @@ pub fn last_reply(said: &[Said]) -> Option<String> {
     (!text.is_empty()).then(|| text.join("\n\n"))
 }
 
+/// The end of `said` from its `n`th prompt from the end: its last `n`
+/// turns, or all of it when it has fewer.
+pub fn last_turns(said: &[Said], n: usize) -> &[Said] {
+    let start = said
+        .iter()
+        .enumerate()
+        .rev()
+        .filter(|(_, s)| matches!(s, Said::User(_)))
+        .nth(n.saturating_sub(1))
+        .map_or(0, |(i, _)| i);
+    &said[start..]
+}
+
 /// The most of a conversation a handoff prompt carries, in characters.
 const HANDOFF_MAX: usize = 12_000;
 
@@ -474,6 +487,22 @@ mod tests {
 
     fn fixture() -> std::path::PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/transcript.jsonl")
+    }
+
+    #[test]
+    fn last_turns_starts_at_the_nth_prompt_from_the_end() {
+        let said = [
+            Said::User("one".into()),
+            Said::Claude("a".into()),
+            Said::User("two".into()),
+            Said::Tool("Read(x)".into()),
+            Said::User("three".into()),
+            Said::Claude("c".into()),
+        ];
+        assert_eq!(last_turns(&said, 2), &said[2..]);
+        assert_eq!(last_turns(&said, 1), &said[4..]);
+        assert_eq!(last_turns(&said, 5), &said[..], "fewer turns: all of it");
+        assert_eq!(last_turns(&[], 2), &[] as &[Said]);
     }
 
     #[test]
