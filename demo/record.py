@@ -473,7 +473,7 @@ def row_svg(line):
     return "".join(parts)
 
 
-CAPTION_FS, CAPTION_H = 17, 44
+CAPTION_FS, CAPTION_H = 25, 64
 
 
 def to_svg(frames, total, hold=4.0, max_idle=2.5):
@@ -499,7 +499,7 @@ def to_svg(frames, total, hold=4.0, max_idle=2.5):
                 defs.append(f'<g id="{rows[line]}">{row_svg(line)}</g>')
             frame.append(f'<use href="#{rows[line]}" y="{r * LH}"/>')
         if caption:
-            frame.append(f'<text class="cap" x="0" y="{ROWS * LH + PAD + 27}">'
+            frame.append(f'<text class="cap" x="{COLS * CW / 2:.0f}" y="{ROWS * LH + PAD + 41}">'
                          f'{html.escape(caption, quote=False)}</text>')
         uses.append(f'<g transform="translate(0 {i * h})">{"".join(frame)}</g>')
     keys = []
@@ -509,7 +509,7 @@ def to_svg(frames, total, hold=4.0, max_idle=2.5):
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{w:.0f}" height="{h:.0f}" viewBox="0 0 {w:.0f} {h:.0f}">
 <style>
 text{{font-family:"JetBrains Mono","DejaVu Sans Mono",Menlo,Consolas,monospace;font-size:{FS}px;white-space:pre}}
-.cap{{font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;font-size:{CAPTION_FS}px;fill:#e6e6e6}}
+.cap{{font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;font-size:{CAPTION_FS}px;fill:#f2f2f2;text-anchor:middle}}
 .film{{animation:play {duration:.2f}s step-end infinite}}
 @keyframes play{{{"".join(keys)}}}
 </style>
@@ -969,18 +969,18 @@ def scene_hero():
                            "in a sweep every 1,000 calls, and add a test for it."]),
         dict(name="web", talk=WEB_WORKING),
         dict(name="docs", talk=DOCS_WORKING),
-    ])
+    ], codex=True)
     session = {name: SESSION_ID if i == 0 else f"{SESSION_ID[:-1]}{i}"
                for i, name in enumerate(["api", "web", "docs"])}
+    write_transcript(w, "api", "the API's rate limit is one shared window; "
+                     "make it a token bucket per key", "Done: a token bucket per key.")
     w.see("○")
     with Recorder(w) as rec:
-        w.caption = "Three Claude Code sessions are at work in tmux. aq watches all of them."
+        w.caption = "Three agents at work in tmux. aq watches them all."
         time.sleep(3)
-        w.keys("l", gap=1.6)
-        w.keys("l", gap=1.6)
-        w.keys("l", gap=1.6)
-        w.caption = "Nothing needs you yet, so aq shows each session live. Then web needs a yes."
-        time.sleep(2.5)
+        w.keys("l", gap=1.4)
+        w.keys("l", gap=1.4)
+        w.keys("l", gap=1.4)
         permission = w.hook("permission", {
             "session_id": session["web"], "transcript_path": "", "cwd": str(w.repos["web"]),
             "hook_event_name": "PermissionRequest", "tool_name": "Bash",
@@ -988,13 +988,13 @@ def scene_hero():
                            "description": "Apply the pending migration to the dev database"},
             "permission_suggestions": []})
         w.see("Apply the pending migration")
-        w.caption = "web asks to run a command. It comes to you as a card, wherever web's window is."
+        w.caption = "web wants to run a command. It comes to you as a card."
         time.sleep(3.5)
         # The api session finishes while the card is up: its review waits behind it.
         w.wait("api", True)
-        w.caption = "Meanwhile api finishes its turn. Its review waits its turn: the bar counts it."
-        time.sleep(4.5)
-        w.caption = "y allows the command, and the next card comes up."
+        w.caption = "api finishes meanwhile. The bar counts what waits."
+        time.sleep(3.5)
+        w.caption = "y allows the command. The next card comes up."
         time.sleep(1.5)
         w.keys("y")
         permission.wait(timeout=10)
@@ -1003,14 +1003,14 @@ def scene_hero():
         time.sleep(3)
         w.keys("v", gap=1)
         w.keys(*["j"] * 13, gap=0.2)
-        w.caption = "c comments on a line, as in a pull request review."
+        w.caption = "c comments on a line, as in a pull request."
         time.sleep(1)
         w.keys("c")
         w.type("Buckets are never removed, so one per key ever seen stays in memory forever.",
                delay=0.025)
         time.sleep(0.6)
         w.keys("C-s")
-        w.caption = "s sends every comment back to api as one message."
+        w.caption = "s sends the comments back to api as one message."
         time.sleep(2.5)
         w.keys("s")
         time.sleep(2)
@@ -1025,22 +1025,29 @@ def scene_hero():
                      {"label": "Under Reference", "description": "With the file format specs"},
                      {"label": "Its own section", "description": "Linked from the front page"}]}]}})
         w.see("Where should the export page go")
-        w.caption = "docs asks a question with options. A number key answers it from here."
-        time.sleep(4)
+        w.caption = "docs asks a question. A number key answers it."
+        time.sleep(3.5)
         w.keys("2")
         question.wait(timeout=10)
-        w.caption = "The queue is empty: back to the sessions, with api already on your comment."
-        time.sleep(4)
-        w.caption = "W asks a fork of the session where it is up to. Its own conversation stays as it was."
+        w.caption = "Nothing waits: back to the sessions. api is on your comment."
+        time.sleep(3.5)
+        w.caption = "W asks a fork where api is up to. api is not disturbed."
         time.sleep(1.5)
         w.keys("W")
         w.see("Needs you")
-        time.sleep(4)
+        time.sleep(4.5)
         w.keys("q", gap=1)
-        w.caption = "Each project picks how closely it is checked: review, step, quiz or vibe."
-        time.sleep(4)
-        w.caption = "Codex and Antigravity sessions join the same queue, and F hands work between agents."
-        time.sleep(4)
+        w.caption = "F hands api's work to another agent, such as Codex."
+        time.sleep(1.5)
+        w.keys("F")
+        w.see("Codex")
+        time.sleep(2.5)
+        w.keys("x")
+        w.see("Opened api-codex")
+        w.caption = "Codex picks it up in a git worktree of its own."
+        time.sleep(3)
+        w.caption = "Claude Code, Codex and Antigravity: one queue for all."
+        time.sleep(3)
     return w, rec
 
 
