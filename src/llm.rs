@@ -31,15 +31,6 @@ pub const TIMEOUT: Duration = Duration::from_secs(180);
 /// How long a flag job may take: the card waits for it.
 pub const FLAG_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// How a side question runs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Speed {
-    /// The session's model at low effort: `W`, which only sums up.
-    LowEffort,
-    /// The small model with no tools: `T`.
-    Haiku,
-}
-
 /// What a job is for, so its result finds its way back.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum JobKind {
@@ -47,13 +38,12 @@ pub enum JobKind {
     Quiz,
     /// Judge the free-text answer to question `question`.
     Judge { question: usize },
-    /// A side question, number `index` of the ask overlay. With a session it
-    /// is a fork of that live session; without, a plain call. `speed` picks
-    /// the model and how hard it thinks.
+    /// `W` or `T`, number `index` of the ask overlay, on the small model.
+    /// With a session it reads the session's last turns from its
+    /// transcript, or forks it when there is no transcript to read.
     Ask {
         index: usize,
         session_id: Option<String>,
-        speed: Speed,
     },
     /// Say what a permission card's tool call does and what it is for, on the
     /// small model. With a session it is a fork of that live session.
@@ -79,10 +69,9 @@ impl JobKind {
     /// The same job as a plain call.
     fn without_session(&self) -> JobKind {
         match self {
-            JobKind::Ask { index, speed, .. } => JobKind::Ask {
+            JobKind::Ask { index, .. } => JobKind::Ask {
                 index: *index,
                 session_id: None,
-                speed: *speed,
             },
             JobKind::Gist { .. } => JobKind::Gist { session_id: None },
             JobKind::Flag { .. } => JobKind::Flag { session_id: None },
@@ -115,28 +104,14 @@ impl LlmJob {
     }
 
     /// Whether the job is a short one for the small model: a summary, `T`
-    /// included, or a judgement of a held action.
+    /// and `W` included, or a judgement of a held action.
     pub fn fast(&self) -> bool {
         matches!(
             self.kind,
             JobKind::Gist { .. }
                 | JobKind::Flag { .. }
                 | JobKind::FlagQuestion { .. }
-                | JobKind::Ask {
-                    speed: Speed::Haiku,
-                    ..
-                }
-        )
-    }
-
-    /// Whether the job runs on the session's model, thinking less.
-    pub fn low_effort(&self) -> bool {
-        matches!(
-            self.kind,
-            JobKind::Ask {
-                speed: Speed::LowEffort,
-                ..
-            }
+                | JobKind::Ask { .. }
         )
     }
 
@@ -242,6 +217,9 @@ impl Llm for AgentCli {
     }
 }
 
+/// The turns of a session `W` and `T` are given.
+const ASK_TURNS: usize = 2;
+
 /// How much of the end of a session a job that cannot fork it is given.
 const HISTORY_MAX: usize = 24_000;
 
@@ -275,18 +253,27 @@ pub fn history_text(said: &[Said]) -> String {
 impl AgentCli {
     /// `job` as this engine can run it. Only Claude Code can fork a live
     /// session, and only one of its own: any other job on a session gets
-    /// the end of that session's transcript before its prompt.
+    /// the end of that session's transcript before its prompt. So does
+    /// `W` or `T` on any session, with only its last `ASK_TURNS` turns: a
+    /// fork loads the whole session, which on a long one takes many
+    /// seconds and misses the session's prompt cache.
     fn with_history(&self, job: &LlmJob) -> LlmJob {
         let Some(id) = job.kind.session() else {
             return job.clone();
         };
-        if self.engine != AgentKind::Codex && crate::transcript::find_claude(id).is_some() {
+        let ask = matches!(job.kind, JobKind::Ask { .. });
+        if !ask && self.engine != AgentKind::Codex && crate::transcript::find_claude(id).is_some() {
             return job.clone();
         }
-        let history = crate::transcript::find(id)
-            .and_then(|p| crate::transcript::conversation(&p).ok())
-            .map(|said| history_text(&said))
-            .unwrap_or_default();
+        let said =
+            crate::transcript::find(id).and_then(|p| crate::transcript::conversation(&p).ok());
+        let history = match &said {
+            // No transcript to read: the fork, which falls back to a plain call.
+            None if ask => return job.clone(),
+            Some(said) if ask => history_text(crate::transcript::last_turns(said, ASK_TURNS)),
+            Some(said) => history_text(said),
+            None => String::new(),
+        };
         LlmJob {
             kind: job.kind.without_session(),
             prompt: history + &job.prompt,
@@ -322,8 +309,6 @@ impl AgentCli {
             if let Some(model) = crate::agents::codex::fast_model() {
                 cmd.args(["--model", &model]);
             }
-            cmd.args(["-c", r#"model_reasoning_effort="low""#]);
-        } else if job.low_effort() {
             cmd.args(["-c", r#"model_reasoning_effort="low""#]);
         }
         cmd.arg("--output-last-message")
@@ -462,11 +447,6 @@ pub fn claude_command(job: &LlmJob) -> Command {
     } else {
         cmd.args(["--permission-mode", "plan", "--tools", "Read,Grep,Glob"]);
     }
-    // The session's own model and tools, so the fork still reads the
-    // session's prompt cache; less thinking is what makes it quicker.
-    if job.low_effort() {
-        cmd.args(["--effort", "low"]);
-    }
     cmd.args([
         "--no-session-persistence",
         "--strict-mcp-config",
@@ -475,6 +455,10 @@ pub fn claude_command(job: &LlmJob) -> Command {
         r#"{"disableAllHooks":true}"#,
     ])
     .current_dir(&job.cwd)
+    // No plugins, skills, CLAUDE.md or claude.ai connectors: loading them
+    // took most of a call, up to a minute with many plugins on a busy
+    // machine. An older Claude Code ignores the variable.
+    .env("CLAUDE_CODE_SAFE_MODE", "1")
     // The user's Claude login, as in their own sessions; and no tmux,
     // so nothing takes this for the user's live window.
     .env_remove("ANTHROPIC_API_KEY")
@@ -721,37 +705,25 @@ mod tests {
     }
 
     #[test]
-    fn t_runs_on_haiku_and_w_at_low_effort() {
-        let args = |speed| -> Vec<String> {
-            let job = LlmJob {
-                card: 1,
-                kind: JobKind::Ask {
-                    index: 0,
-                    session_id: Some("abc-123".into()),
-                    speed,
-                },
-                cwd: "/tmp".into(),
-                prompt: String::new(),
-            };
-            claude_command(&job)
-                .get_args()
-                .map(|a| a.to_string_lossy().into())
-                .collect()
+    fn t_and_w_run_on_haiku_with_no_tools() {
+        let job = LlmJob {
+            card: 1,
+            kind: JobKind::Ask {
+                index: 0,
+                session_id: None,
+            },
+            cwd: "/tmp".into(),
+            prompt: String::new(),
         };
-        let small = args(Speed::Haiku);
+        let args: Vec<String> = claude_command(&job)
+            .get_args()
+            .map(|a| a.to_string_lossy().into())
+            .collect();
         assert!(
-            small.windows(2).any(|w| w == ["--model", "haiku"]),
-            "{small:?}"
+            args.windows(2).any(|w| w == ["--model", "haiku"]),
+            "{args:?}"
         );
-        assert!(small.windows(2).any(|w| w == ["--tools", ""]), "{small:?}");
-        // W keeps the session's model and tools, so its cache still counts.
-        let low = args(Speed::LowEffort);
-        assert!(low.windows(2).any(|w| w == ["--effort", "low"]), "{low:?}");
-        assert!(!low.iter().any(|a| a == "haiku"), "{low:?}");
-        assert!(
-            low.windows(2).any(|w| w == ["--tools", "Read,Grep,Glob"]),
-            "{low:?}"
-        );
+        assert!(args.windows(2).any(|w| w == ["--tools", ""]), "{args:?}");
     }
 
     #[test]
@@ -875,7 +847,6 @@ mod tests {
             kind: JobKind::Ask {
                 index: 0,
                 session_id: session_id.map(Into::into),
-                speed: Speed::LowEffort,
             },
             cwd: "/tmp".into(),
             prompt: String::new(),
@@ -891,8 +862,9 @@ mod tests {
         let args = ask_args(Some("abc"));
         for pair in [
             ["--resume", "abc"],
-            ["--tools", "Read,Grep,Glob"],
-            ["--permission-mode", "plan"],
+            // No tools at all, so nothing can change.
+            ["--tools", ""],
+            ["--model", "haiku"],
             ["--settings", r#"{"disableAllHooks":true}"#],
             ["--output-format", "json"],
         ] {
@@ -907,6 +879,17 @@ mod tests {
             assert!(args.iter().any(|a| a == flag), "{flag} in {args:?}");
         }
         assert!(!args.iter().any(|a| a == "--json-schema"));
+        let safe = claude_command(&LlmJob {
+            card: 1,
+            kind: JobKind::Quiz,
+            cwd: "/tmp".into(),
+            prompt: String::new(),
+        });
+        assert!(
+            safe.get_envs()
+                .any(|(k, v)| k == "CLAUDE_CODE_SAFE_MODE" && v == Some("1".as_ref())),
+            "every call runs in safe mode"
+        );
         let plain = ask_args(None);
         assert!(
             !plain
@@ -997,6 +980,44 @@ mod tests {
         let plain = cli.with_history(&job);
         assert_eq!(plain.kind, JobKind::Gist { session_id: None });
         assert_eq!(plain.prompt, "What does it do?");
+        // W with no transcript to read keeps the fork, which falls back.
+        let w = LlmJob {
+            kind: JobKind::Ask {
+                index: 0,
+                session_id: Some("no-such-session".into()),
+            },
+            ..job
+        };
+        assert_eq!(cli.with_history(&w), w);
+    }
+
+    /// Times `W` on a real session: `AQ_ASK_SESSION=<id> AQ_ASK_DIR=<its cwd>`.
+    #[test]
+    #[ignore = "calls the real claude"]
+    fn real_w_reads_the_last_turns() {
+        let (Ok(id), Ok(dir)) = (std::env::var("AQ_ASK_SESSION"), std::env::var("AQ_ASK_DIR"))
+        else {
+            return;
+        };
+        let cli = AgentCli {
+            children: Arc::new(Children::default()),
+            engine: AgentKind::Claude,
+        };
+        let job = LlmJob {
+            card: 1,
+            kind: JobKind::Ask {
+                index: 0,
+                session_id: Some(id),
+            },
+            cwd: dir.into(),
+            prompt: crate::ask::ask_prompt("No card is open.", crate::ask::WHERE_ARE_WE),
+        };
+        let plain = cli.with_history(&job);
+        assert_eq!(plain.kind.session(), None);
+        println!("PROMPT: {} chars", plain.prompt.len());
+        let at = std::time::Instant::now();
+        let answer = cli.run(&job).unwrap();
+        println!("ANSWER in {:?}: {answer}", at.elapsed());
     }
 
     /// Needs a real Codex session: `AQ_ASK_SESSION=<id> AQ_ASK_DIR=<its cwd>`.
@@ -1020,7 +1041,6 @@ mod tests {
         let ask = JobKind::Ask {
             index: 0,
             session_id: Some(id.clone()),
-            speed: Speed::Haiku,
         };
         let answer = cli.run(&job(ask, crate::ask::SUMMARISE)).unwrap();
         println!("ANSWER: {answer}");
@@ -1051,7 +1071,6 @@ mod tests {
             kind: JobKind::Ask {
                 index: 0,
                 session_id: Some(id),
-                speed: Speed::LowEffort,
             },
             cwd: dir.into(),
             prompt: "what word did I ask you to remember?".into(),

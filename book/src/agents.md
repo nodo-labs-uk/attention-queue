@@ -17,7 +17,8 @@ Claude Code lists its own sessions, so aq finds those without any setup. Codex a
 | Flagged actions held | yes | yes | yes |
 | Permission cards | yes | yes | no: it has no hook for them |
 | Its own menus as cards | yes | yes | no |
-| `T`, `W`, summaries | a fork of the session | from the transcript | from the transcript |
+| `T`, `W` | from the transcript | from the transcript | from the transcript |
+| Card summaries | a fork of the session | from the transcript | from the transcript |
 | Reopened after a reboot | yes | yes | no |
 | `F` to the same agent | a fork of the session | a fork of the session (`codex fork`) | a new session with its latest turns |
 | `b` (`/btw`), `m`, `P`, `C` | yes | no: these are Claude Code's own commands | no |
@@ -64,7 +65,7 @@ Unset, aq uses Claude Code if `claude` is installed, and Codex if only `codex` i
 
 | | Claude Code | Codex |
 |---|---|---|
-| Short summaries | Haiku | the first model Codex lists as fast |
-| `W` and quiz questions | the session's model, read-only | Codex's default model, in a read-only sandbox |
+| Short summaries, `T` and `W` | Haiku | the first model Codex lists as fast |
+| Quiz questions | the session's model, read-only | Codex's default model, in a read-only sandbox |
 
-Only Claude Code can fork a live session, and only one of its own. For a Codex or Antigravity session, and whenever Codex writes the summary, aq puts the end of the session's transcript before the question instead.
+Only Claude Code can fork a live session, and only one of its own. For a Codex or Antigravity session, and whenever Codex writes the summary, aq puts the end of the session's transcript before the question instead. `T` and `W` always do this, with the last two turns: a fork loads the whole session, which takes many seconds on a long one.

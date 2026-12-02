@@ -11,7 +11,7 @@ use ratatui::layout::Rect;
 
 use crate::app::{App, Effect, Overlay};
 use crate::edit::EditPreview;
-use crate::llm::{FALLBACK_NOTE, JobKind, LlmEvent, LlmJob, Speed, valid_session_id};
+use crate::llm::{FALLBACK_NOTE, JobKind, LlmEvent, LlmJob, valid_session_id};
 use crate::model::{Card, CardKind, Checkout};
 use crate::pr::PrInfo;
 use crate::quiz::{QuizState, diff_text, fenced};
@@ -164,11 +164,6 @@ impl AskState {
             kind: JobKind::Ask {
                 index,
                 session_id: self.session_id.clone(),
-                speed: if self.entries[index].question == SUMMARISE {
-                    Speed::Haiku
-                } else {
-                    Speed::LowEffort
-                },
             },
             cwd: self.checkout.0.clone(),
             prompt: ask_prompt(&self.context, &self.entries[index].question),
@@ -721,14 +716,13 @@ mod tests {
         a.queue.push(c);
         let e1 = press(&mut a, KeyCode::Char('W'));
         let e2 = press(&mut a, KeyCode::Char('T'));
-        for (e, i, speed) in [(&e1, 0, Speed::LowEffort), (&e2, 1, Speed::Haiku)] {
+        for (e, i) in [(&e1, 0), (&e2, 1)] {
             let Effect::Llm(j) = &e[0] else { panic!() };
             assert_eq!(
                 j.kind,
                 JobKind::Ask {
                     index: i,
                     session_id: Some("s1".into()),
-                    speed,
                 }
             );
         }
@@ -738,7 +732,6 @@ mod tests {
                 kind: JobKind::Ask {
                     index,
                     session_id: Some("s1".into()),
-                    speed: Speed::LowEffort,
                 },
                 result: r,
             })
@@ -825,7 +818,6 @@ mod tests {
             kind: JobKind::Ask {
                 index: 0,
                 session_id: None,
-                speed: Speed::LowEffort,
             },
             result: Ok("run \u{1b}[2J\u{202e}now".into()),
         }));
@@ -856,7 +848,6 @@ mod tests {
             kind: JobKind::Ask {
                 index: 0,
                 session_id: Some("s1".into()),
-                speed: Speed::LowEffort,
             },
             result: Ok("api is half done".into()),
         }));
@@ -869,7 +860,7 @@ mod tests {
         a.agents = vec![agent("%1", 1, "api", "/a", true)];
         let haiku_fork = |e: &[Effect]| {
             matches!(e, [Effect::Llm(j)] if j.prompt.contains(SUMMARISE)
-                && matches!(&j.kind, JobKind::Ask { index: 0, session_id: Some(s), speed: Speed::Haiku } if s == "s1"))
+                && matches!(&j.kind, JobKind::Ask { index: 0, session_id: Some(s) } if s == "s1"))
         };
         assert!(haiku_fork(&press(&mut a, KeyCode::Char('T'))));
         a.update(Msg::Llm(LlmEvent {
@@ -877,7 +868,6 @@ mod tests {
             kind: JobKind::Ask {
                 index: 0,
                 session_id: Some("s1".into()),
-                speed: Speed::Haiku,
             },
             result: Err("timed out".into()),
         }));
@@ -901,7 +891,6 @@ mod tests {
             kind: JobKind::Ask {
                 index: 0,
                 session_id: Some("s1".into()),
-                speed: Speed::LowEffort,
             },
             result: Ok("half done".into()),
         }));
@@ -951,7 +940,6 @@ mod tests {
             kind: JobKind::Ask {
                 index: 0,
                 session_id: session.map(Into::into),
-                speed: Speed::LowEffort,
             },
             cwd: "/".into(),
             prompt: "p".into(),
@@ -983,12 +971,10 @@ mod tests {
                 JobKind::Ask {
                     index: 0,
                     session_id: Some("sid".into()),
-                    speed: Speed::LowEffort,
                 },
                 JobKind::Ask {
                     index: 0,
                     session_id: None,
-                    speed: Speed::LowEffort,
                 },
             ]
         );
@@ -1047,7 +1033,6 @@ mod tests {
                 kind: JobKind::Ask {
                     index: 0,
                     session_id: None,
-                    speed: Speed::LowEffort,
                 },
                 result: Ok(text),
             })

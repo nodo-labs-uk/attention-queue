@@ -84,6 +84,8 @@ elif '"verdict"' in schema:
     out = {"is_error": False, "structured_output": NOT_YET if first else VERDICT}
 elif "TL;DR of your latest message" in prompt + " ".join(args):
     out = {"is_error": False, "result": TLDR}
+elif "Where are we with this?" in prompt:
+    out = {"is_error": False, "result": ANSWER}
 elif "haiku" in args and "key points of the plan" in prompt:
     out = {"is_error": False, "result": PLAN_POINTS}
 elif "haiku" in args:

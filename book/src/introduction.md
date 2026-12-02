@@ -14,9 +14,9 @@ aq is a terminal app for people who run several coding agents in tmux: Claude Co
 
 A card that comes in while you are on another one waits its turn. It never takes the screen. When nothing is waiting, aq shows every session live, and you can message one, start a new one, or ask where it is up to.
 
-Questions about a session go to a fork of it: `W` asks where it is up to and `T` sums up its latest turn, and the answer goes when you close it. Nothing is added to the session's own conversation. `F` hands a session's work to another agent, and `E` opens a throwaway Claude for a small job.
+`W` says where a session is up to and `T` sums up its latest turn, from the session's last turns, and the answer goes when you close it. Nothing is added to the session's own conversation. `F` hands a session's work to another agent, and `E` opens a throwaway Claude for a small job.
 
-![Three sessions at work: a permission prompt is allowed, a finished turn is reviewed and the comment sent back, a question is answered, and a fork of a session says where it is up to, all from aq](media/hero.svg)
+![Three sessions at work: a permission prompt is allowed, a finished turn is reviewed and the comment sent back, a question is answered, and W says where a session is up to, all from aq](media/hero.svg)
 
 ## How it works
 
