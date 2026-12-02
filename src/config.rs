@@ -33,6 +33,8 @@ pub struct Config {
     pub activity_log_days: u32,
     /// How `a` merges a PR once you say yes.
     pub merge_method: MergeMethod,
+    /// How many texts from closed boxes `Ctrl-P` can bring back.
+    pub typed_kept: u32,
 }
 
 /// How a PR is merged: `gh pr merge`'s `--rebase`, `--merge` or `--squash`.
@@ -104,6 +106,7 @@ impl Default for Config {
             activity_log: false,
             activity_log_days: 7,
             merge_method: MergeMethod::Rebase,
+            typed_kept: 10,
         }
     }
 }

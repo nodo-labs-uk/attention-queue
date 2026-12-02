@@ -57,6 +57,18 @@ impl TextInput {
         }
     }
 
+    /// Puts `text` in the box in place of what it holds, the cursor at its
+    /// end. A one-line box gets its line breaks as spaces.
+    pub fn set_text(&mut self, text: &str) {
+        self.lines = if self.multi_line {
+            text.split('\n').map(str::to_string).collect()
+        } else {
+            vec![text.replace('\n', " ")]
+        };
+        self.row = self.lines.len() - 1;
+        self.col = self.len(self.row);
+    }
+
     pub fn is_multi_line(&self) -> bool {
         self.multi_line
     }

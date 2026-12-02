@@ -15,7 +15,14 @@ use crate::theme::Theme;
 const LABEL: usize = 24;
 
 pub fn render(frame: &mut Frame, area: Rect, app: &App, view: &SettingsView, t: &Theme) {
-    let panel = super::window::place(area, super::window::Height::Short);
+    // Tall enough for every row and the note under them.
+    let short = super::window::place(area, super::window::Height::Short);
+    let h = (SETTINGS.len() as u16 + 2 + super::window::INSET.1).min(area.height);
+    let panel = Rect {
+        y: area.y + (area.height - h) / 2,
+        height: h,
+        ..short
+    };
     let keys: &[(&str, &str)] = if view.typing.is_some() {
         &[("Enter", "save"), ("Esc", "cancel")]
     } else {
@@ -35,7 +42,7 @@ pub fn render(frame: &mut Frame, area: Rect, app: &App, view: &SettingsView, t: 
             Span::styled("Type a number: ", Style::new().fg(t.dim)),
             Span::styled(format!("{}▏", input.text()), Style::new().fg(t.fg)),
         ]),
-        (None, Setting::ReadWpm | Setting::ActivityLogDays) => {
+        (None, Setting::ReadWpm | Setting::ActivityLogDays | Setting::TypedKept) => {
             Line::styled("Enter types a number of your own.", Style::new().fg(t.dim))
         }
         (None, Setting::Agent) => {

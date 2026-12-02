@@ -703,6 +703,12 @@ pub struct App {
     /// Zen mode: the session screen hides its tabs and shows the session in
     /// the cards' column. `z` turns it on and off; kept across restarts.
     pub zen: bool,
+    /// Text typed in boxes that have closed, sent or not, oldest first;
+    /// Ctrl-P and Ctrl-N bring it back. Kept across restarts.
+    pub typed: Vec<String>,
+    /// Ctrl-P is going back through `typed`: where it is, and the text the
+    /// box held before, which Ctrl-N past the newest puts back.
+    recall: Option<(usize, String)>,
     /// Ask windows opened so far: each one's id, so a `/btw` answer for a
     /// closed window never lands in a later one.
     pub(crate) asks_opened: u64,
@@ -861,6 +867,8 @@ impl App {
             touched: BTreeMap::new(),
             live_scroll: 0,
             zen: false,
+            typed: Vec::new(),
+            recall: None,
             asks_opened: 0,
             selection: None,
             last_click: None,
@@ -1460,6 +1468,96 @@ impl App {
             Overlay::PrSubmit { input, .. } => input,
             _ => return None,
         })
+    }
+
+    fn typing_in_mut(&mut self) -> Option<&mut TextInput> {
+        use crate::workspace::Stage;
+        Some(match self.overlay.as_mut()? {
+            Overlay::Ask(a) => a.input.as_mut()?,
+            Overlay::Comment(d) => &mut d.input,
+            Overlay::StepReason(d) => &mut d.input,
+            Overlay::OwnAnswer(d) => &mut d.input,
+            Overlay::Deny(d) => &mut d.input,
+            Overlay::QuizAnswer(d) => &mut d.input,
+            Overlay::Prompt(d) => &mut d.input,
+            Overlay::NewSession(d) => d.folder.as_mut().map_or(&mut d.input, |f| &mut f.input),
+            Overlay::Workspace(d) => match &mut d.stage {
+                Stage::Folder(f) => &mut f.input,
+                _ => return None,
+            },
+            Overlay::PrFinder(f) => &mut f.filter,
+            Overlay::PrSubmit { input, .. } => input,
+            _ => return None,
+        })
+    }
+
+    /// The box being typed in when it takes words for someone to read: not
+    /// a folder or a filter, which `typed` does not keep.
+    fn message_box(&self) -> Option<&TextInput> {
+        match self.overlay.as_ref()? {
+            Overlay::PrFinder(_) | Overlay::Workspace(_) => None,
+            Overlay::NewSession(d) if d.folder.is_some() => None,
+            _ => self.typing_in(),
+        }
+    }
+
+    /// Keeps `text` in `typed`, as the newest, once.
+    fn remember_typed(&mut self, text: String) {
+        if text.trim().is_empty() {
+            return;
+        }
+        self.typed.retain(|t| *t != text);
+        self.typed.push(text);
+        self.trim_typed();
+    }
+
+    /// Drops the oldest of `typed` past the number the settings keep.
+    pub(crate) fn trim_typed(&mut self) {
+        let over = self
+            .typed
+            .len()
+            .saturating_sub(self.config.typed_kept as usize);
+        self.typed.drain(..over);
+        self.recall = None;
+    }
+
+    /// Ctrl-P (`back`) or Ctrl-N in a message box: the text typed before,
+    /// or after, in place of what the box holds.
+    fn recall_typed(&mut self, back: bool) {
+        let Some(now) = self.message_box().map(TextInput::text) else {
+            return;
+        };
+        let newest = self.typed.len();
+        let to = match (self.recall.take(), back) {
+            (None, true) if newest > 0 => Some((newest - 1, now)),
+            (None, _) => None,
+            (Some((at, kept)), true) => Some((at.saturating_sub(1), kept)),
+            (Some((at, kept)), false) if at + 1 < newest => Some((at + 1, kept)),
+            (Some((_, kept)), false) => {
+                if let Some(input) = self.typing_in_mut() {
+                    input.set_text(&kept);
+                }
+                self.set_status("Back to what you were typing");
+                return;
+            }
+        };
+        let Some((at, kept)) = to else {
+            self.set_status(if newest == 0 {
+                "Nothing typed before: text in a box is kept once the box closes"
+            } else {
+                "Ctrl-P brings back what you typed before"
+            });
+            return;
+        };
+        let text = self.typed[at].clone();
+        if let Some(input) = self.typing_in_mut() {
+            input.set_text(&text);
+        }
+        self.recall = Some((at, kept));
+        self.set_status(format!(
+            "Typed before: {} of {newest}   Ctrl-P older, Ctrl-N newer",
+            newest - at
+        ));
     }
 
     /// A paste goes into the box being typed in, as if typed: a line break
@@ -2090,13 +2188,32 @@ impl App {
         if key.code != KeyCode::Char('c') {
             self.copy_step = None;
         }
-        if key.code == KeyCode::Char('q')
+        let typing = self.message_box().map(TextInput::text);
+        if typing.is_some()
+            && key.modifiers == KeyModifiers::CONTROL
+            && let KeyCode::Char(c @ ('p' | 'n')) = key.code
+        {
+            self.recall_typed(c == 'p');
+            return Vec::new();
+        }
+        let kind = self.overlay.as_ref().map(std::mem::discriminant);
+        let effects = if key.code == KeyCode::Char('q')
             && key.modifiers == KeyModifiers::CONTROL
             && self.overlay.is_some()
         {
-            return self.close_overlay();
+            self.close_overlay()
+        } else {
+            self.dispatch_key(key)
+        };
+        // The box closed, sent or not: what it held is kept.
+        if let Some(text) = typing
+            && (self.message_box().is_none()
+                || self.overlay.as_ref().map(std::mem::discriminant) != kind)
+        {
+            self.recall = None;
+            self.remember_typed(text);
         }
-        self.dispatch_key(key)
+        effects
     }
 
     fn dispatch_key(&mut self, key: KeyEvent) -> Vec<Effect> {
@@ -4254,6 +4371,43 @@ pub(crate) mod tests {
             "{effects:?}"
         );
         assert!(!a.prompt_waiting(&a.agents[1].id));
+    }
+
+    #[test]
+    fn ctrl_p_brings_back_text_from_a_box_that_closed() {
+        let mut a = App::new(Config::default(), builtin_themes());
+        a.agents = vec![agent("%1", 1, "api", "/w/api", false)];
+        let esc = || Msg::Key(KeyEvent::from(KeyCode::Esc), Instant::now());
+        let text = |a: &App| a.message_box().map(TextInput::text);
+        a.update(key('i'));
+        a.update(ctrl('p'));
+        assert_eq!(text(&a).as_deref(), Some(""), "nothing typed yet");
+        typed(&mut a, "a long message");
+        a.update(esc());
+        a.update(key('i'));
+        typed(&mut a, "second");
+        a.update(esc());
+        assert_eq!(a.typed, ["a long message", "second"]);
+        a.update(key('i'));
+        let screen = crate::ui::tests::render(&a, 100, 30);
+        assert!(screen.contains("Ctrl-P typed before"), "{screen}");
+        typed(&mut a, "now");
+        a.update(ctrl('p'));
+        assert_eq!(text(&a).as_deref(), Some("second"));
+        a.update(ctrl('p'));
+        assert_eq!(text(&a).as_deref(), Some("a long message"));
+        a.update(ctrl('p'));
+        assert_eq!(text(&a).as_deref(), Some("a long message"), "the oldest");
+        a.update(ctrl('n'));
+        assert_eq!(text(&a).as_deref(), Some("second"));
+        a.update(ctrl('n'));
+        assert_eq!(text(&a).as_deref(), Some("now"), "back to the draft");
+        // Kept once, as the newest.
+        a.update(ctrl('p'));
+        a.update(ctrl('p'));
+        a.update(esc());
+        assert_eq!(a.typed, ["second", "a long message"]);
+        assert_eq!(a.saved_state().typed, a.typed);
     }
 
     #[test]
