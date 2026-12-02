@@ -276,7 +276,8 @@ pub fn draw(frame: &mut Frame, app: &App, hl: &mut Highlighter) {
                 body,
                 &format!("Hand {name} over to"),
                 &[
-                    "Opens the agent in a new window in the same folder; this".into(),
+                    "Opens the agent in a new window. In a repo with a commit,".into(),
+                    "Claude Code and Codex get a git worktree of their own. This".into(),
                     "session keeps running. The same agent forks the conversation;".into(),
                     "another starts with its latest turns. Esc changes nothing.".into(),
                 ],

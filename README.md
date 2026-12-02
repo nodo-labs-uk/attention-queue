@@ -23,7 +23,7 @@ Diffs to review, edits to allow, permission prompts and questions, one card at a
 
 I run several coding agents in tmux and kept losing track of which one was waiting on me. aq watches all of them and puts whatever needs me in one queue, shown one card at a time. A card that comes in while I'm on another waits its turn, so nothing takes the screen from under me.
 
-![Three sessions at work: a permission prompt is allowed, a finished turn is reviewed and the comment sent back, a question is answered, and a fork of a session says where it is up to, all from aq](docs/media/hero.svg)
+![Three sessions at work: a permission prompt is allowed, a finished turn is reviewed and the comment sent back, a question is answered, a fork of a session says where it is up to, and F hands a session to Codex in its own worktree, all from aq](docs/media/hero.svg)
 
 ## Key features
 
