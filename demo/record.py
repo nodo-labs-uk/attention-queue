@@ -1154,13 +1154,8 @@ def scene_handoff():
         w.see("Codex")
         time.sleep(3)
         w.keys("x")
-        w.wait_for("Codex's window", lambda: "api-codex" in w.tmux(
-            "list-windows", "-t", "demo", "-F", "#{window_name}"))
-        time.sleep(1)
-        # aq switches tmux to the new window: record that from here on.
-        w.shown = w.tmux("display-message", "-p", "-t", "demo:api-codex", "#{pane_id}").strip()
-        w.wait_for("Codex's reply", lambda: "Next:" in w.tmux(
-            "capture-pane", "-p", "-t", w.shown))
+        # aq stays on screen; the status line names Codex's new window.
+        w.see("Opened api-codex")
         time.sleep(5)
     return w, rec
 
