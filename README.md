@@ -51,7 +51,7 @@ I run several coding agents in tmux and kept losing track of which one was waiti
 | [**Questions to a fork**](https://nodo-labs-uk.github.io/attention-queue/tools.html) | `W` asks a fork of the session where it is up to, and `T` has Haiku sum up its latest turn. The fork answers and is thrown away, so nothing is added to the session's conversation or its context. For Codex and Antigravity, a separate call reads the end of the transcript instead. `b` asks anything with Claude Code's own `/btw`, and only the answer shows. |
 | **Throwaway answers** | Each answer opens in a window over what you were doing and goes when you close it. Card summaries come from a read-only fork too. |
 | [**Hand work to another agent**](https://nodo-labs-uk.github.io/attention-queue/sessions.html) | `F` opens the session's work in Claude Code, Codex or Antigravity, in a new window; the first session keeps running. Claude Code to Claude Code, or Codex to Codex, forks the whole conversation; any other pair starts with the latest turns and the path to the transcript. |
-| [**Quick sessions**](https://nodo-labs-uk.github.io/attention-queue/tools.html#quick-session) | `E` opens a throwaway Claude in a popup for a small job, such as an email, in a folder of its own away from your projects. |
+| [**Quick sessions**](https://nodo-labs-uk.github.io/attention-queue/tools.html#quick-session) | `E` opens a throwaway session of your agent in a popup for a small job, such as an email, in a folder of its own away from your projects. |
 
 ### Run many sessions
 
@@ -63,7 +63,7 @@ I run several coding agents in tmux and kept losing track of which one was waiti
 | [**Messages**](https://nodo-labs-uk.github.io/attention-queue/cards/message.html) | A session runs `aq tell` to ask another for work, and you approve the message first. |
 | **Restarts** | Unsent comments survive aq restarting, and after a reboot aq reopens the sessions that were open. |
 
-aq is keyboard first, with vim keys and a short tour on the first run. It connects to Claude Code through hooks; if aq isn't running, the hooks do nothing and Claude carries on as normal.
+aq is keyboard first, with vim keys and a short tour on the first run. It connects to each agent through hooks; if aq isn't running, the hooks do nothing and the agent carries on as normal.
 
 [What works for each agent, and how to set it up](https://nodo-labs-uk.github.io/attention-queue/agents.html) · [Why it works this way](https://nodo-labs-uk.github.io/attention-queue/introduction.html#design-principles)
 
@@ -142,7 +142,7 @@ aq is keyboard first, with vim keys and a short tour on the first run. It connec
 </details>
 
 <details>
-<summary>Run a command Claude can't, in a shell popup</summary>
+<summary>Run a command the agent can't, in a shell popup</summary>
 
 ![Claude asks for a command that needs sudo; ! opens a shell with it typed in](docs/media/shell.svg)
 
@@ -157,10 +157,10 @@ Each project has one shell. `Ctrl-Q` hides it and it keeps running, so `sudo` do
 
 ## Get started
 
-**You need** Linux, tmux and Claude Code (or [Codex or Antigravity](https://nodo-labs-uk.github.io/attention-queue/agents.html)). The GitHub features also need `gh`, logged in as you.
+**You need** Linux, tmux and at least one of Claude Code, Codex or Antigravity ([what works with each](https://nodo-labs-uk.github.io/attention-queue/agents.html)). The GitHub features also need `gh`, logged in as you.
 
 > [!TIP]
-> **Quickest install: paste this into Claude Code and let it do the setup.**
+> **Quickest install: paste this into Claude Code, Codex or Antigravity and let it do the setup.**
 >
 > ```text
 > Set up aq (https://github.com/nodo-labs-uk/attention-queue) for me.
@@ -169,12 +169,10 @@ Each project has one shell. `Ctrl-Q` hides it and it keeps running, so `sudo` do
 >    (https://github.com/nodo-labs-uk/attention-queue/releases/latest), or
 >    clone the repo and run `cargo install --path .`.
 >    Make sure `aq` is on my PATH and `aq --help` runs.
-> 2. Add the hooks from contrib/settings-hooks.json to
->    ~/.claude/settings.json. Back the file up first. Merge them into the
->    existing PreToolUse, PostToolUse and PermissionRequest arrays, keeping
->    every hook already there, and skip any that are already present. Show me
->    the diff before saving.
-> 3. Check that tmux is installed, and tell me which running Claude sessions
+> 2. Run `aq setup` and show me what it would add to the settings of each
+>    agent I have (Claude Code, Codex, Antigravity). Once I say yes, run
+>    `aq setup --yes`. It keeps each old file as <file>.before-aq.
+> 3. Check that tmux is installed, and tell me which running agent sessions
 >    need a restart to pick up the hooks.
 >
 > Don't change anything else.
@@ -196,8 +194,8 @@ Then run `aq` in a tmux window. The tour starts on its own.
 
 2. Run `aq setup`. It shows the hooks it would add for each agent you have (Claude Code, Codex, Antigravity), asks before it writes, and keeps your old file beside the new one as `<file>.before-aq`. The tour's second page offers the same with `a`.
 
-   To do it by hand instead, add the hooks from [`contrib/settings-hooks.json`](contrib/settings-hooks.json) to `~/.claude/settings.json`. Merge them into your existing `PreToolUse`, `PostToolUse` and `PermissionRequest` arrays. If you replace the arrays, your other hooks stop running. [Hooks](https://nodo-labs-uk.github.io/attention-queue/hooks.html) explains each one.
-3. Restart Claude sessions that were running before you added the hooks.
+   To do it by hand for Claude Code instead, add the hooks from [`contrib/settings-hooks.json`](contrib/settings-hooks.json) to `~/.claude/settings.json`. Merge them into your existing `PreToolUse`, `PostToolUse` and `PermissionRequest` arrays. If you replace the arrays, your other hooks stop running. [Hooks](https://nodo-labs-uk.github.io/attention-queue/hooks.html) explains each one, and [Codex and Antigravity](https://nodo-labs-uk.github.io/attention-queue/agents.html) has their hooks.
+3. Restart agent sessions that were running before you added the hooks.
 4. Run `aq` in a tmux window.
 
 </details>
@@ -220,8 +218,8 @@ Then run `aq` in a tmux window. The tour starts on its own.
 | Key | What it does |
 |---|---|
 | `W` `T` `b` | where is the session up to, sum up its last turn, ask it anything with `/btw` |
-| `N` `R` | start a new Claude session, review a GitHub PR |
-| `!` `E` | the project's shell in a popup, which stays alive between uses, or a quick throwaway Claude session for a small job |
+| `N` `R` | start a new session, review a GitHub PR |
+| `!` `E` | the project's shell in a popup, which stays alive between uses, or a quick throwaway session for a small job |
 | `Ctrl-Q` | close any window or popup |
 | `F1` `F2` `F3` `F4` | every key, the tour again, the keys row along the bottom, settings |
 
