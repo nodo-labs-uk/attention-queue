@@ -225,6 +225,7 @@ session is the one picked.
   Ctrl-U  delete to the line start     Ctrl-K  delete to the line end
   Ctrl-W  delete the word before       Alt-Backspace  same, up to punctuation
   Ctrl-A/Ctrl-E  line start/end        Alt-B/Alt-F  word back/forward
+  Ctrl-P/Ctrl-N  text from boxes closed before, sent or not: older/newer
 
 # Good to know
 A card that takes the screen by itself ignores deciding keys for 1.5 s.

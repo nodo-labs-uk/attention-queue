@@ -62,6 +62,7 @@ I run several coding agents in tmux and kept losing track of which one was waiti
 | [**New sessions**](https://nodo-labs-uk.github.io/attention-queue/new-sessions.html) | `N` starts a session, in a worktree of its own if you like. `O` opens one for each repo in a folder. |
 | [**Messages**](https://nodo-labs-uk.github.io/attention-queue/cards/message.html) | A session runs `aq tell` to ask another for work, and you approve the message first. |
 | **Restarts** | Unsent comments survive aq restarting, and after a reboot aq reopens the sessions that were open. |
+| **Typed text kept** | Close a box by mistake and `Ctrl-P` in the next one brings its text back. aq keeps the last 10, sent or not; `F4` changes the number. |
 
 aq is keyboard first, with vim keys and a short tour on the first run. It connects to each agent through hooks; if aq isn't running, the hooks do nothing and the agent carries on as normal.
 
@@ -221,6 +222,7 @@ Then run `aq` in a tmux window. The tour starts on its own.
 | `N` `R` | start a new session, review a GitHub PR |
 | `!` `E` | the project's shell in a popup, which stays alive between uses, or a quick throwaway session for a small job |
 | `Ctrl-Q` | close any window or popup |
+| `Ctrl-P` `Ctrl-N` | in a box: text typed in boxes before, older or newer |
 | `F1` `F2` `F3` `F4` | every key, the tour again, the keys row along the bottom, settings |
 
 Moving around works as in vim. [Every key](https://nodo-labs-uk.github.io/attention-queue/keys.html)

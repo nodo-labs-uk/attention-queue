@@ -1,5 +1,6 @@
 //! Saved state, kept across restarts in `state.json` in the state dir: each
-//! checkout's last review round, draft review comments and quiz progress.
+//! checkout's last review round, draft review comments and quiz progress,
+//! and the text typed in boxes.
 //! Cards are not saved. A saved draft goes back on the review card of the
 //! same checkout and round start, a saved quiz on the quiz card of the same
 //! checkout, from tree and to tree.
@@ -33,6 +34,8 @@ pub struct SavedState {
     pub sessions: Vec<OpenSession>,
     /// Zen mode was on.
     pub zen: bool,
+    /// Text typed in boxes, oldest first, for Ctrl-P to bring back.
+    pub typed: Vec<String>,
 }
 
 /// A Claude session in a tmux window, enough to start it again there with
@@ -208,6 +211,8 @@ impl App {
         self.rounds = state.rounds.clone();
         self.open_sessions = state.sessions.clone();
         self.zen = state.zen;
+        self.typed = state.typed.clone();
+        self.trim_typed();
         self.unclaimed = Unclaimed {
             drafts: state.drafts.clone(),
             quizzes: state.quizzes.clone(),
@@ -223,6 +228,7 @@ impl App {
             quizzes: self.unclaimed.quizzes.clone(),
             sessions: self.open_sessions.clone(),
             zen: self.zen,
+            typed: self.typed.clone(),
         };
         for card in self.queue.iter().filter(|c| !crate::tour::is_practice(c)) {
             match &card.kind {

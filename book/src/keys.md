@@ -210,5 +210,8 @@ A menu Claude Code draws itself, such as whether to trust a folder.
 | `Alt-Backspace` | the same, up to punctuation |
 | `Ctrl-A` `Ctrl-E` | line start or end |
 | `Alt-B` `Alt-F` | word back or forward |
+| `Ctrl-P` `Ctrl-N` | the text of a box closed before, older or newer |
+
+aq keeps the text of every box that closes, whether you sent it or not, so a long message closed by mistake is not lost. In any box, `Ctrl-P` puts the text typed before in its place, and each press goes one further back. `Ctrl-N` goes forward again, and past the newest it gives back what you were typing. aq keeps the last 10 texts across restarts; `typed_kept` in `F4` changes the number. Folder boxes and the PR filter keep none.
 
 Pasting puts the text into the box. In a one-line box, line breaks become spaces, so a paste never sends the message. On a question card with no box open, a paste opens the reply box with the text in it. Anywhere else with no box open, aq ignores a paste, so pasted text never acts as keys.

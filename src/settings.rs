@@ -27,9 +27,10 @@ pub enum Setting {
     ActivityLog,
     ActivityLogDays,
     MergeMethod,
+    TypedKept,
 }
 
-pub const SETTINGS: [Setting; 8] = [
+pub const SETTINGS: [Setting; 9] = [
     Setting::Theme,
     Setting::Agent,
     Setting::ShowKeys,
@@ -38,12 +39,14 @@ pub const SETTINGS: [Setting; 8] = [
     Setting::ActivityLog,
     Setting::ActivityLogDays,
     Setting::MergeMethod,
+    Setting::TypedKept,
 ];
 
 /// The agents the agent row offers; `None` is the one found installed.
 const AGENTS: [Option<AgentKind>; 3] = [None, Some(AgentKind::Claude), Some(AgentKind::Codex)];
 const WPM_PRESETS: [u32; 4] = [250, 350, 500, 750];
 const DAYS_PRESETS: [u32; 4] = [1, 7, 30, 90];
+const TYPED_PRESETS: [u32; 4] = [0, 10, 25, 50];
 
 impl Setting {
     pub fn label(self) -> &'static str {
@@ -56,6 +59,7 @@ impl Setting {
             Setting::ActivityLog => "Activity log",
             Setting::ActivityLogDays => "Keep activity (days)",
             Setting::MergeMethod => "Merge PRs by",
+            Setting::TypedKept => "Ctrl-P texts kept",
         }
     }
 
@@ -64,6 +68,7 @@ impl Setting {
         match self {
             Setting::ReadWpm => Some((crate::reader::MIN_WPM, crate::reader::MAX_WPM)),
             Setting::ActivityLogDays => Some((1, 3650)),
+            Setting::TypedKept => Some((0, 1000)),
             _ => None,
         }
     }
@@ -72,6 +77,7 @@ impl Setting {
         match self {
             Setting::ReadWpm => &WPM_PRESETS,
             Setting::ActivityLogDays => &DAYS_PRESETS,
+            Setting::TypedKept => &TYPED_PRESETS,
             _ => &[],
         }
     }
@@ -107,7 +113,7 @@ impl App {
                     .position(|m| *m == self.config.merge_method)
                     .unwrap_or(0),
             ),
-            Setting::ReadWpm | Setting::ActivityLogDays => {
+            Setting::ReadWpm | Setting::ActivityLogDays | Setting::TypedKept => {
                 let now = self.number(setting);
                 let mut values: Vec<u32> = setting.presets().to_vec();
                 if !values.contains(&now) {
@@ -122,6 +128,7 @@ impl App {
     fn number(&self, setting: Setting) -> u32 {
         match setting {
             Setting::ReadWpm => self.config.read_wpm,
+            Setting::TypedKept => self.config.typed_kept,
             _ => self.config.activity_log_days,
         }
     }
@@ -141,7 +148,7 @@ impl App {
             Setting::HideFiles => self.config.hide_files = index == 0,
             Setting::ActivityLog => self.config.activity_log = index == 1,
             Setting::MergeMethod => self.config.merge_method = MergeMethod::ALL[index],
-            Setting::ReadWpm | Setting::ActivityLogDays => {
+            Setting::ReadWpm | Setting::ActivityLogDays | Setting::TypedKept => {
                 let (values, _) = self.setting_values(setting);
                 if let Some(n) = values.get(index).and_then(|v| v.parse().ok()) {
                     self.set_number(setting, n);
@@ -153,6 +160,10 @@ impl App {
     fn set_number(&mut self, setting: Setting, n: u32) {
         match setting {
             Setting::ReadWpm => self.config.read_wpm = n,
+            Setting::TypedKept => {
+                self.config.typed_kept = n;
+                self.trim_typed();
+            }
             _ => self.config.activity_log_days = n,
         }
     }
@@ -291,5 +302,29 @@ mod tests {
         assert!(a.status_text().unwrap().contains("starts again"));
         a.update(key('h'));
         assert_eq!(a.config.agent, None);
+    }
+
+    #[test]
+    fn typed_kept_limits_the_text_ctrl_p_brings_back() {
+        let mut a = app();
+        assert_eq!(a.config.typed_kept, 10);
+        a.typed = (0..12).map(|n| n.to_string()).collect();
+        a.trim_typed();
+        assert_eq!(
+            a.typed.first().map(String::as_str),
+            Some("2"),
+            "the oldest go"
+        );
+        press(&mut a, KeyCode::F(4));
+        for _ in 0..SETTINGS.len() {
+            a.update(key('j'));
+        }
+        // 10 back to 0: nothing kept.
+        assert_eq!(a.update(key('h')), [Effect::SaveConfig]);
+        assert_eq!(a.config.typed_kept, 0);
+        assert!(a.typed.is_empty());
+        let screen = crate::ui::tests::render(&a, 100, 30);
+        assert!(screen.contains("Ctrl-P texts kept"), "{screen}");
+        assert!(screen.contains("Enter types a number"), "{screen}");
     }
 }

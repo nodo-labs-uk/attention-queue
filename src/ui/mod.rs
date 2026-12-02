@@ -340,18 +340,20 @@ pub fn draw(frame: &mut Frame, app: &App, hl: &mut Highlighter) {
                 None => format!("Message to {name}"),
             };
             let ghost = d.ghost();
-            let more: &[(&str, &str)] = if ghost.is_some() {
-                &[("Tab", "suggestion")]
-            } else {
-                &[]
-            };
+            let mut more = Vec::new();
+            if ghost.is_some() {
+                more.push(("Tab", "suggestion"));
+            }
+            if !app.typed.is_empty() {
+                more.push(("Ctrl-P", "typed before"));
+            }
             input::render_with_ghost(
                 frame,
                 body,
                 &d.input,
                 &title,
                 "send",
-                more,
+                &more,
                 ghost,
                 t,
                 window::Height::Short,
