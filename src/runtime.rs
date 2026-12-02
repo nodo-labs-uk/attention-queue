@@ -1383,16 +1383,20 @@ fn spawn_effect_worker(
                             ))
                         })
                 }
-                Job::Handoff(from, to) => crate::agents::tmux::handoff_in(&from, to)
-                    .and_then(|pane| crate::permission::go_to_window(&pane, &[]))
-                    .err()
-                    .map(|e| {
-                        Msg::EffectFailed(format!(
-                            "Could not open {} in {}: {e:#}",
+                Job::Handoff(from, to) => {
+                    let said = match crate::agents::tmux::handoff_in(&from, to) {
+                        Ok(worktree) => format!(
+                            "Opened {}-{}{}",
                             from.window,
-                            to.product()
-                        ))
-                    }),
+                            to.program(),
+                            if worktree { " in a new worktree" } else { "" }
+                        ),
+                        Err(e) => {
+                            format!("Could not open {} in {}: {e:#}", from.window, to.product())
+                        }
+                    };
+                    Some(Msg::EffectFailed(said))
+                }
                 Job::SetPermissionMode(agent, mode) => {
                     crate::agents::tmux::set_permission_mode(&agent.pane, mode, &[])
                         .err()

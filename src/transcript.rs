@@ -309,8 +309,14 @@ const HANDOFF_MAX: usize = 12_000;
 
 /// The first prompt of an agent taking over a session of agent `from`:
 /// the latest turns of `said` that fit in `HANDOFF_MAX` (at least the end
-/// of the last one), and where the whole `transcript` is.
-pub fn handoff_prompt(from: AgentKind, transcript: &Path, said: &[Said]) -> String {
+/// of the last one), and where the whole `transcript` is. With `old`, the
+/// agent starts in a new worktree, and `old` is the session's folder.
+pub fn handoff_prompt(
+    from: AgentKind,
+    transcript: &Path,
+    said: &[Said],
+    old: Option<&Path>,
+) -> String {
     let mut recent = Vec::new();
     let mut used = 0;
     for s in said.iter().rev() {
@@ -330,10 +336,20 @@ pub fn handoff_prompt(from: AgentKind, transcript: &Path, said: &[Said]) -> Stri
         recent.push(line);
     }
     recent.reverse();
+    let place = match old {
+        Some(dir) => format!(
+            "You are in a new git worktree of its repository. The session \
+             worked in {}, and any changes it did not commit are there, not \
+             here.",
+            dir.display()
+        ),
+        None => "It worked in this folder. Check the working tree before you \
+                 change anything."
+            .to_string(),
+    };
     format!(
-        "Take over this work from a {} session in this folder. Check the \
-         working tree before you change anything. Its whole transcript is at \
-         {}. Its latest turns, older ones left out:\n\n{}",
+        "Take over this work from a {} session. {place} Its whole transcript \
+         is at {}. Its latest turns, older ones left out:\n\n{}",
         from.product(),
         transcript.display(),
         recent.join("\n\n")
@@ -469,18 +485,28 @@ mod tests {
             Said::User("finish the fix".into()),
             Said::Tool("Bash(cargo test)".into()),
         ];
-        let prompt = handoff_prompt(AgentKind::Codex, path, &said);
+        let prompt = handoff_prompt(AgentKind::Codex, path, &said, None);
         assert!(prompt.contains("a Codex session"), "{prompt}");
         assert!(prompt.contains("/t/s.jsonl"));
         assert!(prompt.contains("User: finish the fix\n\nTool: Bash(cargo test)"));
         assert!(!prompt.contains("old task"));
         assert!(!prompt.contains('a'.to_string().repeat(100).as_str()));
+        assert!(prompt.contains("It worked in this folder"));
+    }
+
+    #[test]
+    fn a_handoff_prompt_in_a_worktree_names_the_old_folder() {
+        let said = [Said::User("finish the fix".into())];
+        let old = Path::new("/w/api");
+        let prompt = handoff_prompt(AgentKind::Claude, Path::new("/t/s.jsonl"), &said, Some(old));
+        assert!(prompt.contains("new git worktree"), "{prompt}");
+        assert!(prompt.contains("worked in /w/api"), "{prompt}");
     }
 
     #[test]
     fn a_handoff_prompt_keeps_the_end_of_a_turn_too_long_to_fit() {
         let said = [Said::User(format!("{}end", "x".repeat(HANDOFF_MAX)))];
-        let prompt = handoff_prompt(AgentKind::Claude, Path::new("/t/s.jsonl"), &said);
+        let prompt = handoff_prompt(AgentKind::Claude, Path::new("/t/s.jsonl"), &said, None);
         assert!(prompt.ends_with("xend"), "{prompt}");
         assert!(prompt.chars().count() < HANDOFF_MAX + 300);
     }

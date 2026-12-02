@@ -1194,40 +1194,60 @@ pub fn resume_in(s: &crate::persist::OpenSession) -> Result<String> {
 }
 
 /// Opens session `from`'s work in agent `to`, in a new window beside it,
-/// tagged with its workspace; `from` keeps running. Returns the new pane.
-pub fn handoff_in(from: &crate::persist::OpenSession, to: AgentKind) -> Result<String> {
+/// tagged with its workspace, and leaves you where you are; `from` keeps
+/// running. In a git repo with a commit, Claude Code and Codex start in a
+/// worktree of their own. Returns whether it did.
+pub fn handoff_in(from: &crate::persist::OpenSession, to: AgentKind) -> Result<bool> {
     anyhow::ensure!(
         crate::config::on_path(to.program()),
         "{} is not installed or is not on PATH",
         to.program()
     );
-    let command = handoff_command(from, to)?;
+    let worktree = to != AgentKind::Antigravity && has_commit(&from.dir);
+    let command = handoff_command(from, to, worktree)?;
     let name = format!("{}-{}", from.window, to.program());
     let pane = window_in(&from.tmux_session, Some(&name), &from.dir, &command)?;
     if !from.group.is_empty() {
         tag_group(&pane, &from.group)?;
     }
-    Ok(pane)
+    Ok(worktree)
 }
 
-/// The command that starts `to` on session `from`'s work. An agent forks
-/// its own kind's conversation; another agent starts with the recent
-/// conversation and where the whole transcript is.
-fn handoff_command(from: &crate::persist::OpenSession, to: AgentKind) -> Result<String> {
+/// `dir` is in a git repo with at least one commit, which a worktree needs.
+fn has_commit(dir: &Path) -> bool {
+    let mut git = Command::new("git");
+    git.arg("-C")
+        .arg(dir)
+        .args(["rev-parse", "--verify", "-q", "HEAD^{commit}"]);
+    super::run_for(git, "", TMUX_TIMEOUT).is_ok_and(|(status, _, _)| status.success())
+}
+
+/// The command that starts `to` on session `from`'s work, in a worktree of
+/// its own with `worktree`. An agent forks its own kind's conversation;
+/// another agent starts with the recent conversation and where the whole
+/// transcript is.
+fn handoff_command(
+    from: &crate::persist::OpenSession,
+    to: AgentKind,
+    worktree: bool,
+) -> Result<String> {
     let id = shell_quote(&from.session_id);
+    // Last, or what follows would be taken as the worktree's name.
+    let flag = if worktree { " --worktree" } else { "" };
     match (from.agent, to) {
         (AgentKind::Claude, AgentKind::Claude) => {
-            return Ok(format!("claude --resume {id} --fork-session"));
+            return Ok(format!("claude --resume {id} --fork-session{flag}"));
         }
-        (AgentKind::Codex, AgentKind::Codex) => return Ok(format!("codex fork {id}")),
+        (AgentKind::Codex, AgentKind::Codex) => return Ok(format!("codex fork {id}{flag}")),
         _ => {}
     }
     let path = crate::transcript::find(&from.session_id)
         .ok_or_else(|| anyhow::anyhow!("no transcript found for {}", from.window))?;
     let said = crate::transcript::conversation(&path)
         .with_context(|| format!("reading {}", path.display()))?;
-    let prompt = crate::transcript::handoff_prompt(from.agent, &path, &said);
-    Ok(start_command(to, Some(&prompt), false))
+    let old = worktree.then_some(from.dir.as_path());
+    let prompt = crate::transcript::handoff_prompt(from.agent, &path, &said, old);
+    Ok(start_command(to, Some(&prompt), worktree))
 }
 
 /// Runs `command` in `dir` in tmux session `session`, as a new window
@@ -1730,13 +1750,44 @@ mod tests {
             agent,
         };
         assert_eq!(
-            super::handoff_command(&from(AgentKind::Claude), AgentKind::Claude).unwrap(),
+            super::handoff_command(&from(AgentKind::Claude), AgentKind::Claude, false).unwrap(),
             "claude --resume 's-1' --fork-session"
         );
         assert_eq!(
-            super::handoff_command(&from(AgentKind::Codex), AgentKind::Codex).unwrap(),
+            super::handoff_command(&from(AgentKind::Codex), AgentKind::Codex, false).unwrap(),
             "codex fork 's-1'"
         );
+        // In a repo with a commit: a worktree of its own, the flag last.
+        assert_eq!(
+            super::handoff_command(&from(AgentKind::Claude), AgentKind::Claude, true).unwrap(),
+            "claude --resume 's-1' --fork-session --worktree"
+        );
+        assert_eq!(
+            super::handoff_command(&from(AgentKind::Codex), AgentKind::Codex, true).unwrap(),
+            "codex fork 's-1' --worktree"
+        );
+    }
+
+    #[test]
+    fn a_worktree_needs_a_repo_with_a_commit() {
+        let dir = tempfile::tempdir().unwrap();
+        let git = |args: &[&str]| {
+            let ok = Command::new("git")
+                .arg("-C")
+                .arg(dir.path())
+                .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+                .args(args)
+                .output()
+                .unwrap()
+                .status
+                .success();
+            assert!(ok, "git {args:?}");
+        };
+        assert!(!super::has_commit(dir.path()), "not a repo");
+        git(&["init", "-q"]);
+        assert!(!super::has_commit(dir.path()), "no commit yet");
+        git(&["commit", "-q", "--allow-empty", "-m", "start"]);
+        assert!(super::has_commit(dir.path()));
     }
 
     /// zsh in a private tmux server, with a bare home so your own startup

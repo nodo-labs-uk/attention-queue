@@ -53,11 +53,14 @@ Claude Code's suggested next prompt, when it has one, shows in lighter text in t
 
 ## Handing a session over
 
-![F picks an agent, and Codex opens in a new window with the session's latest turns and the path to its transcript](media/handoff.svg)
+![F picks an agent; Codex takes over in a new window and worktree, and aq stays on screen](media/handoff.svg)
 
-`F` opens the picked session's work in another agent, in a new window in the same folder and tmux session. The old session keeps running, and aq takes you to the new window. On a card, `F` hands over that card's session.
+`F` opens the picked session's work in another agent, in a new window in the same tmux session. The old session keeps running, and you stay in aq: the status line names the new window. On a card, `F` hands over that card's session.
 
-- The same agent forks the conversation: `claude --resume <id> --fork-session`, or `codex fork <id>`.
+- In a git repo with at least one commit, Claude Code and Codex start in a git worktree of their own (`--worktree`), so the two sessions do not edit the same files. The worktree starts from a commit, so changes the old session has not committed stay in its folder; an agent that gets the latest turns is told where that folder is.
+- Outside a repo, in a repo with no commit yet, or for Antigravity, the new session starts in the same folder.
+
+- The same agent forks the conversation: `claude --resume <id> --fork-session`, or `codex fork <id>`, with `--worktree` at the end when it gets one.
 - Another agent starts with the session's latest turns, up to about 12,000 characters, and the path of its whole transcript.
 
 The agent you pick must be on your `PATH`. With its hooks added (`aq setup`), the new session joins the queue like any other.

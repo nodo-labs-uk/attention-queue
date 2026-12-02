@@ -50,7 +50,7 @@ I run several coding agents in tmux and kept losing track of which one was waiti
 |---|---|
 | [**Questions to a fork**](https://nodo-labs-uk.github.io/attention-queue/tools.html) | `W` asks a fork of the session where it is up to, and `T` has Haiku sum up its latest turn. The fork answers and is thrown away, so nothing is added to the session's conversation or its context. For Codex and Antigravity, a separate call reads the end of the transcript instead. `b` asks anything with Claude Code's own `/btw`, and only the answer shows. |
 | **Throwaway answers** | Each answer opens in a window over what you were doing and goes when you close it. Card summaries come from a read-only fork too. |
-| [**Hand work to another agent**](https://nodo-labs-uk.github.io/attention-queue/sessions.html) | `F` opens the session's work in Claude Code, Codex or Antigravity, in a new window; the first session keeps running. Claude Code to Claude Code, or Codex to Codex, forks the whole conversation; any other pair starts with the latest turns and the path to the transcript. |
+| [**Hand work to another agent**](https://nodo-labs-uk.github.io/attention-queue/sessions.html) | `F` opens the session's work in Claude Code, Codex or Antigravity, in a new window and, in a repo, a git worktree of its own; the first session keeps running and you stay in aq. Claude Code to Claude Code, or Codex to Codex, forks the whole conversation; any other pair starts with the latest turns and the path to the transcript. |
 | [**Quick sessions**](https://nodo-labs-uk.github.io/attention-queue/tools.html#quick-session) | `E` opens a throwaway session of your agent in a popup for a small job, such as an email, in a folder of its own away from your projects. |
 
 ### Run many sessions
@@ -126,7 +126,7 @@ aq is keyboard first, with vim keys and a short tour on the first run. It connec
 <details>
 <summary>Hand a Claude Code session over to Codex</summary>
 
-![F picks an agent, and Codex opens in a new window with the session's latest turns and the path to its transcript](docs/media/handoff.svg)
+![F picks an agent; Codex takes over in a new window and worktree, and aq stays on screen](docs/media/handoff.svg)
 </details>
 
 <details>
