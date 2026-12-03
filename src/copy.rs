@@ -1,6 +1,6 @@
-//! What `c` copies from a card: its web links, code blocks and backticked
-//! text, and the command of a permission card. With more than one, it
-//! copies them all and opens a list to choose from.
+//! What `c` copies from a card: its web links, one-time codes, commands
+//! and shell code blocks, and the command of a permission card. With more
+//! than one, it copies them all and opens a list to choose from.
 
 use crossterm::event::{KeyCode, KeyEvent};
 use serde_json::Value;
@@ -170,28 +170,95 @@ fn in_json(value: &Value, each: &mut impl FnMut(&str)) {
     }
 }
 
-/// The links, fenced code blocks and backticked text of markdown `text`.
+/// The links, shell code blocks, and backticked commands and one-time
+/// codes of markdown `text`.
 fn in_text(text: &str, found: &mut Vec<String>) {
-    let mut block: Option<String> = None;
+    in_text_with(text, found, &on_path);
+}
+
+/// `in_text`, with `on_path` saying whether a program is installed.
+fn in_text_with(text: &str, found: &mut Vec<String>, on_path: &dyn Fn(&str) -> bool) {
+    // The code block being read, and whether it is shell.
+    let mut block: Option<(String, bool)> = None;
     for line in text.lines() {
-        if line.trim_start().starts_with("```") {
+        if let Some(tag) = line.trim_start().strip_prefix("```") {
             match block.take() {
-                Some(code) => found.push(code.trim_end().to_string()),
-                None => block = Some(String::new()),
+                Some((code, true)) => found.push(code.trim_end().to_string()),
+                Some((_, false)) => {}
+                None => block = Some((String::new(), shell_tag(tag.trim()))),
             }
             continue;
         }
         let mut here = links(line);
         match &mut block {
-            Some(code) => {
+            Some((code, _)) => {
                 code.push_str(line);
                 code.push('\n');
             }
-            None => here.extend(spans(line)),
+            None => here.extend(
+                spans(line)
+                    .into_iter()
+                    .filter(|(_, s)| is_code(s) || is_command(s, on_path)),
+            ),
         }
         here.sort_by_key(|(end, _)| *end);
         found.extend(here.into_iter().map(|(_, text)| text));
     }
+}
+
+/// Whether a code block tagged `tag` holds shell: no tag, or a shell's.
+fn shell_tag(tag: &str) -> bool {
+    matches!(
+        tag,
+        "" | "sh" | "bash" | "zsh" | "shell" | "console" | "fish"
+    )
+}
+
+/// Whether `s` is a one-time code, such as `AB12-CD34`: capitals and
+/// digits in groups split by dashes.
+fn is_code(s: &str) -> bool {
+    (6..=24).contains(&s.len())
+        && s.contains('-')
+        && s.chars().any(|c| c.is_ascii_digit())
+        && s.chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '-')
+}
+
+/// Whether `s` is a command line: a program on the PATH, or a path to
+/// one, after any `NAME=value` settings, and at least one argument. A
+/// lone word is a name being mentioned, not a command.
+fn is_command(s: &str, on_path: &dyn Fn(&str) -> bool) -> bool {
+    let mut words = s.split_whitespace().skip_while(|w| {
+        w.split_once('=').is_some_and(|(k, _)| {
+            !k.is_empty() && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        })
+    });
+    let Some(program) = words.next() else {
+        return false;
+    };
+    words.next().is_some()
+        && (program.starts_with("./")
+            || program.starts_with('/')
+            || program.starts_with("~/")
+            || on_path(program))
+}
+
+/// Whether a program called `name` is in a folder on the PATH. The
+/// folders are read once.
+fn on_path(name: &str) -> bool {
+    use std::collections::HashSet;
+    use std::sync::OnceLock;
+    static NAMES: OnceLock<HashSet<String>> = OnceLock::new();
+    NAMES
+        .get_or_init(|| {
+            let path = std::env::var_os("PATH").unwrap_or_default();
+            std::env::split_paths(&path)
+                .filter_map(|dir| std::fs::read_dir(dir).ok())
+                .flatten()
+                .filter_map(|e| e.ok()?.file_name().into_string().ok())
+                .collect()
+        })
+        .contains(name)
 }
 
 /// Each `http://` or `https://` link in `line` with where it ends, without
@@ -242,7 +309,9 @@ mod tests {
 
     fn text(s: &str) -> Vec<String> {
         let mut found = Vec::new();
-        in_text(s, &mut found);
+        in_text_with(s, &mut found, &|p| {
+            matches!(p, "git" | "curl" | "cargo" | "gh")
+        });
         found
     }
 
@@ -256,12 +325,13 @@ mod tests {
     }
 
     #[test]
-    fn backticked_text_and_code_blocks_are_found_in_the_order_they_end() {
+    fn commands_codes_and_shell_blocks_are_found_in_the_order_they_end() {
         assert_eq!(
             text(
                 "Open https://github.com/login/device and enter `AB12-CD34`.\n\
                  Then run `curl https://c.io/p` or:\n\
                  ```sh\ncargo build\n  cargo test `x`\n```\n\
+                 ```rust\nfn main() {}\n```\n\
                  An open ` is no code, nor is an open block:\n```\nlost"
             ),
             [
@@ -271,6 +341,18 @@ mod tests {
                 "curl https://c.io/p",
                 "cargo build\n  cargo test `x`",
             ]
+        );
+    }
+
+    #[test]
+    fn words_names_and_paths_in_backticks_are_not_commands() {
+        assert_eq!(
+            text(
+                "Press `c`, set `disableAllHooks`, see `src/theme.rs` on \
+                 `feat/0-x`, then `MAIN BRANCH`, `go ahead`, `claude`, `true`.\n\
+                 Run `git push`, `RUST_LOG=debug cargo run -q` and `./run.sh --fast`."
+            ),
+            ["git push", "RUST_LOG=debug cargo run -q", "./run.sh --fast"]
         );
     }
 }

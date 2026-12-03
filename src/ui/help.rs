@@ -153,8 +153,8 @@ in vibe mode.
      a is there only when it asks for a go-ahead or names its pick
   d  done for now: closes the card and sends nothing
   x  stash the card      g  go to the session's window   j/k scroll
-  c  copy every link and code on the card (web links, code blocks,
-     text in backticks), as on message, permission, choice and menu
+  c  copy every link and code on the card (web links, one-time
+     codes, commands, shell code blocks), as on message, permission, choice and menu
      cards. With more than one, a list opens, all ticked: Space ticks
      or unticks and copies what is ticked, a ticks all or none, Enter
      copies only the row it is on
