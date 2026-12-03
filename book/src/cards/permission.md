@@ -33,7 +33,7 @@ The summary is a model's reading of the request and it can be wrong. The request
 | `PgUp` `PgDn` | scroll a page |
 | `G` | go to the end |
 | `g` | go to the session's window |
-| `c` | copy the command of the request; press it again for each web link in it, last first |
+| `c` | copy the command of the request and every web link in it; with more than one, a list opens to untick the ones you don't want |
 
 `y` works only once you have seen the whole request, so a long command cannot hide something at the end.
 

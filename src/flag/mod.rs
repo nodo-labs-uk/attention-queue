@@ -210,6 +210,46 @@ pub fn check(
     }
 }
 
+/// Prompts that approve what the session proposed, matched whole, in any
+/// case and without the full stop: `a`'s own message and what people type.
+const APPROVALS: [&str; 10] = [
+    "approved, carry on",
+    "approved",
+    "go ahead",
+    "carry on",
+    "yes",
+    "yes please",
+    "do it",
+    "merge it",
+    "ship it",
+    "lgtm",
+];
+
+/// Whether the prompt `text` approves what the session proposed.
+pub fn approves(text: &str) -> bool {
+    let text = text.trim().trim_end_matches(['.', '!']).to_lowercase();
+    APPROVALS.contains(&text.as_str())
+}
+
+/// Whether `v` is held only because it pushes or merges to the main
+/// branch of the user's own repo: every action is cleared or that, so a
+/// force push, a branch delete or someone else's PR in the same command
+/// still holds it.
+pub fn only_main_branch(v: &Verdict) -> bool {
+    const MAIN: Decision = Decision::Flagged {
+        kind: FlagKind::HighStakes,
+        label: "MAIN BRANCH",
+    };
+    let Some(me) = &v.me else {
+        return false;
+    };
+    v.decision == MAIN
+        && v.actions.iter().zip(&v.facts).all(|(a, f)| {
+            let d = rules::decide(a, f, me);
+            d == Decision::Cleared || d == MAIN
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -346,5 +386,64 @@ mod tests {
         }
         assert_eq!(gh.asked.load(Ordering::SeqCst), 1);
         assert_eq!(cache.lock().unwrap().as_ref().unwrap().login, "smnai");
+    }
+
+    #[test]
+    fn only_whole_short_approvals_approve() {
+        for text in ["Approved, carry on.", "go ahead", "Merge it!", " LGTM "] {
+            assert!(approves(text), "{text}");
+        }
+        for text in ["yes, but don't merge", "Approved?", "what next?", ""] {
+            assert!(!approves(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_push_to_main_alone_counts_as_only_main_branch() {
+        let me = Me {
+            login: "smnai".into(),
+            orgs: vec!["nodo-labs-uk".into()],
+        };
+        let push = |owner: &str, branch: &str| {
+            Facts::Push(facts::PushFacts {
+                owner: owner.into(),
+                repo: "aq".into(),
+                branch: branch.into(),
+                default_branch: "main".into(),
+                pushes_tag: false,
+            })
+        };
+        let verdict = |command: &str, facts: Vec<Facts>| {
+            let actions = actions(command);
+            let decision = rules::decide_all(
+                actions
+                    .iter()
+                    .zip(&facts)
+                    .map(|(a, f)| rules::decide(a, f, &me)),
+            );
+            Verdict {
+                actions,
+                decision,
+                facts,
+                conflicts: Vec::new(),
+                me: Some(me.clone()),
+            }
+        };
+        let main = verdict("git push origin main", vec![push("nodo-labs-uk", "main")]);
+        assert!(only_main_branch(&main));
+        let two = verdict(
+            "git push origin fix && git push origin main",
+            vec![push("nodo-labs-uk", "fix"), push("nodo-labs-uk", "main")],
+        );
+        assert!(only_main_branch(&two));
+        let delete = verdict(
+            "git push origin main && git branch -D fix",
+            vec![push("nodo-labs-uk", "main"), Facts::Unknown],
+        );
+        assert!(!only_main_branch(&delete), "{:?}", delete.decision);
+        let theirs = verdict("git push origin main", vec![push("someone", "main")]);
+        assert!(!only_main_branch(&theirs));
+        let unknown = Verdict { me: None, ..main };
+        assert!(!only_main_branch(&unknown));
     }
 }

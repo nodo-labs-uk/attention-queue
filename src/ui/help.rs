@@ -138,6 +138,8 @@ AS YOU, or ▲ MAIN BRANCH, TAG, RELEASE, FORCE PUSH, DELETE BRANCH...
   j/k scroll   PgUp/PgDn page   G end   g  go to the agent's window
   c  copy every link and code on the card, and list them to choose from
 A card whose band reads aq could not check this is held too.
+A push or merge to main in your own repo is not held when your latest
+prompt to the session approved it (Approved, carry on., go ahead, yes).
 An unanswered call is refused, never allowed. The log is flags.jsonl
 in aq's state folder.
 
