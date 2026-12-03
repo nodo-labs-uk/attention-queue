@@ -210,7 +210,7 @@ Then run `aq` in a tmux window. The tour starts on its own.
 | `y` `n` | allow or refuse an edit or a permission prompt |
 | `c` `s` `a` | on a review: comment on a line, send the comments, approve |
 | `a` `d` `Enter` | on a question: approve, stop for now (closes the card, sends nothing), or reply |
-| `c` | on a question, message or permission card: copy its last link or code (a command, a one-time code); press again for the one before |
+| `c` | on a question, message or permission card: copy all its links and code (commands, one-time codes), then untick the ones you don't want in the list it opens |
 | `Space` | skip this card for now |
 | `M` | switch this project's mode: review, step, quiz, vibe |
 

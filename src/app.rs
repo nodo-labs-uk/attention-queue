@@ -564,6 +564,8 @@ pub enum Overlay {
     PermissionMode(AgentId),
     /// `F4`: the settings window.
     Settings(crate::settings::SettingsView),
+    /// `c` with more than one link or code: choosing which to copy.
+    Copy(crate::copy::CopyPick),
     /// `R`: picking a PR to review.
     PrFinder(Box<crate::pr::app::PrFinder>),
     /// `s`, `a` or `X` on someone else's PR card: the review's summary.
@@ -619,9 +621,6 @@ pub struct App {
     pub theme_idx: usize,
     pub overlay: Option<Overlay>,
     pub status_msg: Option<Status>,
-    /// The card `c` last copied from, and how many texts back from its last.
-    /// Any other key forgets it, so the next `c` starts at the last again.
-    copy_step: Option<(u64, usize)>,
     /// The agent new sessions run, from the config as aq started.
     pub starts: AgentKind,
     pub quit: bool,
@@ -832,7 +831,6 @@ impl App {
             theme_idx,
             overlay: None,
             status_msg: None,
-            copy_step: None,
             starts,
             quit: false,
             rounds: BTreeMap::new(),
@@ -1407,45 +1405,13 @@ impl App {
             .map(|(_, said)| said)
     }
 
-    /// `c` on a card: copies the last link or code on it.
+    /// `c` on a card: copies its links and code, and lists them to choose from.
     fn copy_from_card(&mut self) -> Vec<Effect> {
         let Some(card) = self.queue.current() else {
             return Vec::new();
         };
-        let (id, found) = (card.id, crate::copy::candidates(card));
-        self.copy_one(id, found, "on this card")
-    }
-
-    /// Copies the last text of `found`, which came from card `id` (or
-    /// `NO_CARD`: a session's reply). Asked again, it copies the one
-    /// before, and after the first it starts over. `place` says where
-    /// nothing was found.
-    pub(crate) fn copy_one(&mut self, id: u64, found: Vec<String>, place: &str) -> Vec<Effect> {
-        if found.is_empty() {
-            self.set_status(format!("Nothing to copy {place}: no link and no code"));
-            return Vec::new();
-        }
-        let back = match self.copy_step {
-            Some((card, back)) if card == id => (back + 1) % found.len(),
-            _ => 0,
-        };
-        self.copy_step = Some((id, back));
-        let text = found[found.len() - 1 - back].clone();
-        let line = text.lines().next().unwrap_or_default();
-        let mut shown: String = line.chars().take(60).collect();
-        if shown.len() < text.len() {
-            shown.push('…');
-        }
-        self.set_status(if found.len() == 1 {
-            format!("Copied {shown}")
-        } else {
-            format!(
-                "Copied {shown}   {} of {}, c for the one before",
-                back + 1,
-                found.len()
-            )
-        });
-        vec![Effect::CopyText(text)]
+        let found = crate::copy::candidates(card);
+        self.copy_all(found, "on this card")
     }
 
     /// The text box being typed in, if any.
@@ -2185,9 +2151,6 @@ impl App {
             return Vec::new();
         }
         self.selection = None;
-        if key.code != KeyCode::Char('c') {
-            self.copy_step = None;
-        }
         let typing = self.message_box().map(TextInput::text);
         if typing.is_some()
             && key.modifiers == KeyModifiers::CONTROL
@@ -2302,6 +2265,7 @@ impl App {
                 return Vec::new();
             }
             Some(Overlay::Reader(_)) => return self.on_reader_key(key),
+            Some(Overlay::Copy(_)) => return self.on_copy_key(key),
             Some(Overlay::PrFinder(_)) => return self.on_pr_finder_key(key),
             Some(Overlay::PrSubmit { .. }) => return self.on_pr_submit_key(key),
             _ => {}
@@ -4167,11 +4131,14 @@ pub(crate) mod tests {
             })
         };
         let reply = "The PR is at https://github.com/o/r/pull/7. Run `cargo doc`.";
-        assert_eq!(said(&mut a, reply), [Effect::CopyText("cargo doc".into())]);
         assert_eq!(
             said(&mut a, reply),
-            [Effect::CopyText("https://github.com/o/r/pull/7".into())]
+            [Effect::CopyText(
+                "https://github.com/o/r/pull/7\ncargo doc".into()
+            )]
         );
+        assert!(matches!(&a.overlay, Some(Overlay::Copy(p)) if p.texts.len() == 2));
+        a.update(key('q'));
         assert!(said(&mut a, "Nothing here.").is_empty());
         assert_eq!(
             a.status_text(),

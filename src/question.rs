@@ -605,26 +605,41 @@ mod tests {
     }
 
     #[test]
-    fn c_copies_the_last_link_or_code_and_then_the_one_before() {
+    fn c_copies_every_link_and_code_and_lists_them_to_choose_from() {
         let mut a = app();
         said(
             &mut a,
             "Open <https://github.com/login/device> and enter `AB12-CD34`.",
         );
-        assert_eq!(a.update(key('c')), [Effect::CopyText("AB12-CD34".into())]);
+        let both = "https://github.com/login/device\nAB12-CD34";
+        assert_eq!(a.update(key('c')), [Effect::CopyText(both.into())]);
+        assert_eq!(a.status_text(), Some("Copied all 2: Space unticks one"));
+        assert!(matches!(&a.overlay, Some(Overlay::Copy(p)) if p.cursor == 1));
+        // Space unticks the code, and what is left is copied at once.
         assert_eq!(
-            a.status_text(),
-            Some("Copied AB12-CD34   1 of 2, c for the one before")
-        );
-        assert_eq!(
-            a.update(key('c')),
+            a.update(key(' ')),
             [Effect::CopyText("https://github.com/login/device".into())]
         );
-        // After the first it starts over, as it does after any other key.
-        assert_eq!(a.update(key('c')), [Effect::CopyText("AB12-CD34".into())]);
-        a.update(key('c'));
-        a.update(key('j'));
-        assert_eq!(a.update(key('c')), [Effect::CopyText("AB12-CD34".into())]);
+        assert!(a.update(key(' ')).len() == 1, "ticked again");
+        a.update(key('a'));
+        assert!(a.update(key('j')).is_empty());
+        assert_eq!(a.status_text(), Some("Nothing ticked: the last copy stays"));
+        assert_eq!(a.update(key('a')), [Effect::CopyText(both.into())]);
+        a.update(key('k'));
+        assert_eq!(
+            a.update(Msg::Key(KeyEvent::from(KeyCode::Enter), Instant::now())),
+            [Effect::CopyText("https://github.com/login/device".into())]
+        );
+        assert_eq!(a.overlay, None);
+
+        let mut one = app();
+        said(&mut one, "Run `cargo test`.");
+        assert_eq!(
+            one.update(key('c')),
+            [Effect::CopyText("cargo test".into())]
+        );
+        assert_eq!(one.overlay, None, "one text needs no list");
+
         let mut b = app();
         said(&mut b, "All done, nothing to link.");
         assert!(b.update(key('c')).is_empty());
