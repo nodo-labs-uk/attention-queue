@@ -221,6 +221,13 @@ fn keys_here(app: &App) -> Vec<(&str, String)> {
             .iter()
             .map(|(k, what)| (*k, what.to_string()))
             .collect(),
+        (Some(Overlay::Copy(_)), _) => vec![
+            ("Space", "tick".into()),
+            ("a", "all/none".into()),
+            ("Enter", "only this".into()),
+            ("j/k", "move".into()),
+            ("Ctrl-Q", "close".into()),
+        ],
         (Some(Overlay::Search(_)), _) => vec![
             ("j/k", "move".into()),
             ("Enter", "show".into()),

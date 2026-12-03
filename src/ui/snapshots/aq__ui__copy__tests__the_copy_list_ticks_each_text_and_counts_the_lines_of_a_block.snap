@@ -1,0 +1,24 @@
+---
+source: src/ui/copy.rs
+expression: text
+---
+" aq  nothing waiting                              F4 settings  F3 keys  F1 help "
+"                                                                                "
+"        ╭─ Copy: what is ticked is copied ────────────── Ctrl-Q close ─╮        "
+"        │   [x] https://github.com/login/device                        │        "
+"        │   [ ] AB12-CD34                                              │        "
+"        │   [x] cargo build  (+1 line)                                 │        "
+"        │                                                              │        "
+"        │                                                              │        "
+"        │                                                              │        "
+"        │                                                              │        "
+"        │                                                              │        "
+"        │                                                              │        "
+"        │                                                              │        "
+"        │                                                              │        "
+"        │                                                              │        "
+"        │                                                              │        "
+"        │                                                              │        "
+"        │                                                              │        "
+"        ╰──────────────────── Space tick  a all/none  Enter only this ─╯        "
+"                                                                                "

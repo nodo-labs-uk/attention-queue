@@ -114,7 +114,7 @@ This is the same list as aq's help page (`F1`).
 | `d` | done for now: closes the card and sends nothing, so the session waits |
 | `Enter` | reply in your own words |
 | `x` | stash the card |
-| `c` | copy the last link or code on the card: a web link, a code block, or text in backticks. Press it again for the one before. Also on message, permission, choice and menu cards |
+| `c` | copy every link and code on the card: web links, code blocks and text in backticks. With more than one, a list opens with all of them ticked: `Space` ticks or unticks a row and copies what is ticked, `a` ticks all or none, `Enter` copies only the row under the cursor. Also on message, permission, choice and menu cards |
 | `S` | the stashed questions: `Enter` brings one back, `x` drops it |
 | `r` | read it fast |
 | `g` | go to the session's window |
@@ -192,7 +192,7 @@ A menu Claude Code draws itself, such as whether to trust a folder.
 | `F` | hand it over to another agent |
 | `P` | switch its permission mode |
 | `r` | read its last reply fast |
-| `c` | copy the last link or code in its last reply; press it again for the one before |
+| `c` | copy every link and code in its last reply, and list them to choose from |
 | `C` | the session in a popup, with `/mcp` typed, to manage its MCP servers |
 | `x` | close its pane |
 | `Esc Esc` | stop it |

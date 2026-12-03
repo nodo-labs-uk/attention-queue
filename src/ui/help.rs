@@ -128,7 +128,7 @@ A summary is on top and the request is hidden under it.
   v  show the whole request, or hide it again; shown, y needs you to
      have scrolled to its end
   j/k scroll   PgUp/PgDn page   G end   g  go to the agent's window
-  c  copy the last link or code on the card; again for the one before
+  c  copy every link and code on the card, and list them to choose from
 
 # Flagged action card
 A risky action Claude runs (a push, a merge, a PR comment, a release) is
@@ -136,7 +136,7 @@ held in every mode on a permission card with a band: ▌▌ SOMEONE ELSE or
 AS YOU, or ▲ MAIN BRANCH, TAG, RELEASE, FORCE PUSH, DELETE BRANCH...
   y  allow (once you have scrolled to the end)   n  deny with a reason
   j/k scroll   PgUp/PgDn page   G end   g  go to the agent's window
-  c  copy the last link or code on the card; again for the one before
+  c  copy every link and code on the card, and list them to choose from
 A card whose band reads aq could not check this is held too.
 An unanswered call is refused, never allowed. The log is flags.jsonl
 in aq's state folder.
@@ -151,9 +151,11 @@ in vibe mode.
      a is there only when it asks for a go-ahead or names its pick
   d  done for now: closes the card and sends nothing
   x  stash the card      g  go to the session's window   j/k scroll
-  c  copy the last link or code on the card (a web link, a code block,
+  c  copy every link and code on the card (web links, code blocks,
      text in backticks), as on message, permission, choice and menu
-     cards; press it again for the one before
+     cards. With more than one, a list opens, all ticked: Space ticks
+     or unticks and copies what is ticked, a ticks all or none, Enter
+     copies only the row it is on
   S  the stashed questions: Enter brings one back, x drops it
   r  read it fast, a word at a time: Space pauses, ↑/↓ or a typed
      number and Enter set the words a minute, ←/→ go back or on
@@ -199,8 +201,8 @@ session is the one picked.
   r      read its last reply fast, as r on a question card
   b      /btw: type a side question; aq asks it with Claude Code's
          /btw in the session and shows only the answer
-  c      copy the last link or code in its last reply; again for the
-         one before
+  c      copy every link and code in its last reply, and list them
+         to choose from
   C      /mcp: the session's own window in a popup over aq, with /mcp
          typed in; Enter opens its MCP
          servers to connect, reconnect or turn off; Ctrl-Q closes it

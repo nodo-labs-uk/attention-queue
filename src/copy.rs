@@ -1,9 +1,114 @@
 //! What `c` copies from a card: its web links, code blocks and backticked
-//! text, and the command of a permission card.
+//! text, and the command of a permission card. With more than one, it
+//! copies them all and opens a list to choose from.
 
+use crossterm::event::{KeyCode, KeyEvent};
 use serde_json::Value;
 
+use crate::app::{App, Effect, Overlay};
 use crate::model::{Card, CardKind};
+
+/// The list `c` opens: every text found, ticked or not. What is ticked is
+/// what is copied.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CopyPick {
+    pub texts: Vec<String>,
+    pub ticked: Vec<bool>,
+    pub cursor: usize,
+}
+
+impl CopyPick {
+    /// The ticked texts, one to a line.
+    fn joined(&self) -> String {
+        self.texts
+            .iter()
+            .zip(&self.ticked)
+            .filter(|(_, on)| **on)
+            .map(|(text, _)| text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+}
+
+impl App {
+    /// Copies every text of `found`. With more than one it opens the list,
+    /// all ticked, unless another window is open. `place` says where
+    /// nothing was found.
+    pub(crate) fn copy_all(&mut self, found: Vec<String>, place: &str) -> Vec<Effect> {
+        match found.len() {
+            0 => {
+                self.set_status(format!("Nothing to copy {place}: no link and no code"));
+                Vec::new()
+            }
+            1 => {
+                self.set_status(format!("Copied {}", short(&found[0])));
+                vec![Effect::CopyText(found[0].clone())]
+            }
+            n => {
+                let pick = CopyPick {
+                    ticked: vec![true; n],
+                    cursor: n - 1,
+                    texts: found,
+                };
+                let text = pick.joined();
+                self.set_status(format!("Copied all {n}: Space unticks one"));
+                if self.overlay.is_none() {
+                    self.overlay = Some(Overlay::Copy(pick));
+                }
+                vec![Effect::CopyText(text)]
+            }
+        }
+    }
+
+    /// In the copy list: j/k move, Space ticks or unticks and copies what
+    /// is ticked, `a` ticks all or none, Enter copies only the row under
+    /// the cursor and closes, Esc closes.
+    pub(crate) fn on_copy_key(&mut self, key: KeyEvent) -> Vec<Effect> {
+        let Some(Overlay::Copy(pick)) = &mut self.overlay else {
+            return Vec::new();
+        };
+        let last = pick.texts.len() - 1;
+        match key.code {
+            KeyCode::Char('j') | KeyCode::Down => pick.cursor = (pick.cursor + 1).min(last),
+            KeyCode::Char('k') | KeyCode::Up => pick.cursor = pick.cursor.saturating_sub(1),
+            KeyCode::Char(' ') | KeyCode::Char('a') => {
+                if key.code == KeyCode::Char('a') {
+                    let all = !pick.ticked.iter().all(|on| *on);
+                    pick.ticked.fill(all);
+                } else {
+                    pick.ticked[pick.cursor] ^= true;
+                }
+                let n = pick.ticked.iter().filter(|on| **on).count();
+                if n == 0 {
+                    self.set_status("Nothing ticked: the last copy stays");
+                    return Vec::new();
+                }
+                let text = pick.joined();
+                self.set_status(format!("Copied {n} of {}", last + 1));
+                return vec![Effect::CopyText(text)];
+            }
+            KeyCode::Enter => {
+                let text = pick.texts[pick.cursor].clone();
+                self.overlay = None;
+                self.set_status(format!("Copied {}", short(&text)));
+                return vec![Effect::CopyText(text)];
+            }
+            KeyCode::Esc | KeyCode::Char('q' | 'c') => self.overlay = None,
+            _ => {}
+        }
+        Vec::new()
+    }
+}
+
+/// The first line of `text`, cut at 60 characters.
+fn short(text: &str) -> String {
+    let line = text.lines().next().unwrap_or_default();
+    let mut shown: String = line.chars().take(60).collect();
+    if shown.len() < text.len() {
+        shown.push('…');
+    }
+    shown
+}
 
 /// The texts on `card` worth copying, in the order they end on it, so the
 /// last is the likeliest. None is empty and none repeats.

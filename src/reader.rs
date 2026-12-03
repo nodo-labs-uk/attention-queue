@@ -161,7 +161,7 @@ impl App {
         match (reply, what) {
             (Some(text), ReplyFor::Copy) => {
                 let found = crate::copy::in_reply(&text);
-                return self.copy_one(crate::ask::NO_CARD, found, "in its last reply");
+                return self.copy_all(found, "in its last reply");
             }
             (Some(text), ReplyFor::Reader) if self.overlay.is_none() => self.read_fast(&text),
             (Some(_), ReplyFor::Reader) => {}
