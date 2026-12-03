@@ -26,6 +26,12 @@ Routine work is not flagged: a push to a feature branch in your own repo, openin
 
 When both kinds apply, such as merging an outsider's PR into main, the card shows `SOMEONE ELSE`.
 
+## Approved already
+
+If your latest prompt to the session approved its work, a `MAIN BRANCH` push or merge in your own repo gets no card, so you are not asked twice. An approval is a whole prompt such as `Approved, carry on.` (what `a` sends), `go ahead`, `yes`, `merge it`, `ship it` or `lgtm`, in any case. The call still goes through Claude Code's own permission rules, and the log marks it `approved`.
+
+The card still comes if the same command also does anything else that is flagged, such as a force push, a branch delete or a merge of someone else's PR. Any later prompt that is not an approval, such as `wait, not yet`, ends the approval.
+
 ## Which calls are checked
 
 In Bash, aq reads each command of the line, including the commands inside `$(...)` and backticks. A name the shell fills in, such as `gh pr merge $n` or `git push $REMOTE`, is not looked up, so the call goes to Haiku.
@@ -99,7 +105,7 @@ Each decision is appended as one line of JSON to `~/.local/state/aq/flags.jsonl`
 | `at` | the time, in Unix seconds |
 | `tool` | `Bash` or the name of the GitHub tool |
 | `command` | the command, or the tool's input |
-| `decision` | `cleared`, `flagged`, `grey` (the rules could not place it), `unchecked`, then `allowed` or `denied` for what you answered |
+| `decision` | `cleared`, `flagged`, `approved` (a `MAIN BRANCH` call your latest prompt approved), `grey` (the rules could not place it), `unchecked`, then `allowed` or `denied` for what you answered |
 | `label` | the band's label, or `null` |
 
 One call can have several lines: `grey` when the rules cannot place it, then Haiku's verdict (`cleared`, `flagged` or `unchecked`), then your answer.

@@ -907,6 +907,7 @@ enum Job {
 fn check_flag(req: &HookRequest, actions: Vec<Action>) -> crate::flag::Verdict {
     let HookRequest::PreTool {
         cwd,
+        transcript_path,
         tool_name,
         tool_input,
         ..
@@ -914,11 +915,28 @@ fn check_flag(req: &HookRequest, actions: Vec<Action>) -> crate::flag::Verdict {
     else {
         unreachable!("only a PreTool request is a candidate")
     };
-    let verdict = crate::flag::check(actions, Path::new(cwd), &ME, &Cli);
-    let entry = crate::flag::log::entry(tool_name, tool_input, &verdict.decision);
+    let mut verdict = crate::flag::check(actions, Path::new(cwd), &ME, &Cli);
+    let mut entry = crate::flag::log::entry(tool_name, tool_input, &verdict.decision);
+    // A push or merge to main that the user's latest prompt approved is
+    // not asked about again; Claude Code's own permission rules still apply.
+    if crate::flag::only_main_branch(&verdict) && approved(transcript_path) {
+        verdict.decision = crate::flag::rules::Decision::Cleared;
+        entry["decision"] = "approved".into();
+    }
     let log = crate::flag::log::log_path(&crate::config::paths().state_dir);
     let _ = crate::flag::log::append(&log, &entry);
     verdict
+}
+
+/// Whether the latest prompt in `transcript` approves what the session
+/// proposed.
+fn approved(transcript: &str) -> bool {
+    let said = crate::transcript::conversation(Path::new(transcript)).unwrap_or_default();
+    let last = said.iter().rev().find_map(|s| match s {
+        crate::transcript::Said::User(text) => Some(text),
+        _ => None,
+    });
+    last.is_some_and(|text| crate::flag::approves(text))
 }
 
 /// The fields of `HookRequest::PostTool`.
@@ -1888,6 +1906,27 @@ fn spawn_ticker(tx: UnboundedSender<Msg>) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn only_an_approval_as_the_latest_prompt_counts() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t.jsonl");
+        let user = |text: &str| format!(r#"{{"type":"user","message":{{"content":"{text}"}}}}"#);
+        let tool_result =
+            r#"{"type":"user","message":{"content":[{"type":"tool_result","content":"x"}]}}"#;
+        let write = |lines: &[&str]| std::fs::write(&path, lines.join("\n") + "\n").unwrap();
+        write(&[
+            &user("Shall I merge?"),
+            &user("Approved, carry on."),
+            tool_result,
+        ]);
+        assert!(
+            approved(path.to_str().unwrap()),
+            "a tool result is no prompt"
+        );
+        write(&[&user("Approved, carry on."), &user("wait, not yet")]);
+        assert!(!approved(path.to_str().unwrap()));
+        assert!(!approved("/no/such/transcript.jsonl"));
+    }
     #[test]
     fn repos_are_found_two_levels_down_without_looking_inside_one() {
         let dir = tempfile::tempdir().unwrap();

@@ -41,7 +41,7 @@ I run several coding agents in tmux and kept losing track of which one was waiti
 | Feature | What you get |
 |---|---|
 | [**Permission prompts**](https://nodo-labs-uk.github.io/attention-queue/cards/permission.html) | A line from Claude Haiku says what the call does and why, or a plan's key points, and that is all the card shows: `v` brings up the whole request. `y` allows it, and approves a plan in Claude's own menu too. |
-| [**Flagged actions**](https://nodo-labs-uk.github.io/attention-queue/cards/flagged.html) | Merges, pushes to main, force pushes and comments posted as you wait for a yes, in every mode. |
+| [**Flagged actions**](https://nodo-labs-uk.github.io/attention-queue/cards/flagged.html) | Merges, pushes to main, force pushes and comments posted as you wait for a yes, in every mode. A push or merge to main that you have just approved is not asked about again. |
 | [**Questions and your move**](https://nodo-labs-uk.github.io/attention-queue/cards/question.html) | Every finished turn becomes a card, so you never go hunting through tabs. `a` approves, `d` stops for now, `Enter` replies, `T` sums up the turn, `c` copies a link or a command from it, `Space` leaves it for later. |
 
 ### Ask without getting in the way
