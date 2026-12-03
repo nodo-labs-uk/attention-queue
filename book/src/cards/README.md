@@ -14,7 +14,6 @@ Each kind of card has its own keys. These keys work on every card:
 | `N` | a [new Claude session](../new-sessions.md) in this project |
 | `O` | open a [workspace](../new-sessions.md#workspaces) |
 | `M` | next [mode](../modes.md) for this project |
-| `t` | next theme |
 | `F1` `F2` `F3` | help, the tour, the keys row |
 | `Q` | quit aq |
 

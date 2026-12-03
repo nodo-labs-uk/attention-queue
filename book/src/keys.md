@@ -11,7 +11,6 @@ This is the same list as aq's help page (`F1`).
 | `F3` | show or hide the keys row |
 | `F4` | settings: `j` `k` pick a setting, `h` `l` choose its value, which is saved at once; `Enter` types a number |
 | `M` | next mode for this project |
-| `t` | next theme |
 | `Ctrl-Q` | close any window or popup; `Esc` closes aq's own windows too |
 | `Q` | quit aq |
 | `b` | ask the session a side question with `/btw`; only the answer shows (on a step card, `b` moves back a word) |

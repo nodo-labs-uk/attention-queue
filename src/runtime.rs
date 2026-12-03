@@ -2330,9 +2330,9 @@ mod tests {
         on_ipc(&mut app, ev, &workers, &mut waiting, &mut loading).unwrap();
         let (ev, mut edit) = ipc_event(2, pre_tool_req("/w/step", "/w/step/a.rs"));
         on_ipc(&mut app, ev, &workers, &mut waiting, &mut loading).unwrap();
-        // `t` saves the config, which needs the worker.
-        let t = KeyEvent::from(KeyCode::Char('t'));
-        let msg = Msg::Key(t, std::time::Instant::now());
+        // F3 saves the config, which needs the worker.
+        let f3 = KeyEvent::from(KeyCode::F(3));
+        let msg = Msg::Key(f3, std::time::Instant::now());
         assert_eq!(
             on_msg(&mut app, msg, &workers, &mut waiting, &mut loading),
             Err(WorkerGone)

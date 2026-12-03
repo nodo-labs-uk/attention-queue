@@ -179,7 +179,6 @@ pub const PAGES: &[Page] = &[
             "key:R\treview a GitHub PR, and merge it once approved",
             "key:drag\tselect text; letting go copies it",
             "key:2 clicks\tcopy the word; a third click copies the line",
-            "key:t\tnext theme",
             "key:F1 F4\tevery key, and the settings",
             "",
             "That's it. F2 shows this tour again.",

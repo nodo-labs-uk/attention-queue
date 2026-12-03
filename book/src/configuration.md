@@ -10,7 +10,7 @@ You rarely need to edit these by hand: aq writes them as you use it.
 
 | Setting | What it holds | Changed with |
 |---|---|---|
-| `theme` | the theme's name | `t`, `F4` |
+| `theme` | the theme's name | `F4` |
 | `modes` | each project's mode | `M` |
 | `hide_files` | whether review cards hide the file list | `f`, `F4` |
 | `show_keys` | whether the keys row shows | `F3`, `F4` |
@@ -27,7 +27,7 @@ You rarely need to edit these by hand: aq writes them as you use it.
 
 ## Themes
 
-aq has five themes built in: tokyo-night, catppuccin-mocha, gruvbox-dark, rose-pine-dawn and ghostty. `t` moves to the next one.
+aq has five themes built in: tokyo-night, catppuccin-mocha, gruvbox-dark, rose-pine-dawn and ghostty. `F4` chooses one.
 
 To add your own, put a `.toml` file in `~/.config/aq/themes/`. A theme with a built-in's name replaces it. Every colour is required:
 

@@ -2346,7 +2346,6 @@ impl App {
                 self.open_stash();
                 Vec::new()
             }
-            KeyCode::Char('t') => self.next_theme(),
             KeyCode::Char('M') => self.cycle_mode(),
             KeyCode::Char('f')
                 if self.overlay.is_none()
@@ -2486,13 +2485,6 @@ impl App {
             return Vec::new();
         }
         vec![Effect::QuickSession]
-    }
-
-    fn next_theme(&mut self) -> Vec<Effect> {
-        self.theme_idx = (self.theme_idx + 1) % self.themes.len();
-        self.config.theme = self.theme().name.clone();
-        self.set_status(format!("Theme: {}", self.config.theme));
-        vec![Effect::SaveConfig]
     }
 
     /// The next mode for the current card's project, or with no card the
@@ -3363,14 +3355,14 @@ pub(crate) mod tests {
     fn status_expires_five_seconds_after_first_tick() {
         let mut a = app();
         let t0 = Instant::now();
-        a.update(key('t'));
+        a.set_status("Saved");
         a.update(Msg::Tick(t0));
         a.update(Msg::Tick(t0 + Duration::from_millis(4900)));
         assert!(a.status_text().is_some());
         a.update(Msg::Tick(t0 + Duration::from_secs(5)));
         assert_eq!(a.status_text(), None);
         // A new message starts its own five seconds.
-        a.update(key('t'));
+        a.set_status("Saved");
         a.update(Msg::Tick(t0 + Duration::from_secs(9)));
         assert!(a.status_text().is_some());
         a.update(Msg::Tick(t0 + Duration::from_secs(14)));
@@ -3399,14 +3391,6 @@ pub(crate) mod tests {
                 decision: HookReply::NoDecision,
             }]
         );
-    }
-
-    #[test]
-    fn theme_key_cycles_and_saves() {
-        let mut a = app();
-        assert_eq!(a.update(key('t')), [Effect::SaveConfig]);
-        assert_eq!(a.theme().name, "catppuccin-mocha");
-        assert_eq!(a.config.theme, "catppuccin-mocha");
     }
 
     #[test]

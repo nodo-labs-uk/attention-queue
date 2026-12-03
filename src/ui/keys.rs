@@ -393,7 +393,7 @@ fn keys_here(app: &App) -> Vec<(&str, String)> {
         ]
         .into_iter()
         .chain(stashed(app))
-        .chain([("t", "theme".into()), ("Q", "quit".into())])
+        .chain([("Q", "quit".into())])
         .collect(),
         (
             None,
@@ -421,7 +421,6 @@ fn keys_here(app: &App) -> Vec<(&str, String)> {
         (None, None) => vec![
             ("N", "new session".into()),
             ("O", "workspace".into()),
-            ("t", "theme".into()),
             ("Q", "quit".into()),
         ],
     }
