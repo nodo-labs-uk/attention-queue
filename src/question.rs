@@ -21,6 +21,8 @@ pub struct QuestionCard {
     pub scroll: usize,
     /// Whether answering may lead to a flagged action.
     pub flag: FlagState,
+    /// What the reply leaves you to decide, answer or do, one at a time.
+    pub items: crate::items::Items,
 }
 
 /// How a piece of a question's text is drawn. Claude writes Markdown, so
@@ -359,9 +361,13 @@ impl App {
                 text,
                 scroll: 0,
                 flag: FlagState::None,
+                items: Default::default(),
             }),
         });
-        self.check_question(self.next_card_id, Some(session_id))
+        let id = self.next_card_id;
+        let mut effects = self.check_question(id, Some(session_id));
+        effects.extend(self.list_items(id));
+        effects
     }
 
     /// What `agent` asked at the end of its turn, while that is unanswered.
@@ -403,6 +409,9 @@ impl App {
         let (id, agent) = (card.id, card.agent.clone());
         let page = self.screen.map_or(10, |(_, h)| (h as usize / 2).max(1));
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        if let Some(effects) = self.on_items_key(key) {
+            return effects;
+        }
         match key.code {
             KeyCode::Char('a' | 'y') if !ctrl => {
                 if !self
@@ -547,11 +556,15 @@ mod tests {
             text: text.into(),
             at: SystemTime::now(),
         });
-        // A question that mentions an action is only checked for a flag.
+        // A question that mentions an action is checked for a flag, and a
+        // long one is sent to Haiku for its items.
         assert!(
             effects.iter().all(|e| matches!(
                 e,
-                Effect::Llm(job) if matches!(job.kind, crate::llm::JobKind::FlagQuestion { .. })
+                Effect::Llm(job) if matches!(
+                    job.kind,
+                    crate::llm::JobKind::FlagQuestion { .. } | crate::llm::JobKind::Items
+                )
             )),
             "{effects:?}"
         );
@@ -707,6 +720,7 @@ mod tests {
             text: text.into(),
             scroll: 0,
             flag: Default::default(),
+            items: Default::default(),
         };
         assert!(
             pick(
@@ -957,6 +971,7 @@ mod tests {
                 .into(),
             scroll: 0,
             flag: Default::default(),
+            items: Default::default(),
         };
         let rows = q.rows(20);
         let text = |r: &super::Row| r.iter().map(|(_, t)| t.as_str()).collect::<String>();

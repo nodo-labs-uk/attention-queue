@@ -321,6 +321,17 @@ fn keys_here(app: &App) -> Vec<(&str, String)> {
         (
             None,
             Some(Card {
+                kind:
+                    CardKind::Question(crate::question::QuestionCard {
+                        items: crate::items::Items::Ready(list),
+                        ..
+                    }),
+                ..
+            }),
+        ) if !list.full => super::question::item_keys(list),
+        (
+            None,
+            Some(Card {
                 kind: CardKind::Question(qc),
                 ..
             }),

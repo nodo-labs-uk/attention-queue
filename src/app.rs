@@ -2058,6 +2058,10 @@ impl App {
             Msg::Llm(ev) if matches!(ev.kind, crate::llm::JobKind::FlagQuestion { .. }) => {
                 self.on_flag_question_llm(ev)
             }
+            Msg::Llm(ev) if ev.kind == crate::llm::JobKind::Items => {
+                self.on_items(ev);
+                Vec::new()
+            }
             Msg::Llm(ev) => self.on_llm(ev),
             Msg::QuizDiff {
                 checkout,
@@ -3500,6 +3504,7 @@ pub(crate) mod tests {
                 text: "ok?".into(),
                 scroll: 0,
                 flag: Default::default(),
+                items: Default::default(),
             }),
             20,
         ));
