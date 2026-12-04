@@ -12,7 +12,7 @@ use clap::{Parser, Subcommand};
 #[command(
     name = "aq",
     version,
-    about = "Attention queue for Claude Code agents in tmux"
+    about = "Session manager and review panel for coding agents in tmux"
 )]
 struct Cli {
     #[command(subcommand)]
