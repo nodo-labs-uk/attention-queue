@@ -370,14 +370,28 @@ fn links(line: &str) -> Vec<(usize, String)> {
     found
 }
 
-/// Each text between two backticks in `line`, with where it ends.
+/// Words that put a sample after them, such as "like `ABCD-1234`".
+const EXAMPLE_WORDS: [&str; 6] = ["like", "e.g.", "eg", "such as", "for example", "say"];
+
+/// Each text between two backticks in `line`, with where it ends. A
+/// sample, such as "like `ABCD-1234`", is left out.
 fn spans(line: &str) -> Vec<(usize, String)> {
     let parts: Vec<&str> = line.split('`').collect();
     let mut found = Vec::new();
     let mut end = 0;
     for (i, part) in parts.iter().enumerate() {
         end += part.len() + 1;
-        if i % 2 == 1 && i + 1 < parts.len() && !part.trim().is_empty() {
+        let sample = i > 0 && {
+            let before = parts[i - 1]
+                .trim_end_matches(|c: char| c.is_whitespace() || matches!(c, ',' | ':' | '('))
+                .to_lowercase();
+            EXAMPLE_WORDS.iter().any(|w| {
+                before
+                    .strip_suffix(w)
+                    .is_some_and(|rest| !rest.ends_with(|c: char| c.is_alphanumeric()))
+            })
+        };
+        if i % 2 == 1 && i + 1 < parts.len() && !part.trim().is_empty() && !sample {
             found.push((end, part.trim().to_string()));
         }
     }
@@ -466,5 +480,17 @@ mod tests {
             ]
         );
         assert!(text("Merged #112.").is_empty(), "no repo, no link");
+    }
+
+    #[test]
+    fn a_sample_after_like_or_such_as_is_left_out() {
+        assert_eq!(
+            text(
+                "Eight characters, like `ABCD-1234`, or e.g. `WXYZ-9876`.\n\
+                 Commands such as `git push` are held. Your code is `QRST-5678`.\n\
+                 Unlike `JKLM-4321` this one counts."
+            ),
+            ["QRST-5678", "JKLM-4321"]
+        );
     }
 }
