@@ -30,6 +30,8 @@ When both kinds apply, such as merging an outsider's PR into main, the card show
 
 If your latest prompt to the session approved its work, a `MAIN BRANCH` push or merge in your own repo gets no card, so you are not asked twice. An approval is a whole prompt such as `Approved, carry on.` (what `a` sends), `go ahead`, `yes`, `merge it`, `ship it` or `lgtm`, in any case. The call still goes through Claude Code's own permission rules, and the log marks it `approved`.
 
+aq stops holding the call, but Claude Code can still ask about it under its own rules. `aq setup` offers to add `Bash(git push:*)` and `Bash(gh pr merge:*)` to Claude Code's allow list, so aq's check is the only one that asks. It asks separately, defaults to no, and `--yes` leaves it out. While aq runs, it still holds force pushes, pushes and merges to main, and other people's PRs. When aq is not running, nothing asks about any push or merge.
+
 The card still comes if the same command also does anything else that is flagged, such as a force push, a branch delete or a merge of someone else's PR. Any later prompt that is not an approval, such as `wait, not yet`, ends the approval.
 
 ## Which calls are checked
