@@ -1,5 +1,5 @@
 [book]
-title = "aq: an attention queue for Claude Code"
+title = "aq: a session manager and review panel for coding agents"
 authors = ["Nodo Labs"]
 language = "en"
 src = "src"

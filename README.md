@@ -1,7 +1,7 @@
-<h1 align="center"><img src="docs/media/banner.svg" width="640" alt="aq: an attention queue for coding agents"></h1>
+<h1 align="center"><img src="docs/media/banner.svg" width="640" alt="aq: a session manager and review panel for coding agents"></h1>
 
-<p align="center"><b>Every Claude Code, Codex and Antigravity session that needs you, in one queue in your terminal.</b><br>
-Diffs to review, edits to allow, permission prompts and questions, one card at a time.</p>
+<p align="center"><b>An opinionated TUI session manager and review panel for coding agents.</b><br>
+Claude Code, Codex and Antigravity sessions on any model, in one terminal. aq brings you only the decisions that matter, and each takes one key.</p>
 
 <p align="center">
   <a href="https://github.com/nodo-labs-uk/attention-queue/releases/latest"><img src="https://img.shields.io/github/v/release/nodo-labs-uk/attention-queue?label=release&color=7aa2f7" alt="Latest release"></a>
@@ -21,7 +21,11 @@ Diffs to review, edits to allow, permission prompts and questions, one card at a
   <a href="https://nodo-labs-uk.github.io/attention-queue/">Documentation</a>
 </p>
 
-I run several coding agents in tmux and kept losing track of which one was waiting on me. aq watches all of them and puts whatever needs me in one queue, shown one card at a time. A card that comes in while I'm on another waits its turn, so nothing takes the screen from under me.
+With aq you run your agent sessions and review their work from one place. aq works with Claude Code, Codex and Antigravity, which all join through hooks, and with any model that they run.
+
+aq manages your attention. Routine work carries on without you, and only the decisions that need you reach the queue, one card at a time. Each card moves its session on with a single key: allow, approve, reply, or send back review comments. A card that comes in while you are on another waits its turn, so nothing takes the screen from under you.
+
+You choose how involved to be, project by project: review each finished turn like a PR, approve each edit before it lands, get quizzed on the change, or check nothing at all. Around that are smaller tools: a one-line summary of every permission prompt, `T` to sum up a turn, `W` to say where a session is up to, and `F` to hand the work to another agent.
 
 ![Three sessions at work: a permission prompt is allowed, a finished turn is reviewed and the comment sent back, a question is answered, W says where a session is up to, and F hands a session to Codex in its own worktree, all from aq](docs/media/hero.svg)
 

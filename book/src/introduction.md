@@ -1,8 +1,8 @@
 # aq
 
-![aq: an attention queue for coding agents](media/banner.svg)
+![aq: a session manager and review panel for coding agents](media/banner.svg)
 
-aq is a terminal app for people who run several coding agents in tmux: Claude Code, Codex and Antigravity. It watches every session and puts whatever needs you in one queue, shown one card at a time:
+aq is an opinionated terminal session manager and review panel for people who run several coding agents in tmux. It works with Claude Code, Codex and Antigravity, which it has hooks for, and with any model that they run. aq manages your attention. Routine work carries on, and only the decisions that need you reach the queue. The queue shows one card at a time, and you answer each card with a single key:
 
 - a diff to review when a session finishes its turn,
 - an edit to allow before it is applied,
@@ -28,7 +28,8 @@ Sessions of the Codex CLI and the Antigravity CLI join the same queue through ho
 
 ## Design principles
 
-- **Your attention is the bottleneck.** The work comes to you in one queue, so you never cycle through windows to find the session that is waiting.
+- **Your attention is the bottleneck.** The work comes to you in one queue, so you never cycle through windows to find the session that is waiting. Only decisions reach it, and each one takes a single key.
+- **As involved as you want.** For each project, you choose to review every turn, approve every edit, get quizzed, or check nothing.
 - **An easy review loop.** Comment on a line or a range of a diff, and send the comments to the session as one message, like a pull request review. The review is inspired by [tuicr](https://tuicr.dev/).
 - **Checking to suit the project.** Each project has its own [mode](modes.md): review, step by step, quiz or vibe.
 - **Ask without interrupting.** Side questions go to a fork, so a session's context holds only its own work.
