@@ -1193,7 +1193,7 @@ mod tests {
             text.contains("▌▌ SOMEONE ELSE  nodo-labs-uk/socratui PR #5"),
             "{text}"
         );
-        assert!(text.contains(&format!("Conflict  {ASKED}")), "{text}");
+        assert!(text.contains(&format!("Wait  {ASKED}")), "{text}");
         assert!(text.contains("How should I merge PR #5?"), "{text}");
         assert!(!text.contains("Checking whether"), "{text}");
     }

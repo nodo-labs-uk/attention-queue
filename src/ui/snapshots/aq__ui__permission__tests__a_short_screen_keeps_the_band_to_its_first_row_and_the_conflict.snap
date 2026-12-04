@@ -7,7 +7,7 @@ expression: text
 "   ▌▌ SOMEONE ELSE  nodo-labs-uk/socratui PR #5 by Timon…   "
 "        Who  Timonsc opened this PR from their fork         "
 "    Happens  merges PR #5 into main…                        "
-"   Conflict  you requested changes on 17 Nov; no commits…   "
+"       Wait  you requested changes on 17 Nov; no commits…   "
 "                                                            "
 "    Bash                                                    "
 "    gh pr merge 5 --squash                                  "
