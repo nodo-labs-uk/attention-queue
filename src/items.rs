@@ -55,7 +55,7 @@ impl ItemKind {
         match self {
             ItemKind::Decision => "Decision",
             ItemKind::Question => "Question",
-            ItemKind::Action => "For you to do",
+            ItemKind::Action => "To do",
         }
     }
 
@@ -229,8 +229,10 @@ impl App {
         let back = |l: &mut ItemList| l.at = l.at.saturating_sub(1);
         let on = |l: &mut ItemList| l.at = (l.at + 1).min(l.items.len());
         match key.code {
-            KeyCode::Left | KeyCode::Char('h') => self.with_list(id, back),
-            KeyCode::Right | KeyCode::Char('l' | 's') => self.with_list(id, on),
+            KeyCode::Up | KeyCode::Left | KeyCode::Char('k' | 'h') => self.with_list(id, back),
+            KeyCode::Down | KeyCode::Right | KeyCode::Char('j' | 'l' | 's') => {
+                self.with_list(id, on)
+            }
             KeyCode::Enter if checking => {
                 if !self.settled(id) {
                     self.too_quick("question");
@@ -372,11 +374,12 @@ mod tests {
         a.update(key('y'));
         let Items::Ready(l) = list(&a) else { panic!() };
         assert!(l.checking());
-        // Back to the question, and on again: its answer stays.
-        a.update(key('h'));
-        a.update(key('h'));
-        a.update(key('s'));
-        a.update(key('s'));
+        // Back to the question with k, and on again with j: its answer stays.
+        a.update(key('k'));
+        a.update(key('k'));
+        assert!(matches!(list(&a), Items::Ready(l) if l.at == 1));
+        a.update(key('j'));
+        a.update(key('j'));
         let fx = press(&mut a, KeyCode::Enter);
         let [Effect::Send { text, .. }] = &fx[..] else {
             panic!("{fx:?}")
@@ -438,13 +441,14 @@ mod tests {
     }
 
     #[test]
-    fn the_card_shows_one_item_with_all_of_them_below() {
+    fn each_item_fills_the_card_with_a_mark_for_each() {
         let mut a = app();
         said(&mut a, REPLY);
         haiku(&mut a, three());
         a.update(key('1'));
         let screen = crate::ui::tests::render(&a, 100, 24);
-        assert!(screen.contains("2 of 3 · Question"), "{screen}");
+        assert!(screen.contains("Question 2 of 3   ✓ ● ○"), "{screen}");
+        assert!(!screen.contains("Merge the tidy-up"), "only the item on screen: {screen}");
         insta::assert_snapshot!(screen);
     }
 }

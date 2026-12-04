@@ -67,7 +67,7 @@ pub fn item_keys(list: &ItemList) -> Vec<(&'static str, String)> {
     let Some(item) = list.items.get(list.at) else {
         return vec![
             ("Enter", "send".into()),
-            ("←", "back".into()),
+            ("k", "back".into()),
             ("v", "whole reply".into()),
             ("d", "done for now".into()),
         ];
@@ -89,15 +89,16 @@ pub fn item_keys(list: &ItemList) -> Vec<(&'static str, String)> {
         ("y", yes.to_string()),
         ("n", no.into()),
         ("Enter", "own words".into()),
-        ("s", "skip".into()),
-        ("←", "back".into()),
+        ("j/k", "next/back".into()),
         ("v", "whole reply".into()),
         ("d", "done for now".into()),
     ]);
     keys
 }
 
-/// A card's items, one at a time, with all of them and your answers below.
+/// A card's items as cards of their own, one at a time: the item fills
+/// the card, with a row of marks for where you are. After the last, the
+/// answers are listed to check before they are sent.
 fn render_items(frame: &mut Frame, area: Rect, app: &App, card: &Card, list: &ItemList) {
     let t = app.theme();
     let bold = Style::new().fg(t.fg).add_modifier(Modifier::BOLD);
@@ -105,11 +106,21 @@ fn render_items(frame: &mut Frame, area: Rect, app: &App, card: &Card, list: &It
     let acc = Style::new().fg(t.acc).add_modifier(Modifier::BOLD);
     let n = list.items.len();
     let title = match list.items.get(list.at) {
-        Some(item) => format!("{} of {n} · {}", list.at + 1, item.kind.name()),
-        None => format!("Check your {n} answers, then Enter sends them"),
+        Some(item) => format!("{} {} of {n}", item.kind.name(), list.at + 1),
+        None => format!("Your {n} answers: Enter sends them"),
     };
+    // Where you are: a mark for each item, answered or not.
+    let mut marks = vec![Span::styled(format!("{title}   "), acc)];
+    for (i, answer) in list.answers.iter().enumerate() {
+        let (mark, style) = match (i == list.at, answer) {
+            (true, _) => ("●", acc),
+            (false, Some(_)) => ("✓", Style::new().fg(t.key)),
+            (false, None) => ("○", dim),
+        };
+        marks.push(Span::styled(format!("{mark} "), style));
+    }
     let head = vec![
-        Line::styled(title, acc),
+        Line::from(marks),
         Line::from(vec![
             Span::styled(project_name(&card.checkout), bold),
             Span::styled(format!("  window {}", window_of(app, card)), dim),
@@ -118,36 +129,31 @@ fn render_items(frame: &mut Frame, area: Rect, app: &App, card: &Card, list: &It
     let [head_area, body, _, keys] = crate::permission::areas(area);
     frame.render_widget(Paragraph::new(head), head_area);
     let mut lines = Vec::new();
-    if let Some(item) = list.items.get(list.at) {
-        lines.push(Line::styled(item.text.clone(), bold));
-        lines.push(Line::raw(""));
-        for (i, option) in item.options.iter().enumerate() {
-            lines.push(Line::from(vec![
-                Span::styled(format!("  {}  ", i + 1), Style::new().fg(t.key)),
-                Span::styled(option.clone(), Style::new().fg(t.fg)),
-            ]));
-        }
-        if !item.options.is_empty() {
+    match list.items.get(list.at) {
+        Some(item) => {
+            lines.push(Line::styled(item.text.clone(), bold));
             lines.push(Line::raw(""));
+            for (i, option) in item.options.iter().enumerate() {
+                lines.push(Line::from(vec![
+                    Span::styled(format!("  {}  ", i + 1), Style::new().fg(t.key)),
+                    Span::styled(option.clone(), Style::new().fg(t.fg)),
+                ]));
+                lines.push(Line::raw(""));
+            }
+            if let Some(answer) = &list.answers[list.at] {
+                lines.push(Line::from(vec![
+                    Span::styled("Your answer: ", dim),
+                    Span::styled(answer.clone(), Style::new().fg(t.key)),
+                ]));
+            }
         }
-    }
-    for (i, (item, answer)) in list.items.iter().zip(&list.answers).enumerate() {
-        let here = i == list.at;
-        let mark = match (here, answer) {
-            (true, _) => "▸",
-            (false, Some(_)) => "✓",
-            (false, None) => "·",
-        };
-        let style = if here { bold } else { Style::new().fg(t.fg) };
-        lines.push(Line::from(vec![
-            Span::styled(format!("{mark} {}. ", i + 1), style),
-            Span::styled(item.text.clone(), style),
-        ]));
-        let said = answer
-            .as_deref()
-            .unwrap_or(if list.checking() { "no answer yet" } else { "" });
-        if !said.is_empty() {
-            lines.push(Line::styled(format!("     {said}"), Style::new().fg(t.key)));
+        None => {
+            for (i, (item, answer)) in list.items.iter().zip(&list.answers).enumerate() {
+                lines.push(Line::styled(format!("{}. {}", i + 1, item.text), bold));
+                let said = answer.as_deref().unwrap_or("No answer yet.");
+                lines.push(Line::styled(format!("   {said}"), Style::new().fg(t.key)));
+                lines.push(Line::raw(""));
+            }
         }
     }
     frame.render_widget(
