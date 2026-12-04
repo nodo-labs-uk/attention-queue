@@ -149,6 +149,10 @@ When a session ends its turn by asking you something (to approve a
 draft, to choose between two ways), its message becomes a card. A turn
 that asks nothing becomes a Your move card with the same keys, except
 in vibe mode.
+  A reply that leaves you two or more things to decide, answer or do
+  shows them one at a time (Haiku lists them): 1-9 pick, y/n yes or
+  no (done or not yet), Enter own words, s skip, ← back, v whole
+  reply; after the last, Enter sends your answers as one message.
   a  approve (sends: Approved, carry on.)   Enter  reply in your own words;
      Claude's suggestion shows in lighter text, Tab or Ctrl-F fills it in
      a is there only when it asks for a go-ahead or names its pick

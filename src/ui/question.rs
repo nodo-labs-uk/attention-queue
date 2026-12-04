@@ -9,6 +9,7 @@ use ratatui::widgets::Paragraph;
 
 use super::window_of;
 use crate::app::{App, project_name};
+use crate::items::{ItemKind, ItemList, Items};
 use crate::model::Card;
 use crate::question::{Kind, QuestionCard};
 use crate::tell::{TellCard, tell_name};
@@ -26,6 +27,11 @@ pub const TELL_KEYS: [(&str, &str); 8] = [
 ];
 
 pub fn render(frame: &mut Frame, area: Rect, app: &App, card: &Card, qc: &QuestionCard) {
+    if let Items::Ready(list) = &qc.items
+        && !list.full
+    {
+        return render_items(frame, area, app, card, list);
+    }
     let approve = qc.approvable().then_some(("a", "approve"));
     let keys: Vec<(&str, &str)> = approve
         .into_iter()
@@ -41,13 +47,118 @@ pub fn render(frame: &mut Frame, area: Rect, app: &App, card: &Card, qc: &Questi
             ("b", "/btw"),
         ])
         .collect();
-    let asking = format!("{} is asking", app.agent_kind(&card.agent).name());
-    let title = if qc.asks() {
-        asking.as_str()
+    let mut keys = keys;
+    if matches!(qc.items, Items::Ready(_)) {
+        keys.insert(0, ("v", "back to the list"));
+    }
+    let mut title = if qc.asks() {
+        format!("{} is asking", app.agent_kind(&card.agent).name())
     } else {
-        "Your move: it finished its turn"
+        "Your move: it finished its turn".to_string()
     };
-    render_text(frame, area, app, card, qc, title, &keys);
+    if qc.items == Items::Listing {
+        title.push_str(" · listing what needs you…");
+    }
+    render_text(frame, area, app, card, qc, &title, &keys);
+}
+
+/// The keys of a card showing its items, for the item on screen.
+pub fn item_keys(list: &ItemList) -> Vec<(&'static str, String)> {
+    let Some(item) = list.items.get(list.at) else {
+        return vec![
+            ("Enter", "send".into()),
+            ("←", "back".into()),
+            ("v", "whole reply".into()),
+            ("d", "done for now".into()),
+        ];
+    };
+    let (yes, no) = match item.kind {
+        ItemKind::Action => ("done", "not yet"),
+        _ => ("yes", "no"),
+    };
+    let mut keys = Vec::new();
+    match item.options.len() {
+        0 => {}
+        1 => keys.push(("1", "pick".to_string())),
+        _ => keys.push((
+            ["1-2", "1-3", "1-4", "1-5", "1-6", "1-7", "1-8", "1-9"][item.options.len().min(9) - 2],
+            "pick".into(),
+        )),
+    }
+    keys.extend([
+        ("y", yes.to_string()),
+        ("n", no.into()),
+        ("Enter", "own words".into()),
+        ("s", "skip".into()),
+        ("←", "back".into()),
+        ("v", "whole reply".into()),
+        ("d", "done for now".into()),
+    ]);
+    keys
+}
+
+/// A card's items, one at a time, with all of them and your answers below.
+fn render_items(frame: &mut Frame, area: Rect, app: &App, card: &Card, list: &ItemList) {
+    let t = app.theme();
+    let bold = Style::new().fg(t.fg).add_modifier(Modifier::BOLD);
+    let dim = Style::new().fg(t.dim);
+    let acc = Style::new().fg(t.acc).add_modifier(Modifier::BOLD);
+    let n = list.items.len();
+    let title = match list.items.get(list.at) {
+        Some(item) => format!("{} of {n} · {}", list.at + 1, item.kind.name()),
+        None => format!("Check your {n} answers, then Enter sends them"),
+    };
+    let head = vec![
+        Line::styled(title, acc),
+        Line::from(vec![
+            Span::styled(project_name(&card.checkout), bold),
+            Span::styled(format!("  window {}", window_of(app, card)), dim),
+        ]),
+    ];
+    let [head_area, body, _, keys] = crate::permission::areas(area);
+    frame.render_widget(Paragraph::new(head), head_area);
+    let mut lines = Vec::new();
+    if let Some(item) = list.items.get(list.at) {
+        lines.push(Line::styled(item.text.clone(), bold));
+        lines.push(Line::raw(""));
+        for (i, option) in item.options.iter().enumerate() {
+            lines.push(Line::from(vec![
+                Span::styled(format!("  {}  ", i + 1), Style::new().fg(t.key)),
+                Span::styled(option.clone(), Style::new().fg(t.fg)),
+            ]));
+        }
+        if !item.options.is_empty() {
+            lines.push(Line::raw(""));
+        }
+    }
+    for (i, (item, answer)) in list.items.iter().zip(&list.answers).enumerate() {
+        let here = i == list.at;
+        let mark = match (here, answer) {
+            (true, _) => "▸",
+            (false, Some(_)) => "✓",
+            (false, None) => "·",
+        };
+        let style = if here { bold } else { Style::new().fg(t.fg) };
+        lines.push(Line::from(vec![
+            Span::styled(format!("{mark} {}. ", i + 1), style),
+            Span::styled(item.text.clone(), style),
+        ]));
+        let said = answer
+            .as_deref()
+            .unwrap_or(if list.checking() { "no answer yet" } else { "" });
+        if !said.is_empty() {
+            lines.push(Line::styled(format!("     {said}"), Style::new().fg(t.key)));
+        }
+    }
+    frame.render_widget(
+        Paragraph::new(lines).wrap(ratatui::widgets::Wrap { trim: false }),
+        body,
+    );
+    let mut spans = Vec::new();
+    for (k, label) in item_keys(list) {
+        spans.extend(super::keys::cap(k, &label, t));
+    }
+    frame.render_widget(Paragraph::new(Line::from(spans)), keys);
 }
 
 /// `S`: the stashed questions, one row each: where it came from and its
@@ -183,6 +294,7 @@ mod tests {
                 text: "PR #5 has changes requested.\n\nShall I fix it, then merge?".into(),
                 scroll: 0,
                 flag,
+                items: Default::default(),
             }),
             10,
         ));

@@ -146,6 +146,7 @@ impl App {
                     text: text.to_string(),
                     scroll: 0,
                     flag: Default::default(),
+                    items: Default::default(),
                 },
             }),
         });

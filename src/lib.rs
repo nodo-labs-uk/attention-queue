@@ -12,6 +12,7 @@ pub mod git;
 pub mod highlight;
 pub mod hook;
 pub mod ipc;
+pub mod items;
 pub mod llm;
 pub mod menu;
 pub mod model;

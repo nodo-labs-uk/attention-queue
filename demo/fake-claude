@@ -76,7 +76,10 @@ if args[:1] == ["agents"]:
 schema = args[args.index("--json-schema") + 1] if "--json-schema" in args else ""
 prompt = sys.stdin.read()
 time.sleep(2)
-if '"questions"' in schema:
+if '"items"' in schema:
+    # The demo's replies are short: nothing to list one at a time.
+    out = {"is_error": False, "structured_output": {"items": []}}
+elif '"questions"' in schema:
     out = {"is_error": False, "structured_output": QUIZ}
 elif '"verdict"' in schema:
     # The first try gets a leading question; the next is right.

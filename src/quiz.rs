@@ -600,7 +600,8 @@ impl App {
             JobKind::Ask { .. }
             | JobKind::Gist { .. }
             | JobKind::Flag { .. }
-            | JobKind::FlagQuestion { .. } => Vec::new(),
+            | JobKind::FlagQuestion { .. }
+            | JobKind::Items => Vec::new(),
             JobKind::Quiz => {
                 if qc.state != QuizState::Generating {
                     return Vec::new();

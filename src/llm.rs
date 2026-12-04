@@ -24,6 +24,7 @@ pub const QUIZ_SCHEMA: &str = include_str!("../schemas/quiz.json");
 pub const JUDGE_SCHEMA: &str = include_str!("../schemas/judge.json");
 pub const FLAG_SCHEMA: &str = include_str!("../schemas/flag.json");
 pub const FLAG_QUESTION_SCHEMA: &str = include_str!("../schemas/flag-question.json");
+pub const ITEMS_SCHEMA: &str = include_str!("../schemas/items.json");
 
 /// How long one `claude -p` call may take before it is killed.
 pub const TIMEOUT: Duration = Duration::from_secs(180);
@@ -52,6 +53,9 @@ pub enum JobKind {
     Flag { session_id: Option<String> },
     /// Judge a question card, as JSON, on the small model.
     FlagQuestion { session_id: Option<String> },
+    /// List what a question card's reply leaves you to decide, answer or
+    /// do, as JSON, on the small model.
+    Items,
 }
 
 impl JobKind {
@@ -62,7 +66,7 @@ impl JobKind {
             | JobKind::Gist { session_id }
             | JobKind::Flag { session_id }
             | JobKind::FlagQuestion { session_id } => session_id.as_deref(),
-            JobKind::Quiz | JobKind::Judge { .. } => None,
+            JobKind::Quiz | JobKind::Judge { .. } | JobKind::Items => None,
         }
     }
 
@@ -99,6 +103,7 @@ impl LlmJob {
             JobKind::Judge { .. } => Some(JUDGE_SCHEMA),
             JobKind::Flag { .. } => Some(FLAG_SCHEMA),
             JobKind::FlagQuestion { .. } => Some(FLAG_QUESTION_SCHEMA),
+            JobKind::Items => Some(ITEMS_SCHEMA),
             JobKind::Ask { .. } | JobKind::Gist { .. } => None,
         }
     }
@@ -112,13 +117,14 @@ impl LlmJob {
                 | JobKind::Flag { .. }
                 | JobKind::FlagQuestion { .. }
                 | JobKind::Ask { .. }
+                | JobKind::Items
         )
     }
 
     /// How long this job may run before it is killed.
     pub fn timeout(&self) -> Duration {
         match self.kind {
-            JobKind::Flag { .. } | JobKind::FlagQuestion { .. } => FLAG_TIMEOUT,
+            JobKind::Flag { .. } | JobKind::FlagQuestion { .. } | JobKind::Items => FLAG_TIMEOUT,
             _ => TIMEOUT,
         }
     }

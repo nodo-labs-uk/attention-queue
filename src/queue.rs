@@ -321,6 +321,7 @@ pub(crate) mod tests {
                 text: "Merge PR #5?".into(),
                 scroll: 0,
                 flag,
+                items: Default::default(),
             })
         };
         let flag = Flag {
