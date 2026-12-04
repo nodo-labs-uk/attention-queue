@@ -363,7 +363,7 @@ pub fn draw(frame: &mut Frame, app: &App, hl: &mut Highlighter) {
             );
         }
         Some(Overlay::NewSession(d)) => {
-            new_session::render(frame, body, d, app.starts.name(), t);
+            new_session::render(frame, body, d, t);
         }
         Some(Overlay::Workspace(d)) => workspace::render(frame, body, d, &app.config.workspaces, t),
         Some(Overlay::PrFinder(f)) => pr::render(frame, body, f, t),

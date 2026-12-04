@@ -11,7 +11,7 @@ Each kind of card has its own keys. These keys work on every card:
 | `T` | Haiku sums up the latest turn, with what you most need to know or decide first |
 | `!` | a [shell](../tools.md#shell) in a popup, in this project |
 | `E` | a [quick session](../tools.md#quick-session): a throwaway Claude in a popup |
-| `N` | a [new Claude session](../new-sessions.md) in this project |
+| `N` | a [new session](../new-sessions.md) in this project, of any agent |
 | `O` | open a [workspace](../new-sessions.md#workspaces) |
 | `M` | next [mode](../modes.md) for this project |
 | `F1` `F2` `F3` | help, the tour, the keys row |

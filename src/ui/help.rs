@@ -39,10 +39,11 @@ finished turn; the card on screen stays as it is.
   T    TL;DR: Haiku sums up the latest turn, what matters most first
   F    hand the session over to another agent: c Claude Code, x Codex,
        a Antigravity; it opens in a new window and this one keeps going
-  N    a new Claude session in this project, in a tmux window of its own
+  N    a new session in this project, in a tmux window of its own
        (with none open, in aq's folder); what you type is its first
-       prompt, and Tab gives it a git worktree of its own (claude
-       --worktree). Ctrl-O there picks another folder:
+       prompt. Ctrl-T in the box picks the agent (Claude Code, Codex,
+       Antigravity), and Tab gives it a git worktree of its own
+       (--worktree; not Antigravity). Ctrl-O there picks another folder:
        type a path (Tab completes, arrows choose a match), and one that
        is not there yet is made when the session starts. If Claude asks
        whether to trust the folder, aq asks you: y trusts it, n closes it,

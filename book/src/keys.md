@@ -19,7 +19,7 @@ This is the same list as aq's help page (`F1`).
 | `F` | hand the session over to another agent: `c` Claude Code, `x` Codex, `a` Antigravity |
 | `!` | this project's shell in a popup; it stays alive when the popup closes |
 | `E` | a quick, throwaway Claude session in a popup |
-| `N` | a new Claude session in this project |
+| `N` | a new session in this project; `Ctrl-T` in the box picks the agent |
 | `O` | open a workspace |
 | drag | select text; letting go copies it |
 | double-click, triple-click | copy the word, or the whole line |
