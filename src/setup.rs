@@ -256,6 +256,90 @@ pub fn run(
     Ok(out)
 }
 
+/// Claude Code rules that let it push and merge without asking itself, so
+/// aq's check of risky actions is the one that asks.
+pub const PUSH_RULES: [&str; 2] = ["Bash(git push:*)", "Bash(gh pr merge:*)"];
+
+/// Claude Code's settings `text` with each of `PUSH_RULES` that it lacks
+/// added to `permissions.allow`, and the rules added; `None` when it has
+/// them all.
+fn with_push_rules(text: &str, file: &Path) -> Result<Option<(Vec<&'static str>, Value)>> {
+    let mut merged: Value = if text.trim().is_empty() {
+        Value::Object(Map::new())
+    } else {
+        serde_json::from_str(text).with_context(|| format!("{} is not JSON", file.display()))?
+    };
+    let odd = || {
+        format!(
+            "the permissions in {} are not in the form aq knows",
+            file.display()
+        )
+    };
+    let allow = merged
+        .as_object_mut()
+        .with_context(odd)?
+        .entry("permissions")
+        .or_insert_with(|| Value::Object(Map::new()))
+        .as_object_mut()
+        .with_context(odd)?
+        .entry("allow")
+        .or_insert_with(|| Value::Array(Vec::new()))
+        .as_array_mut()
+        .with_context(odd)?;
+    let missing: Vec<&str> = PUSH_RULES
+        .into_iter()
+        .filter(|rule| !allow.iter().any(|r| r.as_str() == Some(rule)))
+        .collect();
+    allow.extend(missing.iter().map(|r| Value::from(*r)));
+    Ok((!missing.is_empty()).then_some((missing, merged)))
+}
+
+/// The second question of `aq setup`, for Claude Code only: whether to let
+/// it push and merge without its own prompt. It is asked with `confirm`
+/// and never assumed, so `--yes` leaves it out. Returns what to print.
+pub fn offer_push_rules(
+    home: &Path,
+    installed: impl Fn(&str) -> bool,
+    yes: bool,
+    confirm: impl FnOnce(&[String]) -> bool,
+) -> Result<Vec<String>> {
+    if yes || !installed(AgentKind::Claude.program()) {
+        return Ok(Vec::new());
+    }
+    let file = hooks_file(AgentKind::Claude, home);
+    let text = match std::fs::read_to_string(&file) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e).context(format!("reading {}", file.display())),
+    };
+    let Some((rules, merged)) = with_push_rules(&text, &file)? else {
+        return Ok(Vec::new());
+    };
+    let mut lines = vec![format!(
+        "Claude Code asks before each git push and gh pr merge, even one aq has let through. aq can add these rules to {}:",
+        file.display()
+    )];
+    lines.extend(rules.iter().map(|r| format!("  allow {r}")));
+    lines.push(
+        "While aq runs, it still holds force pushes, pushes and merges to main, and other people's PRs. \
+         When aq is not running, nothing asks about any push or merge."
+            .into(),
+    );
+    if !confirm(&lines) {
+        return Ok(vec![
+            "Claude Code keeps asking about pushes and merges.".into(),
+        ]);
+    }
+    let mut text = serde_json::to_string_pretty(&merged).context("writing the rules")?;
+    text.push('\n');
+    crate::config::write_atomic(&file, text.as_bytes())?;
+    Ok(vec![format!(
+        "Added {} to {}. Claude Code sessions pick them up when they restart.",
+        rules.join(" and "),
+        file.display()
+    )])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -382,5 +466,45 @@ mod tests {
         assert_eq!(out, ["aq's hooks are in place for every agent installed."]);
         // An agent that is not installed is left alone.
         assert!(!hooks_file(AgentKind::Claude, home.path()).exists());
+    }
+
+    #[test]
+    fn push_rules_are_offered_once_and_never_with_yes() {
+        let home = tempfile::tempdir().unwrap();
+        let file = hooks_file(AgentKind::Claude, home.path());
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(
+            &file,
+            r#"{"permissions": {"allow": ["Bash(ls:*)"]}, "model": "x"}"#,
+        )
+        .unwrap();
+        let claude = |p: &str| p == "claude";
+        assert!(
+            offer_push_rules(home.path(), claude, true, |_| panic!("asked"))
+                .unwrap()
+                .is_empty()
+        );
+        let no = offer_push_rules(home.path(), claude, false, |_| false).unwrap();
+        assert_eq!(no, ["Claude Code keeps asking about pushes and merges."]);
+        let mut asked = Vec::new();
+        offer_push_rules(home.path(), claude, false, |lines| {
+            asked = lines.to_vec();
+            true
+        })
+        .unwrap();
+        assert!(
+            asked.iter().any(|l| l.contains("nothing asks")),
+            "{asked:?}"
+        );
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(v["model"], "x");
+        assert_eq!(
+            v["permissions"]["allow"],
+            serde_json::json!(["Bash(ls:*)", "Bash(git push:*)", "Bash(gh pr merge:*)"])
+        );
+        let again = offer_push_rules(home.path(), claude, false, |_| panic!("asked again"));
+        assert!(again.unwrap().is_empty());
+        let none = offer_push_rules(home.path(), |_| false, false, |_| panic!("no Claude"));
+        assert!(none.unwrap().is_empty());
     }
 }

@@ -66,7 +66,7 @@ Then run `aq` in a tmux window. The tour starts on its own.
 
    or build it from source with `cargo install --path .`.
 
-2. Run `aq setup`. It shows the hooks it would add for each agent you have (Claude Code, Codex, Antigravity), asks before it writes, and keeps your old file beside the new one as `<file>.before-aq`. The tour's second page offers the same with `a`.
+2. Run `aq setup`. It shows the hooks it would add for each agent you have (Claude Code, Codex, Antigravity), asks before it writes, and keeps your old file beside the new one as `<file>.before-aq`. Then it offers, as a separate question, to let Claude Code run `git push` and `gh pr merge` without its own prompt, so only aq's check of risky actions asks. The tour's second page offers the same with `a`.
 
    To do it by hand for Claude Code instead, add the hooks from [`contrib/settings-hooks.json`](contrib/settings-hooks.json) to `~/.claude/settings.json`. Merge them into your existing `PreToolUse`, `PostToolUse` and `PermissionRequest` arrays. If you replace the arrays, your other hooks stop running. [Hooks](https://nodo-labs-uk.github.io/attention-queue/hooks.html) explains each one, and [Codex and Antigravity](https://nodo-labs-uk.github.io/attention-queue/agents.html) has their hooks.
 3. Restart agent sessions that were running before you added the hooks.

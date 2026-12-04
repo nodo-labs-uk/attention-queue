@@ -86,6 +86,10 @@ fn main() -> anyhow::Result<()> {
             };
             let out = aq::setup::run(home.as_ref(), aq::config::on_path, yes, ask)?;
             println!("{}", out.join("\n"));
+            let out = aq::setup::offer_push_rules(home.as_ref(), aq::config::on_path, yes, ask)?;
+            if !out.is_empty() {
+                println!("{}", out.join("\n"));
+            }
             Ok(())
         }
         Some(Command::Tell { to, message }) => {
