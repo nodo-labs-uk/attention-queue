@@ -15,7 +15,7 @@ A turn that ends without a question still waits for you, so its last message bec
 | `Enter` | reply in your own words; Claude's suggested next prompt shows in lighter text, and `Tab` or `Ctrl-F` fills it in |
 | `T` | [TL;DR](../tools.md#side-questions): Haiku sums up the session's latest turn |
 | `x` | stash the card |
-| `c` | copy every link and code on the card: web links, one-time codes such as `AB12-CD34`, commands in backticks (two words or more, starting with an installed program) and shell code blocks. A single word, a name or a file path in backticks is left out. With more than one, a list opens with all ticked: `Space` ticks or unticks and copies what is ticked, `Enter` copies only the row under the cursor |
+| `c` | copy every link and code on the card: web links, PR and issue numbers such as `#87` (as links into the session's GitHub repo), one-time codes such as `AB12-CD34`, commands in backticks (two words or more, starting with an installed program) and shell code blocks. A single word, a name or a file path in backticks is left out. With more than one, a list opens with all ticked: `Space` ticks or unticks and copies what is ticked, `Enter` copies only the row under the cursor |
 | `r` | [read it fast](../tools.md#fast-reading), a word at a time |
 | `g` | go to the session's window |
 | `j` `k` | scroll |

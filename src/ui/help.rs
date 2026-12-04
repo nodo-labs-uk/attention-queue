@@ -153,11 +153,11 @@ in vibe mode.
      a is there only when it asks for a go-ahead or names its pick
   d  done for now: closes the card and sends nothing
   x  stash the card      g  go to the session's window   j/k scroll
-  c  copy every link and code on the card (web links, one-time
-     codes, commands, shell code blocks), as on message, permission, choice and menu
-     cards. With more than one, a list opens, all ticked: Space ticks
-     or unticks and copies what is ticked, a ticks all or none, Enter
-     copies only the row it is on
+  c  copy every link and code on the card (web links, #123 as its
+     GitHub link, one-time codes, commands, shell code blocks), as on
+     message, permission, choice and menu cards. With more than one, a
+     list opens, all ticked: Space ticks or unticks and copies what is
+     ticked, a ticks all or none, Enter copies only the row it is on
   S  the stashed questions: Enter brings one back, x drops it
   r  read it fast, a word at a time: Space pauses, ↑/↓ or a typed
      number and Enter set the words a minute, ←/→ go back or on
