@@ -24,6 +24,8 @@ The command Claude last suggested is copied and typed in at the prompt, so `Ente
 
 ![Claude asks for a command that needs sudo; ! opens a shell with it typed in](media/shell.svg)
 
+Text you select with the mouse in the shell is copied to your own clipboard, as it is in aq, so you can paste a login code or a link in your browser. tmux alone would copy it only into the popup.
+
 ## Quick session
 
 `E` opens a new Claude session in a popup over aq, for a small job that has nothing to do with the work on screen, such as writing an email or looking something up. It runs in a folder of its own, away from your projects: `~/.local/share/aq/quick`, or `aq/quick` under `$XDG_DATA_HOME` if that is set. Every quick session uses the same folder, so Claude asks you to trust it only the first time.

@@ -674,12 +674,70 @@ fn show_session(view: &str, title: &str, look: &PopupLook) -> Result<()> {
         cmd.args(["-t", &pane]);
     }
     cmd.arg(format_literal(&attach));
-    let out = cmd.output().context("running tmux display-popup")?;
+    let client = std::env::var("TMUX_PANE")
+        .ok()
+        .and_then(|pane| display(&pane, "#{client_name}"));
+    let open = std::sync::atomic::AtomicBool::new(true);
+    let out = std::thread::scope(|s| {
+        if let Some(client) = &client {
+            s.spawn(|| forward_copies(&open, client, &[]));
+        }
+        let out = cmd.output();
+        open.store(false, std::sync::atomic::Ordering::Relaxed);
+        out
+    })
+    .context("running tmux display-popup")?;
     anyhow::ensure!(
         out.status.success(),
         "{}",
         String::from_utf8_lossy(&out.stderr).trim()
     );
+    Ok(())
+}
+
+/// While `open`, sends each copy made in a popup on to the clipboard of
+/// `client`, aq's own. A copy inside a popup reaches only the popup's
+/// tmux client, whose terminal is the popup and has no clipboard, so
+/// without this nothing selected in the shell could be pasted elsewhere.
+/// `server` as for `capture_pane`.
+fn forward_copies(open: &std::sync::atomic::AtomicBool, client: &str, server: &[&str]) {
+    let mut last = newest_buffer(server);
+    while open.load(std::sync::atomic::Ordering::Relaxed) {
+        std::thread::sleep(Duration::from_millis(250));
+        let now = newest_buffer(server);
+        if now != last
+            && let Some(name) = &now
+        {
+            let _ = forward_buffer(name, client, server);
+        }
+        last = now;
+    }
+}
+
+/// The name of tmux's newest paste buffer: tmux lists the newest first.
+fn newest_buffer(server: &[&str]) -> Option<String> {
+    let mut cmd = Command::new("tmux");
+    cmd.args(server)
+        .args(["list-buffers", "-F", "#{buffer_name}"]);
+    let (status, out, _) = super::run_for(cmd, "", TMUX_TIMEOUT).ok()?;
+    status
+        .success()
+        .then(|| out.lines().next().map(str::to_string))
+        .flatten()
+}
+
+/// Sends buffer `name` to the clipboard of `client`, keeping its name, so
+/// it does not count as a new copy.
+fn forward_buffer(name: &str, client: &str, server: &[&str]) -> Result<()> {
+    let mut show = Command::new("tmux");
+    show.args(server).args(["show-buffer", "-b", name]);
+    let (status, text, err) = super::run_for(show, "", TMUX_TIMEOUT)?;
+    anyhow::ensure!(status.success(), "{}", err.trim());
+    let mut load = Command::new("tmux");
+    load.args(server)
+        .args(["load-buffer", "-w", "-b", name, "-t", client, "-"]);
+    let (status, _, err) = super::run_for(load, &text, TMUX_TIMEOUT)?;
+    anyhow::ensure!(status.success(), "{}", err.trim());
     Ok(())
 }
 
@@ -2167,5 +2225,84 @@ mod tests {
     #[test]
     fn malformed_lines_are_skipped() {
         assert!(parse_list_panes("garbage\n\nmain|x|w|%1|1|c|/|\n").is_empty());
+    }
+
+    /// A copy made by a client inside a popup reaches the outer client's
+    /// terminal only once it is forwarded.
+    #[test]
+    fn a_copy_in_a_popup_is_forwarded_to_the_outer_clipboard() {
+        let dir = tempfile::tempdir().unwrap();
+        let socket = format!("aq-clip-{}", std::process::id());
+        let server = ["-L", socket.as_str(), "-f", "/dev/null"];
+        let tmux = |args: &[&str]| {
+            Command::new("tmux")
+                .env_remove("TMUX")
+                .args(server)
+                .args(args)
+                .output()
+                .unwrap()
+        };
+        tmux(&["new-session", "-d", "-s", "outer", "-x", "100", "-y", "30"]);
+        tmux(&["set", "-g", "set-clipboard", "on"]);
+        tmux(&["new-session", "-d", "-s", "inner"]);
+        let log = dir.path().join("outer.log");
+        let attach = format!("tmux -L {socket} -f /dev/null attach -t outer");
+        let mut outer = Command::new("script")
+            .env_remove("TMUX")
+            .env("TERM", "xterm-256color")
+            .args(["-qfc", &attach])
+            .arg(&log)
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let clients = |session: &str| {
+            let out = tmux(&["list-clients", "-F", "#{client_name} #{session_name}"]);
+            String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .find_map(|l| l.strip_suffix(&format!(" {session}")).map(str::to_string))
+        };
+        let wait = |session: &str| {
+            for _ in 0..50 {
+                if let Some(c) = clients(session) {
+                    return c;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            panic!("no client on {session}");
+        };
+        let client = wait("outer");
+        let inner = format!("TMUX= tmux -L {socket} -f /dev/null attach -t inner");
+        let popup = std::thread::spawn({
+            let socket = socket.clone();
+            let client = client.clone();
+            move || {
+                Command::new("tmux")
+                    .env_remove("TMUX")
+                    .args(["-L", &socket, "-f", "/dev/null"])
+                    .args(["display-popup", "-c", &client, "-E", &inner])
+                    .output()
+            }
+        });
+        let inner_client = wait("inner");
+        let open = std::sync::atomic::AtomicBool::new(true);
+        let marker = "PASTEME-4321";
+        std::thread::scope(|s| {
+            s.spawn(|| super::forward_copies(&open, &client, &server));
+            std::thread::sleep(Duration::from_millis(400));
+            // As a mouse selection in the popup's shell copies.
+            tmux(&["set-buffer", "-w", "-t", &inner_client, marker]);
+            std::thread::sleep(Duration::from_millis(800));
+            open.store(false, std::sync::atomic::Ordering::Relaxed);
+        });
+        tmux(&["kill-server"]);
+        let _ = popup.join();
+        let _ = outer.wait();
+        // The marker in base64, as OSC 52 carries it.
+        let sent = "UEFTVEVNRS00MzIx";
+        let seen = String::from_utf8_lossy(&std::fs::read(&log).unwrap()).into_owned();
+        assert!(
+            seen.contains(sent),
+            "the copy never reached the outer terminal"
+        );
     }
 }
