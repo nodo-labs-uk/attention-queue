@@ -3,6 +3,8 @@
 <p align="center"><b>An opinionated TUI session manager and review panel for coding agents.</b><br>
 Claude Code, Codex and Antigravity sessions on any model, in one terminal. aq brings you only the decisions that matter, and each takes one key.</p>
 
+<p align="center"><img src="docs/media/philosophy.gif" width="800" alt="Your brain is serial, your agents are not. Without aq, five agent sessions throw diffs, questions and permission prompts at you all at once and they pile up. With aq, they wait in one queue, routine work carries on, and each card reaches you on its own and is answered with one key."></p>
+
 <p align="center">
   <a href="https://github.com/nodo-labs-uk/attention-queue/releases/latest"><img src="https://img.shields.io/github/v/release/nodo-labs-uk/attention-queue?label=release&color=7aa2f7" alt="Latest release"></a>
   <a href="https://github.com/nodo-labs-uk/attention-queue/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/nodo-labs-uk/attention-queue/release.yml?label=build" alt="Build status"></a>

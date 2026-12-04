@@ -1,0 +1,368 @@
+<!doctype html>
+<!-- Why aq: many agent sessions pull at you at once; aq lines them up so
+     your serial brain takes one decision at a time. WebGL draws the
+     shapes, a 2D canvas on top the words. Everything is a pure function of
+     the time, so demo/record_philosophy.py can render exact frames.
+     Open it in a browser to watch it loop. -->
+<meta charset="utf-8">
+<title>aq: one decision at a time</title>
+<style>
+  html, body { margin: 0; background: #282c34; }
+  #stage { position: relative; width: 960px; height: 540px; margin: 0 auto; }
+  #stage canvas { position: absolute; inset: 0; }
+</style>
+<div id="stage">
+  <canvas id="gl" width="960" height="540"></canvas>
+  <canvas id="words" width="960" height="540"></canvas>
+</div>
+<script>
+"use strict";
+const W = 960, H = 540, LOOP = 12, FPS = 15;
+const FONT = "'JetBrains Mono','DejaVu Sans Mono',Menlo,Consolas,monospace";
+// The banner's colours.
+const C = {
+  bg: "#282c34", panel: "#21252b", line: "#3e4451", text: "#ffffff", dim: "#9099a6",
+  blue: "#81a2be", yellow: "#f0c674", red: "#cc6666", green: "#b5bd68", grey: "#5c6370",
+};
+function rgb(hex, a = 1) {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255, a];
+}
+
+// ---------- WebGL: rounded rectangles, drawn as one batch a frame ----------
+const gl = document.getElementById("gl").getContext("webgl", { preserveDrawingBuffer: true, antialias: true });
+const vs = `
+attribute vec2 pos; attribute vec2 local; attribute vec2 extent; attribute float radius;
+attribute vec4 fill; attribute float angle;
+varying vec2 vLocal; varying vec2 vHalf; varying float vRadius; varying vec4 vFill;
+uniform vec2 size;
+void main() {
+  vLocal = local; vHalf = extent; vRadius = radius; vFill = fill;
+  float c = cos(angle), s = sin(angle);
+  vec2 p = pos + vec2(c * local.x - s * local.y, s * local.x + c * local.y);
+  gl_Position = vec4(p / size * 2.0 - 1.0, 0.0, 1.0) * vec4(1.0, -1.0, 1.0, 1.0);
+}`;
+const fs = `
+precision mediump float;
+varying vec2 vLocal; varying vec2 vHalf; varying float vRadius; varying vec4 vFill;
+void main() {
+  vec2 q = abs(vLocal) - vHalf + vRadius;
+  float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - vRadius;
+  float a = clamp(0.5 - d, 0.0, 1.0);
+  gl_FragColor = vec4(vFill.rgb, vFill.a * a);
+}`;
+function shader(type, src) {
+  const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+const prog = gl.createProgram();
+gl.attachShader(prog, shader(gl.VERTEX_SHADER, vs));
+gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, fs));
+gl.linkProgram(prog); gl.useProgram(prog);
+gl.uniform2f(gl.getUniformLocation(prog, "size"), W, H);
+const FIELDS = [["pos", 2], ["local", 2], ["extent", 2], ["radius", 1], ["fill", 4], ["angle", 1]];
+const STRIDE = FIELDS.reduce((n, f) => n + f[1], 0);
+const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+{
+  let off = 0;
+  for (const [name, n] of FIELDS) {
+    const loc = gl.getAttribLocation(prog, name);
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, n, gl.FLOAT, false, STRIDE * 4, off * 4);
+    off += n;
+  }
+}
+gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+let verts = [];
+// A rectangle centred on (x, y), w by h, corner radius r, turned by angle.
+function rect(x, y, w, h, color, r = 4, angle = 0) {
+  const hw = w / 2, hh = h / 2, pad = 1.5;
+  const corners = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]];
+  for (const [sx, sy] of corners) {
+    verts.push(x, y, sx * (hw + pad), sy * (hh + pad), hw, hh, Math.min(r, hw, hh), ...color, angle);
+  }
+}
+// An outline: a filled rect with a smaller one of the background inside.
+function box(x, y, w, h, border, fill, r = 6, t = 1.5) {
+  rect(x, y, w, h, border, r);
+  rect(x, y, w - 2 * t, h - 2 * t, fill, Math.max(r - t, 0));
+}
+function line(x1, y1, x2, y2, color, width = 1.5) {
+  const dx = x2 - x1, dy = y2 - y1;
+  rect((x1 + x2) / 2, (y1 + y2) / 2, Math.hypot(dx, dy), width, color, 0, Math.atan2(dy, dx));
+}
+function flush() {
+  gl.viewport(0, 0, W, H);
+  const [r, g, b] = rgb(C.bg);
+  gl.clearColor(r, g, b, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STREAM_DRAW);
+  gl.drawArrays(gl.TRIANGLES, 0, verts.length / STRIDE);
+  verts = [];
+}
+
+// ---------- Words, on the 2D canvas above ----------
+const ctx = document.getElementById("words").getContext("2d");
+function text(s, x, y, color, size = 13, align = "left", weight = "normal", alpha = 1) {
+  ctx.globalAlpha = alpha;
+  ctx.font = `${weight} ${size}px ${FONT}`;
+  ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = "middle";
+  ctx.fillText(s, x, y);
+  ctx.globalAlpha = 1;
+}
+
+// ---------- The story, worked out once ----------
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const ease = (v) => { v = clamp(v); return v * v * (3 - 2 * v); };
+const lerp = (a, b, t) => a + (b - a) * t;
+function hash(i) { const s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+
+const SESSIONS = ["claude · api", "codex · web", "agy · docs", "claude · infra", "codex · cli"];
+// What a card holds: a diff to review, a question, a permission, or
+// routine news that needs nobody.
+const KINDS = {
+  diff: { color: C.blue, glyph: "±" },
+  ask: { color: C.yellow, glyph: "?" },
+  perm: { color: C.red, glyph: "!" },
+  routine: { color: C.grey, glyph: "·" },
+};
+const ORDER = ["diff", "ask", "routine", "perm", "diff", "routine", "ask", "diff",
+  "perm", "routine", "ask", "diff", "routine", "perm", "ask", "diff"];
+const KEYS = ["y", "1", "a", "y", "n", "2", "y", "a", "y", "1", "y", "a"];
+const TRAVEL = 0.7;
+const cards = ORDER.map((kind, i) => ({
+  kind, i,
+  session: [0, 3, 1, 4, 2, 0, 1, 3, 4, 2, 3, 0, 1, 4, 2, 3][i],
+  born: 0.25 + i * 0.5,
+}));
+
+// Without aq: each card lands somewhere around you and stays.
+const L = { x0: 20, x1: 470, chipX: 85, you: { x: 385, y: 278 } };
+// With aq: cards go into aq's lane, routine ones carry on, and the
+// front card comes to you, is answered with one key and is done.
+const R = { x0: 490, x1: 940, chipX: 555, gate: 690, head: 784, you: { x: 874, y: 278 } };
+const SLOT = 24, SERVE = 1.05;
+const chipY = (s) => 150 + s * 64;
+{
+  let free = 0;
+  for (const c of cards) {
+    c.atGate = c.born + TRAVEL;
+    if (c.kind === "routine") continue;
+    c.start = Math.max(c.atGate + 0.15, free);
+    c.end = c.start + SERVE;
+    free = c.end;
+  }
+  let n = 0;
+  for (const c of cards) if (c.kind !== "routine") c.key = KEYS[n++ % KEYS.length];
+}
+const served = cards.filter((c) => c.kind !== "routine");
+
+function chip(x, y, label, alpha = 1) {
+  box(x, y, 118, 28, rgb(C.line, alpha), rgb(C.panel, alpha), 6);
+  text(label, x, y, C.dim, 12, "center", "normal", alpha);
+}
+function card(x, y, kind, alpha = 1, angle = 0) {
+  rect(x, y, 22, 16, rgb(KINDS[kind].color, alpha), 3, angle);
+}
+function glyph(x, y, kind, alpha = 1) {
+  text(KINDS[kind].glyph, x, y + 1, C.bg, 12, "center", "bold", alpha);
+}
+// You: a brain seen from the side, facing left: lobes outlined in
+// `color`, with wavy folds kept clear of the word in the middle, the
+// cerebellum at the back and the brainstem below it.
+const LOBES = [
+  [-34, -8, 16], [-20, -20, 17], [-3, -25, 16], [14, -24, 16], [30, -16, 16], [40, -2, 13],
+  [-40, 6, 13], [-18, 0, 19], [6, -4, 20], [26, 2, 17],
+  [-28, 15, 14], [-10, 17, 14], [10, 15, 13],
+];
+const CEREBELLUM = [28, 19, 11];
+const FOLDS = [
+  [[-42, -6], [-36, -14], [-30, -8], [-24, -16]],
+  [[-12, -30], [-6, -22], [0, -30], [6, -22]],
+  [[16, -30], [20, -22], [26, -28], [32, -20]],
+  [[38, -12], [44, -6], [40, 2]],
+  [[-44, 8], [-38, 14], [-32, 10]],
+  [[-24, 22], [-18, 26], [-12, 22], [-6, 26]],
+  [[2, 22], [8, 26], [14, 22]],
+];
+function brain(x, y, color) {
+  const all = [...LOBES, CEREBELLUM];
+  rect(x + 20, y + 32, 9, 18, rgb(color), 4);
+  rect(x + 20, y + 30, 5, 16, rgb(C.bg), 2);
+  for (const [dx, dy, r] of all) rect(x + dx, y + dy, 2 * r + 4, 2 * r + 4, rgb(color), r + 2);
+  for (const [dx, dy, r] of all) rect(x + dx, y + dy, 2 * r, 2 * r, rgb(C.bg), r);
+  line(x + 22, y + 17, x + 34, y + 17, rgb(color, 0.7), 2);
+  line(x + 22, y + 22, x + 34, y + 22, rgb(color, 0.7), 2);
+  // Each fold is a smooth curve through its points (Catmull-Rom).
+  for (const fold of FOLDS) {
+    const p = [fold[0], ...fold, fold[fold.length - 1]];
+    let prev = fold[0];
+    for (let i = 1; i < p.length - 2; i++) {
+      for (let k = 1; k <= 6; k++) {
+        const u = k / 6, u2 = u * u, u3 = u2 * u;
+        const at = (j) => 0.5 * (2 * p[i][j] + (-p[i - 1][j] + p[i + 1][j]) * u
+          + (2 * p[i - 1][j] - 5 * p[i][j] + 4 * p[i + 1][j] - p[i + 2][j]) * u2
+          + (-p[i - 1][j] + 3 * p[i][j] - 3 * p[i + 1][j] + p[i + 2][j]) * u3);
+        const next = [at(0), at(1)];
+        line(x + prev[0], y + prev[1], x + next[0], y + next[1], rgb(color, 0.7), 2);
+        prev = next;
+      }
+    }
+  }
+}
+function keycap(x, y, k, alpha) {
+  box(x, y, 26, 26, rgb(C.text, alpha), rgb(C.bg, alpha), 5);
+  text(k, x, y + 1, C.text, 14, "center", "bold", alpha);
+}
+
+function renderAt(t) {
+  t = ((t % LOOP) + LOOP) % LOOP;
+  // The last half second fades everything out, so the loop joins up.
+  const fade = 1 - ease((t - (LOOP - 0.5)) / 0.4);
+  ctx.clearRect(0, 0, W, H);
+
+  // Panels.
+  for (const p of [L, R]) rect((p.x0 + p.x1) / 2, 290, p.x1 - p.x0, 390, rgb(C.panel), 10);
+  text("Your brain is serial. Your agents are not.", W / 2, 40, C.text, 24, "center", "bold");
+  text("Without aq", L.x0 + 20, 115 - 6, C.red, 15, "left", "bold");
+  text("everything at once", L.x1 - 20, 115 - 6, C.dim, 12, "right");
+  text("With aq", R.x0 + 20, 115 - 6, C.green, 15, "left", "bold");
+  text("one card, one key", R.x1 - 20, 115 - 6, C.dim, 12, "right");
+
+  // ----- Without aq -----
+  for (let s = 0; s < SESSIONS.length; s++) {
+    line(L.chipX + 59, chipY(s), L.you.x - 40, L.you.y, rgb(C.line, 0.8), 1);
+    chip(L.chipX, chipY(s), SESSIONS[s]);
+  }
+  let waiting = 0;
+  const piled = [];
+  for (const c of cards) {
+    const k = clamp((t - c.born) / TRAVEL);
+    if (t < c.born) continue;
+    const sx = L.chipX + 59, sy = chipY(c.session);
+    const ang = hash(c.i) * Math.PI * 2, rad = 26 + hash(c.i + 9) * 48;
+    const ex = L.you.x - 10 + Math.cos(ang) * rad, ey = L.you.y + Math.sin(ang) * rad * 0.9;
+    const e = ease(k);
+    const x = lerp(sx, ex, e), y = lerp(sy, ey, e) - Math.sin(e * Math.PI) * 30;
+    if (k >= 1) { waiting++; piled.push([x, y, c]); }
+    else { card(x, y, c.kind, fade); glyph(x, y, c.kind, fade); }
+  }
+  const shake = Math.min(waiting, 12) * 0.25 * Math.sin(t * 40);
+  brain(L.you.x + shake, L.you.y, C.red);
+  text("you", L.you.x + shake, L.you.y, C.text, 15, "center", "bold");
+  for (const [x, y, c] of piled) {
+    const wob = Math.sin(t * 9 + c.i) * 0.12;
+    card(x, y, c.kind, fade, wob);
+    glyph(x, y, c.kind, fade);
+  }
+  if (waiting > 0) {
+    text(`${waiting} pulling at you`, L.you.x, L.you.y + 120, C.red, 13, "center", "bold", fade);
+  }
+
+  // ----- With aq -----
+  // The lane: aq's queue, front card on the right.
+  const laneY = R.you.y;
+  box((R.gate + R.head) / 2 + 8, laneY, R.head - R.gate + 40, 34, rgb(C.blue, 0.9), rgb(C.bg), 8, 1.5);
+  text("aq", R.gate - 2, laneY - 32, C.blue, 15, "left", "bold");
+  text("queue", R.gate + 26, laneY - 32, C.dim, 12, "left");
+  for (let s = 0; s < SESSIONS.length; s++) {
+    line(R.chipX + 59, chipY(s), R.gate - 12, laneY, rgb(C.line, 0.8), 1);
+    // F hands a session's work to another agent.
+    const flip = ease((t - 5.4) / 0.3);
+    let label = SESSIONS[s], alpha = 1;
+    if (s === 3 && t > 5.4) { label = "codex · infra"; }
+    if (s === 3 && t > 5.1 && t < 6.6) {
+      const gone = fade * (1 - ease((t - 6.3) / 0.3));
+      keycap(R.chipX + 84, chipY(s) + 30, "F", gone);
+      text("hands it to Codex", R.chipX + 104, chipY(s) + 30, C.dim, 11, "left", "normal", gone);
+      alpha = 0.5 + 0.5 * Math.abs(1 - 2 * flip);
+    }
+    chip(R.chipX, chipY(s), label, alpha);
+  }
+  // Cards on their way, waiting in the lane, or with you.
+  const lane = served.filter((c) => t >= c.atGate && t < c.start);
+  let decided = 0;
+  for (const c of cards) {
+    if (t < c.born) continue;
+    const sx = R.chipX + 59, sy = chipY(c.session);
+    if (t < c.atGate) {
+      const e = ease((t - c.born) / TRAVEL);
+      const x = lerp(sx, R.gate - 4, e), y = lerp(sy, laneY, e) - Math.sin(e * Math.PI) * 24;
+      card(x, y, c.kind, fade); glyph(x, y, c.kind, fade);
+      continue;
+    }
+    if (c.kind === "routine") {
+      // Routine work carries on without you: it drops out at the gate.
+      const k = (t - c.atGate) / 0.9;
+      if (k < 1) {
+        const y = laneY + 26 + ease(k) * 70;
+        card(R.gate - 4, y, c.kind, (1 - k) * fade);
+        text("carries on", R.gate + 16, y, C.dim, 11, "left", "normal", (1 - k) * fade);
+      }
+      continue;
+    }
+    if (t < c.start) {
+      const slot = lane.indexOf(c);
+      const x = R.head - slot * SLOT, arrive = ease((t - c.atGate) / 0.25);
+      const xx = lerp(R.gate, x, arrive);
+      card(xx, laneY, c.kind, fade); glyph(xx, laneY, c.kind, fade);
+      continue;
+    }
+    if (t < c.end) {
+      // Front card to you, one key, done.
+      const k = (t - c.start) / SERVE;
+      const e = ease(k / 0.35);
+      const x = lerp(R.head, R.you.x, e), y = laneY;
+      if (k > 0.3) keycap(R.you.x, R.you.y - 62, c.key, fade * (1 - ease((k - 0.85) / 0.15)));
+      if (k < 0.75) { card(x, y, c.kind, fade); glyph(x, y, c.kind, fade); }
+      continue;
+    }
+    decided++;
+  }
+  brain(R.you.x, R.you.y, C.green);
+  text("you", R.you.x, R.you.y, C.text, 15, "center", "bold");
+  // One tick a decision, under you.
+  for (let d = 0; d < decided; d++) {
+    const x = R.you.x - 30 + (d % 4) * 20, y = R.you.y + 52 + Math.floor(d / 4) * 20;
+    rect(x, y, 16, 16, rgb(C.green, fade), 4);
+    text("✓", x, y + 1, C.bg, 11, "center", "bold", fade);
+  }
+  if (decided > 0) {
+    text(`${decided} decided`, R.you.x, R.you.y + 120, C.green, 13, "center", "bold", fade);
+  }
+
+  // Legend and the line under it all.
+  const legend = [["diff", "diff to review"], ["ask", "question"], ["perm", "permission"], ["routine", "routine"]];
+  let lx = 150;
+  for (const [kind, label] of legend) {
+    card(lx, 497, kind); glyph(lx, 497, kind);
+    text(label, lx + 18, 497, C.dim, 12);
+    lx += 40 + label.length * 7.5;
+  }
+  text("Claude Code · Codex · Antigravity, any model · only the decisions that matter reach you",
+    W / 2, 523, C.dim, 12, "center");
+  flush();
+}
+
+// The page plays on its own; ?capture sends each frame to the recorder.
+const capture = new URLSearchParams(location.search).has("capture");
+const out = document.createElement("canvas"); out.width = W; out.height = H;
+const octx = out.getContext("2d");
+async function record() {
+  const frames = LOOP * FPS;
+  for (let f = 0; f < frames; f++) {
+    renderAt(f / FPS);
+    octx.drawImage(document.getElementById("gl"), 0, 0);
+    octx.drawImage(document.getElementById("words"), 0, 0);
+    const blob = await new Promise((ok) => out.toBlob(ok, "image/png"));
+    await fetch(`/frame?n=${f}`, { method: "POST", body: blob });
+  }
+  await fetch("/done", { method: "POST" });
+}
+document.fonts.ready.then(() => {
+  if (capture) { record(); return; }
+  const t0 = performance.now();
+  const tick = (now) => { renderAt((now - t0) / 1000); requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+});
+</script>
