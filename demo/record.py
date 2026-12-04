@@ -877,6 +877,42 @@ def scene_questions():
     return w, rec
 
 
+ITEMS_TALK = """\033[1m❯ finish the limiter and get it ready for review\033[0m
+
+● The limiter is done and its tests pass. Three things need you before I go
+  on.
+
+  1. Should I open the PR now, or add a burst test first?
+  2. What should the PR's title say?
+  3. Please run gh auth refresh -s project, so I can put the PR on the
+     board.
+"""
+
+
+def scene_items():
+    w = World([dict(name="api", talk=ITEMS_TALK, waiting=False)])
+    said = ITEMS_TALK.split("● ", 1)[1].replace("\n  ", "\n").strip()
+    write_transcript(w, "api", "finish the limiter and get it ready for review", said)
+    w.see("○")
+    with Recorder(w) as rec:
+        time.sleep(1.5)
+        # The turn ends on three things for you: Haiku lists them, and each
+        # becomes a card of its own.
+        w.wait("api", True)
+        w.see("Decision 1 of 3", timeout=30)
+        time.sleep(3)
+        w.keys("j", gap=1.2)
+        w.keys("Enter", gap=2.5)
+        # A question with no options: only your own words answer it.
+        w.keys("Enter", gap=1.2)
+        w.type("Rate limit per key with a token bucket")
+        time.sleep(0.8)
+        w.keys("Enter", gap=2.5)
+        # Done: the last answer sends all three as one message.
+        w.keys("y", gap=3)
+    return w, rec
+
+
 WEB_WORKING = """\033[1m❯ the signup form loses its state on a validation error\033[0m
 
 ● Reading src/signup/Form.tsx…
@@ -1063,6 +1099,10 @@ def scene_new():
         w.keys("N", gap=1.5)
         w.type("Add a test that an 11th quick call is refused")
         time.sleep(0.8)
+        # Ctrl-T picks the agent: Codex, Antigravity, then back to Claude Code.
+        w.keys("C-t", gap=1.2)
+        w.keys("C-t", gap=1.2)
+        w.keys("C-t", gap=1.2)
         w.keys("Tab", gap=1.8)
         w.keys("Enter", gap=2.5)
         # In another folder, one that is not there yet.
@@ -1175,7 +1215,7 @@ MERGE_TALK = """\033[1m❯ open a PR for the limiter change\033[0m
 
 
 SCENES = {"hero": scene_hero, "settings": scene_settings, "merge": scene_merge,
-          "fork": scene_fork, "handoff": scene_handoff, "review": scene_review, "questions": scene_questions, "new": scene_new, "step": scene_step, "quiz": scene_quiz, "shell": scene_shell,
+          "fork": scene_fork, "handoff": scene_handoff, "review": scene_review, "questions": scene_questions, "items": scene_items, "new": scene_new, "step": scene_step, "quiz": scene_quiz, "shell": scene_shell,
           "tour": scene_tour, "plan": scene_plan, "zen": scene_zen,
           "sessions": scene_sessions}
 

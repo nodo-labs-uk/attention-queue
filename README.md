@@ -146,6 +146,12 @@ aq is keyboard first, with vim keys and a short tour on the first run. It connec
 </details>
 
 <details>
+<summary>Work through a reply's decisions one at a time</summary>
+
+![A reply leaves three things to do: each becomes a card of its own, answered with j/k and Enter, in your own words, and y; the last answer sends all three as one message](docs/media/items.svg)
+</details>
+
+<details>
 <summary>Approve a plan from its card</summary>
 
 ![A plan comes up as a card with Haiku's key points; y approves it and picks yes in Claude Code's own plan menu](docs/media/plan.svg)
@@ -166,7 +172,7 @@ aq is keyboard first, with vim keys and a short tour on the first run. It connec
 <details>
 <summary>Start a session in a worktree or a new folder</summary>
 
-![N starts a session in a worktree of its own, then Ctrl-O starts one in a folder that is made for it](docs/media/new.svg)
+![N starts a session: Ctrl-T steps through Codex and Antigravity back to Claude Code, Tab gives it a worktree of its own, then Ctrl-O starts one in a folder that is made for it](docs/media/new.svg)
 </details>
 
 <details>

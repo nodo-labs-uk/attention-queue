@@ -24,6 +24,8 @@ A turn that ends without a question still waits for you, so its last message bec
 
 A reply often leaves you several things at once: a decision, a question only you can answer, and a command to run yourself. aq asks Claude Haiku to list them, in the reply's order, when the card comes up. If it finds two or more, each item gets a card of its own, one at a time, with the item and its choices in the middle of the card. The heading says which it is ("Decision 2 of 4"), with a mark for each item, answered or not. It takes a few seconds; until then the card works as usual and its title says it is listing them. A reply under 200 characters is not sent to Haiku.
 
+![A reply leaves three things to do: each becomes a card of its own, answered with j/k and Enter, in your own words, and y; the last answer sends all three as one message](../media/items.svg)
+
 | Key | What it does |
 |---|---|
 | `j` `k` | move between the choices: the options the reply gives, or yes and no on a decision, done and not yet on something for you to do, and last "In my own words…". A question with no options has only that row |

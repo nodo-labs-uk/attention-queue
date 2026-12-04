@@ -8,7 +8,7 @@ aq keeps a list of the Claude sessions open in tmux. When it starts and finds no
 
 `N` starts a new session in the project in front of you, in a tmux window of its own. It runs your usual agent (`agent` in the [configuration](configuration.md)), and `Ctrl-T` in the box picks another one: Claude Code, Codex or Antigravity. What you type in the box is its first prompt. With no session open, it starts in the folder you started aq in.
 
-![N starts a session in a worktree of its own, then Ctrl-O starts one in a folder that is made for it](media/new.svg)
+![N starts a session: Ctrl-T steps through Codex and Antigravity back to Claude Code, Tab gives it a worktree of its own, then Ctrl-O starts one in a folder that is made for it](media/new.svg)
 
 | Key in the box | What it does |
 |---|---|
