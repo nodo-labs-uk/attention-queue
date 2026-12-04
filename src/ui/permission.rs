@@ -132,7 +132,7 @@ pub fn flag_rows(flag: &Flag, width: usize, room: usize) -> Vec<(BandRow, String
     let mut conflict = if flag.conflict.is_empty() {
         Vec::new()
     } else {
-        field("Conflict", &flag.conflict, width)
+        field("Wait", &flag.conflict, width)
     };
     // The head and the conflict's first row stay; the others share the rest.
     let spare = (room.saturating_sub(1)).saturating_sub(conflict.len().min(1));
@@ -458,7 +458,7 @@ mod tests {
         a.queue.push(held_card(Held::Flagged(incident())));
         let text = render(&a, 60, 12);
         assert!(text.contains("▌▌ SOMEONE ELSE"));
-        assert!(text.contains("Conflict  you requested changes"));
+        assert!(text.contains("Wait  you requested changes"));
         assert!(text.contains("gh pr merge"));
         insta::assert_snapshot!(text);
     }
@@ -528,7 +528,7 @@ mod tests {
             assert_eq!(buf[(97, band)].bg, tint, "{}", t.name);
             assert_eq!(buf[(1, band)].bg, t.bg, "the margin stays clear");
             assert_eq!(buf[(3, band)].fg, t.others, "{}", t.name);
-            let conflict = row("Conflict");
+            let conflict = row("Wait");
             assert_eq!(buf[(3, conflict)].fg, t.del, "{}", t.name);
             assert_eq!(buf[(32, conflict)].fg, t.del, "{}", t.name);
             assert_eq!(buf[(3, row("Who"))].bg, t.bg, "the facts are off the strip");
@@ -602,7 +602,7 @@ mod tests {
         };
         let text = shown(Held::Flagged(flag));
         assert!(text.contains("▌▌ SOMEONE ELSE"));
-        assert!(text.contains("Conflict  you requested changes"));
+        assert!(text.contains("Wait  you requested changes"));
         assert!(text.contains('…'));
         insta::assert_snapshot!(text);
     }

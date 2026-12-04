@@ -25,8 +25,9 @@ Fields:
 - who: the person or account affected, or empty.
 - happens: what the call does, and where it lands.
 - as_you: what is said in the developer's voice, or empty.
-- conflict: a reason to wait, taken from the session (for example, the
-  developer said to wait for a contributor), or empty.
+- conflict: a reason to wait, taken from the session, or empty. Write it to
+  the developer as "you", for example "You asked for a play button, not a
+  merge" or "You said to wait for the contributor's fix".
 
 If the call was already flagged by a rule, the flag field is ignored. Still
 fill the other fields.

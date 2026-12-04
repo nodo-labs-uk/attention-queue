@@ -80,7 +80,7 @@ The band tells the two causes apart: `AS YOU` when the only reason is your voice
 
 The two kinds differ without colour. Someone else starts its band with `▌▌`, and high stakes starts with `▲`. The queue bar shows the same mark on the card's tab.
 
-The band shows the target, such as the repo and PR number. Below it come who is involved, what will happen, what the action does under your name, and anything that contradicts earlier state, such as `you requested changes on 17 Nov; no commits since`. Haiku writes these lines, so until they arrive the band reads `Haiku: checking…`. The conflict line comes from `gh` facts where it can.
+The band shows the target, such as the repo and PR number. Below it come who is involved, what will happen, what the action does under your name, and, on a `Wait` line, any reason to hold back, written to you. That can be earlier state, such as `you requested changes on 17 Nov; no commits since`, or the session itself, such as `You asked for a play button, not a merge`. Haiku writes these lines, so until they arrive the band reads `Haiku: checking…`. The `Wait` line comes from `gh` facts where it can.
 
 ## Keys
 
