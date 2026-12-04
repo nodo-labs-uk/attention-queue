@@ -33,7 +33,7 @@ A reply often leaves you several things at once: a decision, a question only you
 | `h` `l` | the item before or the next one; `←` `→` and `s` do the same |
 | `v` | show the whole reply, with the card's usual keys; `v` again comes back to the list |
 
-After the last item, the card lists your answers. `Enter` sends them to the session as one message, numbered as the items are, and a skipped item says "No answer yet." `d`, `x`, `g`, `a`, `c` and `r` work as on any question card.
+Your answer to the last item sends every answer to the session as one message, numbered as the items are; a skipped item says "No answer yet." To check them first, move past the last item with `l`: the card lists your answers, and `Enter` sends them. `d`, `x`, `g`, `a`, `c` and `r` work as on any question card.
 
 ## Stashed questions
 

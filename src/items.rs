@@ -306,22 +306,28 @@ impl App {
                     KeyCode::Char(_) => item.kind.yes_no().1.to_string(),
                     _ => item.answer_for(cursor)?,
                 };
-                self.with_list(id, |l| l.answer(text));
+                return Some(self.answer_and_send(id, text).unwrap_or_default());
             }
             _ => return None,
         }
         Some(Vec::new())
     }
 
-    /// An answer typed in your own words for the item on screen of card `id`.
-    /// Returns whether the card is a question card with items.
-    pub(crate) fn answer_item(&mut self, id: u64, text: String) -> bool {
-        let mut done = false;
-        self.with_list(id, |l| {
-            l.answer(text);
-            done = true;
-        });
-        done
+    /// Answers the item on screen of card `id`. The answer to the last
+    /// item sends them all at once. `None` when the card has no items.
+    pub(crate) fn answer_and_send(&mut self, id: u64, text: String) -> Option<Vec<Effect>> {
+        let card = self.queue.find_mut(|c| c.id == id)?;
+        let agent = card.agent.clone();
+        let Some(Items::Ready(list)) = items_of(card) else {
+            return None;
+        };
+        let last = list.at + 1 == list.items.len();
+        list.answer(text);
+        if !last {
+            return Some(Vec::new());
+        }
+        let message = list.message();
+        Some(self.send_prompt(agent, message))
     }
 
     fn with_list(&mut self, id: u64, f: impl FnOnce(&mut ItemList)) {
@@ -415,16 +421,12 @@ mod tests {
         }
         press(&mut a, KeyCode::Enter);
         assert_eq!(a.overlay, None);
-        a.update(key('y'));
-        let Items::Ready(l) = list(&a) else { panic!() };
-        assert!(l.checking());
         // Back to the question with h, and on again with l: its answer stays.
-        a.update(key('h'));
         a.update(key('h'));
         assert!(matches!(list(&a), Items::Ready(l) if l.at == 1 && l.cursor == 0));
         a.update(key('l'));
-        a.update(key('l'));
-        let fx = press(&mut a, KeyCode::Enter);
+        // The answer to the last item sends them all, with no page between.
+        let fx = a.update(key('y'));
         let [Effect::Send { text, .. }] = &fx[..] else {
             panic!("{fx:?}")
         };
@@ -509,5 +511,26 @@ mod tests {
             "only the item on screen: {screen}"
         );
         insta::assert_snapshot!(screen);
+    }
+
+    #[test]
+    fn your_own_words_on_the_last_item_send_them_all() {
+        let mut a = app();
+        said(&mut a, REPLY);
+        haiku(&mut a, three());
+        a.update(key('l'));
+        a.update(key('l'));
+        a.update(key('o'));
+        for c in "later".chars() {
+            a.update(key(c));
+        }
+        let fx = press(&mut a, KeyCode::Enter);
+        let [Effect::Send { text, .. }] = &fx[..] else {
+            panic!("{fx:?}")
+        };
+        assert!(text.contains("3. Run gh auth refresh -s project on the dev box.\n   later"));
+        assert!(text.contains(
+            "1. Merge the tidy-up and the rebrand together, or the tidy-up only?\n   No answer yet."
+        ));
     }
 }

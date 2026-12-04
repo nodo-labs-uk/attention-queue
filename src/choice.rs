@@ -272,8 +272,10 @@ impl App {
             return Vec::new();
         };
         match text.filter(|t| !t.is_empty()) {
-            Some(text) if self.answer_item(draft.card, text.clone()) => Vec::new(),
-            Some(text) => self.answer_choice(draft.card, text),
+            Some(text) => match self.answer_and_send(draft.card, text.clone()) {
+                Some(effects) => effects,
+                None => self.answer_choice(draft.card, text),
+            },
             None => Vec::new(),
         }
     }
