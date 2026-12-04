@@ -29,7 +29,7 @@ aq manages your attention. Routine work carries on without you, and only the dec
 
 You choose how involved to be, project by project: review each finished turn like a PR, approve each edit before it lands, get quizzed on the change, or check nothing at all. Around that are smaller tools: a one-line summary of every permission prompt, `T` to sum up a turn, `W` to say where a session is up to, and `F` to hand the work to another agent.
 
-![Three sessions at work: a permission prompt is allowed, a finished turn is reviewed and the comment sent back, a question is answered, W says where a session is up to, and F hands a session to Codex in its own worktree, all from aq](docs/media/hero.svg)
+[![Play the one-minute demo: three sessions at work, where a permission prompt is allowed, a finished turn is reviewed and the comment sent back, a question is answered, W says where a session is up to, and F hands a session to Codex in its own worktree, all from aq](docs/media/hero-poster.svg)](docs/media/hero.svg)
 
 ## Get started
 
