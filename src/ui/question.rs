@@ -9,7 +9,7 @@ use ratatui::widgets::Paragraph;
 
 use super::window_of;
 use crate::app::{App, project_name};
-use crate::items::{ItemKind, ItemList, Items};
+use crate::items::{ItemList, Items};
 use crate::model::Card;
 use crate::question::{Kind, QuestionCard};
 use crate::tell::{TellCard, tell_name};
@@ -64,46 +64,39 @@ pub fn render(frame: &mut Frame, area: Rect, app: &App, card: &Card, qc: &Questi
 
 /// The keys of a card showing its items, for the item on screen.
 pub fn item_keys(list: &ItemList) -> Vec<(&'static str, String)> {
-    let Some(item) = list.items.get(list.at) else {
+    if list.checking() {
         return vec![
             ("Enter", "send".into()),
-            ("k", "back".into()),
+            ("h", "back".into()),
             ("v", "whole reply".into()),
             ("d", "done for now".into()),
         ];
-    };
-    let (yes, no) = match item.kind {
-        ItemKind::Action => ("done", "not yet"),
-        _ => ("yes", "no"),
-    };
-    let mut keys = Vec::new();
-    match item.options.len() {
-        0 => {}
-        1 => keys.push(("1", "pick".to_string())),
-        _ => keys.push((
-            ["1-2", "1-3", "1-4", "1-5", "1-6", "1-7", "1-8", "1-9"][item.options.len().min(9) - 2],
-            "pick".into(),
-        )),
     }
-    keys.extend([
-        ("y", yes.to_string()),
-        ("n", no.into()),
-        ("Enter", "own words".into()),
-        ("j/k", "next/back".into()),
+    vec![
+        ("j/k", "choose".into()),
+        ("Enter", "pick".into()),
+        ("h/l", "items".into()),
+        ("o", "own words".into()),
         ("v", "whole reply".into()),
         ("d", "done for now".into()),
-    ]);
-    keys
+    ]
 }
 
-/// A card's items as cards of their own, one at a time: the item fills
-/// the card, with a row of marks for where you are. After the last, the
-/// answers are listed to check before they are sent.
+/// The widest an item's text and choices run, so they read as a column.
+const ITEM_WIDTH: u16 = 72;
+
+/// A card's items as cards of their own, one at a time: the item and its
+/// choices in the middle of the card, with a mark for each item in the
+/// heading. After the last, the answers are listed to check before they
+/// are sent.
 fn render_items(frame: &mut Frame, area: Rect, app: &App, card: &Card, list: &ItemList) {
+    use ratatui::layout::{Constraint, Flex, Layout};
+    use ratatui::widgets::Wrap;
     let t = app.theme();
     let bold = Style::new().fg(t.fg).add_modifier(Modifier::BOLD);
     let dim = Style::new().fg(t.dim);
     let acc = Style::new().fg(t.acc).add_modifier(Modifier::BOLD);
+    let picked = Style::new().fg(t.bg).bg(t.acc).add_modifier(Modifier::BOLD);
     let n = list.items.len();
     let title = match list.items.get(list.at) {
         Some(item) => format!("{} {} of {n}", item.kind.name(), list.at + 1),
@@ -133,17 +126,22 @@ fn render_items(frame: &mut Frame, area: Rect, app: &App, card: &Card, list: &It
         Some(item) => {
             lines.push(Line::styled(item.text.clone(), bold));
             lines.push(Line::raw(""));
-            for (i, option) in item.options.iter().enumerate() {
+            let answered = list.answers[list.at].as_deref();
+            let own = "In my own words…".to_string();
+            for (i, choice) in item.choices().iter().chain([&own]).enumerate() {
+                let here = i == list.cursor;
+                let mark = if here { "▸" } else { " " };
+                let style = if here { picked } else { Style::new().fg(t.fg) };
                 lines.push(Line::from(vec![
-                    Span::styled(format!("  {}  ", i + 1), Style::new().fg(t.key)),
-                    Span::styled(option.clone(), Style::new().fg(t.fg)),
+                    Span::styled(format!(" {mark} "), acc),
+                    Span::styled(format!(" {choice} "), style),
                 ]));
-                lines.push(Line::raw(""));
             }
-            if let Some(answer) = &list.answers[list.at] {
+            if let Some(answer) = answered {
+                lines.push(Line::raw(""));
                 lines.push(Line::from(vec![
                     Span::styled("Your answer: ", dim),
-                    Span::styled(answer.clone(), Style::new().fg(t.key)),
+                    Span::styled(answer.to_string(), Style::new().fg(t.key)),
                 ]));
             }
         }
@@ -156,10 +154,23 @@ fn render_items(frame: &mut Frame, area: Rect, app: &App, card: &Card, list: &It
             }
         }
     }
-    frame.render_widget(
-        Paragraph::new(lines).wrap(ratatui::widgets::Wrap { trim: false }),
-        body,
-    );
+    // In the middle of the card, as tall as the wrapped text is.
+    let width = body.width.saturating_sub(4).min(ITEM_WIDTH);
+    // Rows once wrapped: near enough, since wrapping at words can only
+    // add a row where a word does not fit.
+    let rows: usize = lines
+        .iter()
+        .map(|l| l.width().div_ceil(width.max(1) as usize).max(1))
+        .sum();
+    let height = (rows as u16 + 1).min(body.height);
+    let para = Paragraph::new(lines).wrap(Wrap { trim: false });
+    let [column] = Layout::horizontal([Constraint::Length(width)])
+        .flex(Flex::Center)
+        .areas(body);
+    let [middle] = Layout::vertical([Constraint::Length(height)])
+        .flex(Flex::Center)
+        .areas(column);
+    frame.render_widget(para, middle);
     let mut spans = Vec::new();
     for (k, label) in item_keys(list) {
         spans.extend(super::keys::cap(k, &label, t));

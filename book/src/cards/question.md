@@ -22,14 +22,15 @@ A turn that ends without a question still waits for you, so its last message bec
 
 ## One item at a time
 
-A reply often leaves you several things at once: a decision, a question only you can answer, and a command to run yourself. aq asks Claude Haiku to list them, in the reply's order, when the card comes up. If it finds two or more, each item gets a card of its own, one at a time: its heading says which it is ("Decision 2 of 4"), with a mark for each item, answered or not. It takes a few seconds; until then the card works as usual and its title says it is listing them. A reply under 200 characters is not sent to Haiku.
+A reply often leaves you several things at once: a decision, a question only you can answer, and a command to run yourself. aq asks Claude Haiku to list them, in the reply's order, when the card comes up. If it finds two or more, each item gets a card of its own, one at a time, with the item and its choices in the middle of the card. The heading says which it is ("Decision 2 of 4"), with a mark for each item, answered or not. It takes a few seconds; until then the card works as usual and its title says it is listing them. A reply under 200 characters is not sent to Haiku.
 
 | Key | What it does |
 |---|---|
-| `1`–`9` | pick one of the options the reply gives |
-| `y` `n` | yes or no; on something for you to do, done or not yet |
-| `Enter` | answer in your own words |
-| `j` `k` | the next item or the one before; `s` and the arrows do the same |
+| `j` `k` | move between the choices: the options the reply gives, or yes and no on a decision, done and not yet on something for you to do, and last "In my own words…". A question with no options has only that row |
+| `Enter` | pick the choice; on "In my own words…", type your answer |
+| `o` | answer in your own words, whatever the choice |
+| `y` `n` | yes or no (done or not yet) at once |
+| `h` `l` | the item before or the next one; `←` `→` and `s` do the same |
 | `v` | show the whole reply, with the card's usual keys; `v` again comes back to the list |
 
 After the last item, the card lists your answers. `Enter` sends them to the session as one message, numbered as the items are, and a skipped item says "No answer yet." `d`, `x`, `g`, `a`, `c` and `r` work as on any question card.
