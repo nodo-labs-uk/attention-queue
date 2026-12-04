@@ -13,9 +13,9 @@ Claude Code, Codex and Antigravity sessions on any model, in one terminal. aq br
 </p>
 
 <p align="center">
+  <a href="#get-started">Get started</a> ·
   <a href="#key-features">Key features</a> ·
   <a href="#see-it-work">See it work</a> ·
-  <a href="#get-started">Get started</a> ·
   <a href="#first-keys">First keys</a> ·
   <a href="#compared-with-other-tools">Compared</a> ·
   <a href="https://nodo-labs-uk.github.io/attention-queue/">Documentation</a>
@@ -28,6 +28,51 @@ aq manages your attention. Routine work carries on without you, and only the dec
 You choose how involved to be, project by project: review each finished turn like a PR, approve each edit before it lands, get quizzed on the change, or check nothing at all. Around that are smaller tools: a one-line summary of every permission prompt, `T` to sum up a turn, `W` to say where a session is up to, and `F` to hand the work to another agent.
 
 ![Three sessions at work: a permission prompt is allowed, a finished turn is reviewed and the comment sent back, a question is answered, W says where a session is up to, and F hands a session to Codex in its own worktree, all from aq](docs/media/hero.svg)
+
+## Get started
+
+**You need** Linux, tmux and at least one of Claude Code, Codex or Antigravity ([what works with each](https://nodo-labs-uk.github.io/attention-queue/agents.html)). The GitHub features also need `gh`, logged in as you.
+
+> [!TIP]
+> **Quickest install: paste this into Claude Code, Codex or Antigravity and let it do the setup.**
+>
+> ```text
+> Set up aq (https://github.com/nodo-labs-uk/attention-queue) for me.
+>
+> 1. Install it: download aq-x86_64-linux.tar.gz from the latest release
+>    (https://github.com/nodo-labs-uk/attention-queue/releases/latest), or
+>    clone the repo and run `cargo install --path .`.
+>    Make sure `aq` is on my PATH and `aq --help` runs.
+> 2. Run `aq setup` and show me what it would add to the settings of each
+>    agent I have (Claude Code, Codex, Antigravity). Once I say yes, run
+>    `aq setup --yes`. It keeps each old file as <file>.before-aq.
+> 3. Check that tmux is installed, and tell me which running agent sessions
+>    need a restart to pick up the hooks.
+>
+> Don't change anything else.
+> ```
+
+Then run `aq` in a tmux window. The tour starts on its own.
+
+<details>
+<summary>Install by hand</summary>
+
+1. Take the binary from the [latest release](https://github.com/nodo-labs-uk/attention-queue/releases/latest):
+
+   ```sh
+   curl -fsSL https://github.com/nodo-labs-uk/attention-queue/releases/latest/download/aq-x86_64-linux.tar.gz | tar xz
+   install aq-x86_64-linux/aq ~/.local/bin/
+   ```
+
+   or build it from source with `cargo install --path .`.
+
+2. Run `aq setup`. It shows the hooks it would add for each agent you have (Claude Code, Codex, Antigravity), asks before it writes, and keeps your old file beside the new one as `<file>.before-aq`. The tour's second page offers the same with `a`.
+
+   To do it by hand for Claude Code instead, add the hooks from [`contrib/settings-hooks.json`](contrib/settings-hooks.json) to `~/.claude/settings.json`. Merge them into your existing `PreToolUse`, `PostToolUse` and `PermissionRequest` arrays. If you replace the arrays, your other hooks stop running. [Hooks](https://nodo-labs-uk.github.io/attention-queue/hooks.html) explains each one, and [Codex and Antigravity](https://nodo-labs-uk.github.io/attention-queue/agents.html) has their hooks.
+3. Restart agent sessions that were running before you added the hooks.
+4. Run `aq` in a tmux window.
+
+</details>
 
 ## Key features
 
@@ -158,51 +203,6 @@ Each project has one shell. `Ctrl-Q` hides it and it keeps running, so `sudo` do
 <summary>The first-run tour</summary>
 
 ![The first-run tour: practice cards for review, step and quiz, then made-up sessions, asking for each key](docs/media/tour.svg)
-</details>
-
-## Get started
-
-**You need** Linux, tmux and at least one of Claude Code, Codex or Antigravity ([what works with each](https://nodo-labs-uk.github.io/attention-queue/agents.html)). The GitHub features also need `gh`, logged in as you.
-
-> [!TIP]
-> **Quickest install: paste this into Claude Code, Codex or Antigravity and let it do the setup.**
->
-> ```text
-> Set up aq (https://github.com/nodo-labs-uk/attention-queue) for me.
->
-> 1. Install it: download aq-x86_64-linux.tar.gz from the latest release
->    (https://github.com/nodo-labs-uk/attention-queue/releases/latest), or
->    clone the repo and run `cargo install --path .`.
->    Make sure `aq` is on my PATH and `aq --help` runs.
-> 2. Run `aq setup` and show me what it would add to the settings of each
->    agent I have (Claude Code, Codex, Antigravity). Once I say yes, run
->    `aq setup --yes`. It keeps each old file as <file>.before-aq.
-> 3. Check that tmux is installed, and tell me which running agent sessions
->    need a restart to pick up the hooks.
->
-> Don't change anything else.
-> ```
-
-Then run `aq` in a tmux window. The tour starts on its own.
-
-<details>
-<summary>Install by hand</summary>
-
-1. Take the binary from the [latest release](https://github.com/nodo-labs-uk/attention-queue/releases/latest):
-
-   ```sh
-   curl -fsSL https://github.com/nodo-labs-uk/attention-queue/releases/latest/download/aq-x86_64-linux.tar.gz | tar xz
-   install aq-x86_64-linux/aq ~/.local/bin/
-   ```
-
-   or build it from source with `cargo install --path .`.
-
-2. Run `aq setup`. It shows the hooks it would add for each agent you have (Claude Code, Codex, Antigravity), asks before it writes, and keeps your old file beside the new one as `<file>.before-aq`. The tour's second page offers the same with `a`.
-
-   To do it by hand for Claude Code instead, add the hooks from [`contrib/settings-hooks.json`](contrib/settings-hooks.json) to `~/.claude/settings.json`. Merge them into your existing `PreToolUse`, `PostToolUse` and `PermissionRequest` arrays. If you replace the arrays, your other hooks stop running. [Hooks](https://nodo-labs-uk.github.io/attention-queue/hooks.html) explains each one, and [Codex and Antigravity](https://nodo-labs-uk.github.io/attention-queue/agents.html) has their hooks.
-3. Restart agent sessions that were running before you added the hooks.
-4. Run `aq` in a tmux window.
-
 </details>
 
 ## First keys
