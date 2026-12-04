@@ -59,12 +59,45 @@ impl ItemKind {
         }
     }
 
-    /// What `y` and `n` answer.
+    /// What `y` and `n` answer, and the choices an item without options
+    /// of its own offers.
     pub fn yes_no(self) -> (&'static str, &'static str) {
         match self {
             ItemKind::Action => ("Done.", "Not done yet."),
             _ => ("Yes.", "No."),
         }
+    }
+}
+
+impl Item {
+    /// What `j`/`k` choose between: the item's options, or else yes and
+    /// no (done and not yet). A question with no options has none: only
+    /// your own words answer it. A row for them follows the choices.
+    pub fn choices(&self) -> Vec<String> {
+        if !self.options.is_empty() {
+            return self.options.clone();
+        }
+        if self.kind == ItemKind::Question {
+            return Vec::new();
+        }
+        let (yes, no) = self.kind.yes_no();
+        [yes, no]
+            .map(|c| c.trim_end_matches('.').to_string())
+            .to_vec()
+    }
+
+    /// The answer that choice `n` gives.
+    fn answer_for(&self, n: usize) -> Option<String> {
+        if self.options.is_empty() {
+            let (yes, no) = self.kind.yes_no();
+            let both = if self.kind == ItemKind::Question {
+                &[][..]
+            } else {
+                &[yes, no][..]
+            };
+            return both.get(n).map(|c| c.to_string());
+        }
+        self.options.get(n).cloned()
     }
 }
 
@@ -102,6 +135,8 @@ pub struct ItemList {
     pub at: usize,
     /// `v`: the whole reply is shown instead.
     pub full: bool,
+    /// The choice `j`/`k` are on; one past the last is your own words.
+    pub cursor: usize,
 }
 
 impl ItemList {
@@ -111,7 +146,14 @@ impl ItemList {
             items,
             at: 0,
             full: false,
+            cursor: 0,
         }
+    }
+
+    /// Moves to item `at`, with the cursor on its first choice.
+    fn go(&mut self, at: usize) {
+        self.at = at.min(self.items.len());
+        self.cursor = 0;
     }
 
     /// On the page that checks the answers.
@@ -122,7 +164,7 @@ impl ItemList {
     fn answer(&mut self, text: String) {
         if let Some(a) = self.answers.get_mut(self.at) {
             *a = Some(text);
-            self.at += 1;
+            self.go(self.at + 1);
         }
     }
 
@@ -226,12 +268,23 @@ impl App {
         let checking = list.checking();
         let item = list.items.get(list.at).cloned();
         let message = list.message();
-        let back = |l: &mut ItemList| l.at = l.at.saturating_sub(1);
-        let on = |l: &mut ItemList| l.at = (l.at + 1).min(l.items.len());
+        let (at, cursor) = (list.at, list.cursor);
+        // The choices, then the row for your own words.
+        let rows = item.as_ref().map_or(0, |i| i.choices().len() + 1);
+        let own = || OwnAnswerDraft {
+            card: id,
+            input: TextInput::single_line(),
+        };
         match key.code {
-            KeyCode::Up | KeyCode::Left | KeyCode::Char('k' | 'h') => self.with_list(id, back),
-            KeyCode::Down | KeyCode::Right | KeyCode::Char('j' | 'l' | 's') => {
-                self.with_list(id, on)
+            KeyCode::Left | KeyCode::Char('h') => {
+                self.with_list(id, |l| l.go(at.saturating_sub(1)))
+            }
+            KeyCode::Right | KeyCode::Char('l' | 's') => self.with_list(id, |l| l.go(at + 1)),
+            KeyCode::Down | KeyCode::Char('j') if !checking => {
+                self.with_list(id, |l| l.cursor = (cursor + 1).min(rows - 1));
+            }
+            KeyCode::Up | KeyCode::Char('k') if !checking => {
+                self.with_list(id, |l| l.cursor = cursor.saturating_sub(1));
             }
             KeyCode::Enter if checking => {
                 if !self.settled(id) {
@@ -240,31 +293,20 @@ impl App {
                 }
                 return Some(self.send_prompt(agent, message));
             }
-            KeyCode::Enter | KeyCode::Char('i') if !checking => {
-                self.overlay = Some(Overlay::OwnAnswer(OwnAnswerDraft {
-                    card: id,
-                    input: TextInput::single_line(),
-                }));
-            }
-            KeyCode::Char(c @ ('y' | 'n')) if !checking => {
+            KeyCode::Enter if cursor + 1 == rows => self.overlay = Some(Overlay::OwnAnswer(own())),
+            KeyCode::Char('i' | 'o') if !checking => self.overlay = Some(Overlay::OwnAnswer(own())),
+            KeyCode::Enter | KeyCode::Char('y' | 'n') if !checking => {
                 if !self.settled(id) {
                     self.too_quick("question");
                     return Some(Vec::new());
                 }
-                let (yes, no) = item?.kind.yes_no();
-                let text = if c == 'y' { yes } else { no };
-                self.with_list(id, |l| l.answer(text.into()));
-            }
-            KeyCode::Char(c @ '1'..='9') if !checking => {
-                let n = c as usize - '1' as usize;
-                let Some(option) = item.and_then(|i| i.options.get(n).cloned()) else {
-                    return Some(Vec::new());
+                let item = item?;
+                let text = match key.code {
+                    KeyCode::Char('y') => item.kind.yes_no().0.to_string(),
+                    KeyCode::Char(_) => item.kind.yes_no().1.to_string(),
+                    _ => item.answer_for(cursor)?,
                 };
-                if !self.settled(id) {
-                    self.too_quick("question");
-                    return Some(Vec::new());
-                }
-                self.with_list(id, |l| l.answer(option));
+                self.with_list(id, |l| l.answer(text));
             }
             _ => return None,
         }
@@ -363,7 +405,9 @@ mod tests {
         assert_eq!(list(&a), &Items::Listing);
         haiku(&mut a, three());
         assert!(matches!(list(&a), Items::Ready(l) if l.items.len() == 3 && l.at == 0));
-        a.update(key('2'));
+        // j moves to the second option, Enter picks it.
+        a.update(key('j'));
+        press(&mut a, KeyCode::Enter);
         a.update(key('i'));
         assert!(matches!(a.overlay, Some(Overlay::OwnAnswer(_))));
         for c in "fairway".chars() {
@@ -374,12 +418,12 @@ mod tests {
         a.update(key('y'));
         let Items::Ready(l) = list(&a) else { panic!() };
         assert!(l.checking());
-        // Back to the question with k, and on again with j: its answer stays.
-        a.update(key('k'));
-        a.update(key('k'));
-        assert!(matches!(list(&a), Items::Ready(l) if l.at == 1));
-        a.update(key('j'));
-        a.update(key('j'));
+        // Back to the question with h, and on again with l: its answer stays.
+        a.update(key('h'));
+        a.update(key('h'));
+        assert!(matches!(list(&a), Items::Ready(l) if l.at == 1 && l.cursor == 0));
+        a.update(key('l'));
+        a.update(key('l'));
         let fx = press(&mut a, KeyCode::Enter);
         let [Effect::Send { text, .. }] = &fx[..] else {
             panic!("{fx:?}")
@@ -432,12 +476,20 @@ mod tests {
             "1. Merge the tidy-up and the rebrand together, or the tidy-up only?\n   No."
         ));
         assert!(text.contains("2. Which repo did you mean?\n   No answer yet."));
-        // A pick the item does not offer does nothing.
+        // j stops on the last row, your own words, and Enter there opens
+        // the box for them; k goes back up.
         let mut b = app();
         said(&mut b, REPLY);
         haiku(&mut b, three());
-        b.update(key('3'));
-        assert!(matches!(list(&b), Items::Ready(l) if l.at == 0));
+        for _ in 0..5 {
+            b.update(key('j'));
+        }
+        assert!(matches!(list(&b), Items::Ready(l) if l.cursor == 2));
+        press(&mut b, KeyCode::Enter);
+        assert!(matches!(b.overlay, Some(Overlay::OwnAnswer(_))));
+        b.overlay = None;
+        b.update(key('k'));
+        assert!(matches!(list(&b), Items::Ready(l) if l.cursor == 1 && l.at == 0));
     }
 
     #[test]
@@ -445,10 +497,17 @@ mod tests {
         let mut a = app();
         said(&mut a, REPLY);
         haiku(&mut a, three());
-        a.update(key('1'));
+        press(&mut a, KeyCode::Enter);
         let screen = crate::ui::tests::render(&a, 100, 24);
         assert!(screen.contains("Question 2 of 3   ✓ ● ○"), "{screen}");
-        assert!(!screen.contains("Merge the tidy-up"), "only the item on screen: {screen}");
+        assert!(
+            screen.contains("▸  In my own words…"),
+            "a question has no yes or no: {screen}"
+        );
+        assert!(
+            !screen.contains("Merge the tidy-up"),
+            "only the item on screen: {screen}"
+        );
         insta::assert_snapshot!(screen);
     }
 }
