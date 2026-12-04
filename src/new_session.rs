@@ -1,4 +1,4 @@
-//! `N`: a new Claude session, in the project in front of you or, after
+//! `N`: a new agent session, in the project in front of you or, after
 //! Ctrl-O, in a folder you pick or name. Pure: no I/O.
 
 use std::path::{Path, PathBuf};
@@ -6,9 +6,10 @@ use std::path::{Path, PathBuf};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::app::{App, Effect, Overlay};
+use crate::model::AgentKind;
 use crate::ui::input::{InputEvent, TextInput};
 
-/// What a new Claude session should start on, and where.
+/// What a new session should start on, which agent runs it, and where.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewSessionDraft {
     /// Where it starts. May begin with `~`, which the runtime expands.
@@ -21,11 +22,14 @@ pub struct NewSessionDraft {
     pub input: TextInput,
     /// Ctrl-O: choosing another folder.
     pub folder: Option<FolderPick>,
+    /// Ctrl-T: the agent that runs it, from the configured one.
+    pub agent: AgentKind,
 }
 
 impl NewSessionDraft {
-    pub fn new(dir: PathBuf, name: String) -> Self {
+    pub fn new(dir: PathBuf, name: String, agent: AgentKind) -> Self {
         NewSessionDraft {
+            agent,
             dir,
             name,
             new: false,
@@ -93,12 +97,13 @@ fn completed(typed: &str, name: &str) -> String {
 impl App {
     /// `N`: the box for a new session's first prompt.
     pub(crate) fn open_new_session(&mut self, dir: PathBuf, name: String) {
-        self.overlay = Some(Overlay::NewSession(NewSessionDraft::new(dir, name)));
+        let draft = NewSessionDraft::new(dir, name, self.starts);
+        self.overlay = Some(Overlay::NewSession(draft));
     }
 
     /// Enter starts the session, with the text as its first prompt if any;
-    /// Tab puts it in a worktree; Ctrl-O picks its folder; Esc keeps things
-    /// as they were.
+    /// Tab puts it in a worktree; Ctrl-T picks the next agent; Ctrl-O picks
+    /// its folder; Esc keeps things as they were.
     pub(crate) fn on_new_session_key(&mut self, key: KeyEvent) -> Vec<Effect> {
         let Some(Overlay::NewSession(draft)) = &mut self.overlay else {
             return Vec::new();
@@ -106,11 +111,25 @@ impl App {
         if draft.folder.is_some() {
             return on_folder_key(draft, key);
         }
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         if key.code == KeyCode::Tab {
-            draft.worktree = !draft.worktree;
+            if draft.agent == AgentKind::Antigravity {
+                self.set_status("Antigravity cannot start in a worktree of its own");
+            } else {
+                draft.worktree = !draft.worktree;
+            }
             return Vec::new();
         }
-        if key.code == KeyCode::Char('o') && key.modifiers.contains(KeyModifiers::CONTROL) {
+        if key.code == KeyCode::Char('t') && ctrl {
+            let all = AgentKind::ALL;
+            let at = all.iter().position(|a| *a == draft.agent).unwrap_or(0);
+            draft.agent = all[(at + 1) % all.len()];
+            if draft.agent == AgentKind::Antigravity {
+                draft.worktree = false;
+            }
+            return Vec::new();
+        }
+        if key.code == KeyCode::Char('o') && ctrl {
             let typed = parent_typed(&draft.dir);
             draft.folder = Some(FolderPick::new(&typed));
             return vec![Effect::ListDirs {
@@ -134,9 +153,14 @@ impl App {
             (false, true) => "the new folder ",
             (false, false) => "",
         };
-        self.set_status(format!("Started a Claude session in {place}{}", draft.name));
+        self.set_status(format!(
+            "Started a {} session in {place}{}",
+            draft.agent.product(),
+            draft.name
+        ));
         let prompt = Some(text.trim().to_string()).filter(|t| !t.is_empty());
         vec![Effect::NewSession {
+            agent: draft.agent,
             dir: draft.dir,
             prompt,
             worktree: draft.worktree,
@@ -381,6 +405,7 @@ mod tests {
         assert_eq!(
             press(&mut a, KeyCode::Enter),
             [Effect::NewSession {
+                agent: crate::model::AgentKind::Claude,
                 dir: "/w/web/tests".into(),
                 prompt: None,
                 worktree: false,
@@ -408,6 +433,7 @@ mod tests {
         assert_eq!(
             press(&mut a, KeyCode::Enter),
             [Effect::NewSession {
+                agent: crate::model::AgentKind::Claude,
                 dir: "/w/scratch".into(),
                 prompt: Some("try it".into()),
                 worktree: false,
@@ -421,7 +447,9 @@ mod tests {
         let mut a = app();
         let screen = crate::ui::tests::render(&a, 120, 30);
         assert!(
-            screen.contains("Enter start  Ctrl-O other folder  Tab own worktree"),
+            screen.contains(
+                "Enter start  Ctrl-T Codex instead  Ctrl-O other folder  Tab own worktree"
+            ),
             "{screen}"
         );
         a.update(ctrl('o'));
@@ -430,6 +458,46 @@ mod tests {
             screen.contains("Enter use it  Tab complete  ↑/↓ choose"),
             "{screen}"
         );
+    }
+
+    #[test]
+    fn ctrl_t_picks_the_agent_and_antigravity_has_no_worktree() {
+        use crate::model::AgentKind;
+        let mut a = app();
+        let agent = |a: &App| match &a.overlay {
+            Some(Overlay::NewSession(d)) => (d.agent, d.worktree),
+            _ => panic!("the box closed"),
+        };
+        assert_eq!(agent(&a), (AgentKind::Claude, false));
+        press(&mut a, KeyCode::Tab);
+        a.update(ctrl('t'));
+        assert_eq!(
+            agent(&a),
+            (AgentKind::Codex, true),
+            "Codex keeps the worktree"
+        );
+        a.update(ctrl('t'));
+        assert_eq!(agent(&a), (AgentKind::Antigravity, false));
+        press(&mut a, KeyCode::Tab);
+        assert_eq!(agent(&a), (AgentKind::Antigravity, false));
+        assert!(a.status_text().unwrap().contains("worktree"));
+        a.update(ctrl('t'));
+        a.update(ctrl('t'));
+        assert_eq!(
+            agent(&a).0,
+            AgentKind::Codex,
+            "round to Claude Code, then Codex"
+        );
+        assert_eq!(
+            press(&mut a, KeyCode::Enter),
+            [Effect::NewSession {
+                agent: AgentKind::Codex,
+                dir: "/w/api".into(),
+                prompt: None,
+                worktree: false,
+            }]
+        );
+        assert_eq!(a.status_text(), Some("Started a Codex session in api"));
     }
 
     #[test]

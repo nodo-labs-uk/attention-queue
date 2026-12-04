@@ -6,13 +6,14 @@ aq keeps a list of the Claude sessions open in tmux. When it starts and finds no
 
 ## A new session: N
 
-`N` starts a new Claude session in the project in front of you, in a tmux window of its own. What you type in the box is its first prompt. With no session open, it starts in the folder you started aq in.
+`N` starts a new session in the project in front of you, in a tmux window of its own. It runs your usual agent (`agent` in the [configuration](configuration.md)), and `Ctrl-T` in the box picks another one: Claude Code, Codex or Antigravity. What you type in the box is its first prompt. With no session open, it starts in the folder you started aq in.
 
 ![N starts a session in a worktree of its own, then Ctrl-O starts one in a folder that is made for it](media/new.svg)
 
 | Key in the box | What it does |
 |---|---|
-| `Tab` | give the session a git worktree of its own (`claude --worktree`), so two sessions do not edit the same files |
+| `Ctrl-T` | the next agent: Claude Code, Codex, Antigravity |
+| `Tab` | give the session a git worktree of its own (`--worktree`), so two sessions do not edit the same files. Claude Code and Codex only |
 | `Ctrl-O` | pick another folder |
 | `Enter` | start the session |
 

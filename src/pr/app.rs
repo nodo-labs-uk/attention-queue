@@ -669,6 +669,7 @@ then commit and push to the PR's branch.\n\n{}",
             );
             self.unclaimed.forget(&dir);
             effects.push(Effect::NewSession {
+                agent: self.starts,
                 dir,
                 prompt: Some(text),
                 worktree: false,
@@ -1585,6 +1586,7 @@ comments below ask, run the tests, then commit and push to the PR's branch.\n\n"
         assert_eq!(
             effects,
             [Effect::NewSession {
+                agent: crate::model::AgentKind::Claude,
                 dir: "/w".into(),
                 prompt: Some(text),
                 worktree: false,

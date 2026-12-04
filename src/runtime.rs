@@ -565,10 +565,11 @@ fn apply(
             Effect::Handoff { from, to } => Job::Handoff(from, to),
             Effect::SetPermissionMode { agent, mode } => Job::SetPermissionMode(agent, mode),
             Effect::NewSession {
+                agent,
                 dir,
                 prompt,
                 worktree,
-            } => Job::NewSession(dir, prompt, worktree),
+            } => Job::NewSession(agent, dir, prompt, worktree),
             Effect::Reopen(sessions) => Job::Reopen(sessions),
             Effect::ListDirs { typed, base } => Job::ListDirs(typed, base),
             Effect::FindRepos { root } => Job::FindRepos(root),
@@ -831,7 +832,7 @@ enum Job {
     },
     Edit(PathBuf, PathBuf, u32, PopupLook),
     Copy(String),
-    NewSession(PathBuf, Option<String>, bool),
+    NewSession(crate::model::AgentKind, PathBuf, Option<String>, bool),
     Reopen(Vec<crate::persist::OpenSession>),
     ListDirs(String, PathBuf),
     FindRepos(PathBuf),
@@ -1036,13 +1037,24 @@ fn spawn_effect_worker(
                     from_tree,
                 } => Some(compute_quiz(checkout, agent, from_tree)),
                 Job::ReadCode(req) => Some(read_code(req)),
-                Job::NewSession(dir, prompt, worktree) => {
+                Job::NewSession(agent, dir, prompt, worktree) => {
                     let dir = expand_home(&dir);
-                    match std::fs::create_dir_all(&dir)
-                        .with_context(|| format!("making {}", dir.display()))
+                    let installed = || {
+                        anyhow::ensure!(
+                            crate::config::on_path(agent.program()),
+                            "{} is not installed or is not on PATH",
+                            agent.program()
+                        );
+                        Ok(())
+                    };
+                    match installed()
+                        .and_then(|()| {
+                            std::fs::create_dir_all(&dir)
+                                .with_context(|| format!("making {}", dir.display()))
+                        })
                         .and_then(|()| {
                             crate::agents::tmux::new_session(
-                                starts,
+                                agent,
                                 &dir,
                                 prompt.as_deref(),
                                 worktree,
@@ -1052,7 +1064,10 @@ fn spawn_effect_worker(
                             watch_trust(pane, dir, tx.clone());
                             None
                         }
-                        Err(e) => Some(Msg::EffectFailed(format!("Could not start Claude: {e:#}"))),
+                        Err(e) => Some(Msg::EffectFailed(format!(
+                            "Could not start {}: {e:#}",
+                            agent.product()
+                        ))),
                     }
                 }
                 Job::FindRepos(asked) => {

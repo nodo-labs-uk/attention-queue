@@ -819,6 +819,7 @@ impl App {
                 self.overlay = Some(Overlay::NewSession(NewSessionDraft::new(
                     agent.cwd,
                     name.clone(),
+                    self.starts,
                 )));
             }
             "M" => {

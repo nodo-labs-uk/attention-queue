@@ -424,6 +424,7 @@ pub enum Effect {
     /// `claude --resume`.
     Reopen(Vec<crate::persist::OpenSession>),
     NewSession {
+        agent: AgentKind,
         dir: PathBuf,
         prompt: Option<String>,
         /// In a git worktree of its own, made by `claude --worktree`.
@@ -4696,6 +4697,7 @@ pub(crate) mod tests {
         assert_eq!(
             a.update(enter()),
             [Effect::NewSession {
+                agent: AgentKind::Claude,
                 dir: "/w/api".into(),
                 prompt: Some("fix the flaky test".into()),
                 worktree: false,
@@ -4708,6 +4710,7 @@ pub(crate) mod tests {
         assert_eq!(
             a.update(enter()),
             [Effect::NewSession {
+                agent: AgentKind::Claude,
                 dir: "/w/api".into(),
                 prompt: None,
                 worktree: true,

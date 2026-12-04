@@ -108,7 +108,7 @@ Then run `aq` in a tmux window. The tour starts on its own.
 |---|---|
 | [**Any agent**](https://nodo-labs-uk.github.io/attention-queue/agents.html) | Claude Code, Codex and Antigravity sessions join the same queue through hooks of their own. Without Claude Code, aq writes its summaries with Codex's models. |
 | [**Sessions view**](https://nodo-labs-uk.github.io/attention-queue/sessions.html) | With nothing waiting, watch every session live in tabs, or in zen mode (`z`) with no tabs. Message one, switch its model, open its `/mcp`, hand it over to another agent with `F`, or stop it. |
-| [**New sessions**](https://nodo-labs-uk.github.io/attention-queue/new-sessions.html) | `N` starts a session, in a worktree of its own if you like. `O` opens one for each repo in a folder. |
+| [**New sessions**](https://nodo-labs-uk.github.io/attention-queue/new-sessions.html) | `N` starts a session of Claude Code, Codex or Antigravity (`Ctrl-T` picks), in a worktree of its own if you like. `O` opens one for each repo in a folder. |
 | [**Messages**](https://nodo-labs-uk.github.io/attention-queue/cards/message.html) | A session runs `aq tell` to ask another for work, and you approve the message first. |
 | **Restarts** | Unsent comments survive aq restarting, and after a reboot aq reopens the sessions that were open. |
 | **Typed text kept** | Close a box by mistake and `Ctrl-P` in the next one brings its text back. aq keeps the last 10, sent or not; `F4` changes the number. |

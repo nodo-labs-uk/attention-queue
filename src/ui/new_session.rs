@@ -11,7 +11,7 @@ use crate::theme::Theme;
 use crate::visible::push_visible;
 
 /// `N`: the prompt box, or after Ctrl-O the folder box with its matches.
-pub fn render(frame: &mut Frame, area: Rect, d: &NewSessionDraft, agent: &str, t: &Theme) {
+pub fn render(frame: &mut Frame, area: Rect, d: &NewSessionDraft, t: &Theme) {
     let Some(pick) = &d.folder else {
         let place = match (d.worktree, d.new) {
             (true, _) => "a new worktree of ",
@@ -19,7 +19,8 @@ pub fn render(frame: &mut Frame, area: Rect, d: &NewSessionDraft, agent: &str, t
             (false, false) => "",
         };
         let title = format!(
-            "New {agent} session in {place}{} (empty starts it bare)",
+            "New {} session in {place}{} (empty starts it bare)",
+            d.agent.product(),
             d.name
         );
         let tab = if d.worktree {
@@ -27,7 +28,17 @@ pub fn render(frame: &mut Frame, area: Rect, d: &NewSessionDraft, agent: &str, t
         } else {
             "own worktree"
         };
-        let more = [("Ctrl-O", "other folder"), ("Tab", tab)];
+        let next = crate::model::AgentKind::ALL
+            .iter()
+            .cycle()
+            .skip_while(|a| **a != d.agent)
+            .nth(1)
+            .map_or("", |a| a.product());
+        let next = format!("{next} instead");
+        let mut more = vec![("Ctrl-T", next.as_str()), ("Ctrl-O", "other folder")];
+        if d.agent != crate::model::AgentKind::Antigravity {
+            more.push(("Tab", tab));
+        }
         input::render_with_keys(
             frame,
             area,
