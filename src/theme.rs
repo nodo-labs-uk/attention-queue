@@ -155,15 +155,6 @@ pub fn load_themes(dir: &Path) -> Vec<Theme> {
     all
 }
 
-/// The theme after `current`, wrapping; the first if `current` is unknown.
-pub fn next_theme<'a>(current: &str, all: &'a [Theme]) -> &'a Theme {
-    let i = all
-        .iter()
-        .position(|t| t.name == current)
-        .map_or(0, |i| (i + 1) % all.len());
-    &all[i]
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -229,14 +220,5 @@ mod tests {
         let all = load_themes(d.path());
         assert_eq!(all.len(), builtin_themes().len() + 1);
         assert!(all.iter().any(|t| t.name == "mine"));
-    }
-
-    #[test]
-    fn next_theme_wraps() {
-        let all = builtin_themes();
-        assert_eq!(next_theme("tokyo-night", &all).name, "catppuccin-mocha");
-        assert_eq!(next_theme("rose-pine-dawn", &all).name, "ghostty");
-        assert_eq!(next_theme("ghostty", &all).name, "tokyo-night");
-        assert_eq!(next_theme("missing", &all).name, "tokyo-night");
     }
 }

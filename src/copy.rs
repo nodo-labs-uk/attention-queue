@@ -305,9 +305,18 @@ fn is_code(s: &str) -> bool {
             .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '-')
 }
 
+/// Programs whose names are also everyday words, so "go ahead" or "say
+/// so" in backticks is not taken for a command without a sign that it is.
+const WORD_PROGRAMS: [&str; 20] = [
+    "go", "do", "yes", "say", "see", "look", "more", "less", "time", "watch", "which", "who",
+    "find", "sort", "test", "true", "false", "help", "wait", "try",
+];
+
 /// Whether `s` is a command line: a program on the PATH, or a path to
 /// one, after any `NAME=value` settings, and at least one argument. A
-/// lone word is a name being mentioned, not a command.
+/// lone word is a name being mentioned, not a command. A program named
+/// like an everyday word also needs an argument that looks technical: a
+/// flag, a path, a setting or a number.
 fn is_command(s: &str, on_path: &dyn Fn(&str) -> bool) -> bool {
     let mut words = s.split_whitespace().skip_while(|w| {
         w.split_once('=').is_some_and(|(k, _)| {
@@ -317,7 +326,16 @@ fn is_command(s: &str, on_path: &dyn Fn(&str) -> bool) -> bool {
     let Some(program) = words.next() else {
         return false;
     };
-    words.next().is_some()
+    let args: Vec<&str> = words.collect();
+    let technical = |w: &&str| {
+        w.starts_with('-')
+            || w.chars()
+                .any(|c| matches!(c, '/' | '.' | '=' | '~') || c.is_ascii_digit())
+    };
+    if WORD_PROGRAMS.contains(&program) && !args.iter().any(technical) {
+        return false;
+    }
+    !args.is_empty()
         && (program.starts_with("./")
             || program.starts_with('/')
             || program.starts_with("~/")
@@ -452,6 +470,14 @@ mod tests {
             ),
             ["git push", "RUST_LOG=debug cargo run -q", "./run.sh --fast"]
         );
+        let mut found = Vec::new();
+        in_text_with(
+            "Say `go ahead` or `yes please`, then run `go test ./...` and `find . -name x`.",
+            &mut found,
+            &|_| true,
+            None,
+        );
+        assert_eq!(found, ["go test ./...", "find . -name x"]);
     }
 
     #[test]
