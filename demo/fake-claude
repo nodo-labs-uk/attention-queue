@@ -65,6 +65,14 @@ PLAN_POINTS = """- Replaces the shared 60-a-minute window with a token bucket pe
 - Rewrites tests/test_limiter.py for the new behaviour.
 - Changes only limiter.py and its tests; nothing leaves the repo."""
 
+ITEMS = {"items": [
+    {"kind": "decision", "text": "Open the PR now, or add a burst test first?",
+     "options": ["Open the PR now", "Add a burst test first"]},
+    {"kind": "question", "text": "What should the PR's title say?", "options": []},
+    {"kind": "action", "text": "Run gh auth refresh -s project, so the PR can go on the board.",
+     "options": []},
+]}
+
 TLDR = """Decide whether a burst of 10 calls is right for the public API.
 limiter.py is now a token bucket per key, refilled at per_minute.
 The old window shared one limit between every caller.
@@ -75,10 +83,14 @@ if args[:1] == ["agents"]:
     sys.exit("fake-claude: aq reads the agent list from AQ_AGENTS_JSON in the demo")
 schema = args[args.index("--json-schema") + 1] if "--json-schema" in args else ""
 prompt = sys.stdin.read()
+if '"items"' in schema and "Three things need you" not in prompt:
+    # Only the items scene's reply has items to list: the rest answer at
+    # once, so their cards never show that they are being listed.
+    print(json.dumps({"is_error": False, "structured_output": {"items": []}}))
+    sys.exit()
 time.sleep(2)
 if '"items"' in schema:
-    # The demo's replies are short: nothing to list one at a time.
-    out = {"is_error": False, "structured_output": {"items": []}}
+    out = {"is_error": False, "structured_output": ITEMS}
 elif '"questions"' in schema:
     out = {"is_error": False, "structured_output": QUIZ}
 elif '"verdict"' in schema:
