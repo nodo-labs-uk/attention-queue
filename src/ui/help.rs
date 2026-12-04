@@ -152,8 +152,8 @@ in vibe mode.
   A reply that leaves you two or more things to decide, answer or do
   shows each as a card of its own (Haiku lists them): j/k choose (an
   option, yes/no, done/not yet, or your own words), Enter picks, o own
-  words, h/l the item before or next, v whole reply; after the last,
-  Enter sends your answers as one message.
+  words, h/l the item before or next, v whole reply. The answer to the
+  last item sends them all as one message; l past it lists them first.
   a  approve (sends: Approved, carry on.)   Enter  reply in your own words;
      Claude's suggestion shows in lighter text, Tab or Ctrl-F fills it in
      a is there only when it asks for a go-ahead or names its pick
