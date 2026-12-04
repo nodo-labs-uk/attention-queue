@@ -33,7 +33,7 @@ While aq's window is showing, tmux's own status line is hidden, since the tabs l
 | `T` | Haiku sums up its latest turn |
 | `b` | ask it a [side question](tools.md#side-questions) with `/btw`; only the answer shows |
 | `r` | [read its last reply fast](tools.md#fast-reading) |
-| `c` | copy every link and code in its last reply: web links, one-time codes such as `AB12-CD34`, commands in backticks (two words or more, starting with an installed program) and shell code blocks. A single word, a name or a file path in backticks is left out. With more than one, a list opens to untick the ones you don't want |
+| `c` | copy every link and code in its last reply: web links, PR and issue numbers such as `#87` (as links into the session's GitHub repo), one-time codes such as `AB12-CD34`, commands in backticks (two words or more, starting with an installed program) and shell code blocks. A single word, a name or a file path in backticks is left out. With more than one, a list opens to untick the ones you don't want |
 | `C` | the session's own window in a popup over aq, with `/mcp ` typed in; Enter shows the session's MCP servers, to connect, reconnect or turn one off. Ctrl-Q closes it, and the menu in the session with it |
 | `p` | ask an idle session to open a PR (`/create-pr`) and go there |
 | `m` | switch its model: `f` fable, `o` opus, `s` sonnet, `h` haiku |

@@ -499,7 +499,7 @@ fn current_branch(r: &dyn Runner, dir: &Path) -> Result<String> {
 /// `owner` and `repo` of a `github.com` remote URL, in the scp form
 /// (`git@github.com:o/r.git`) or with a scheme (`https://github.com/o/r`).
 /// `github.com` must be the whole host.
-fn parse_github_url(url: &str) -> Option<(String, String)> {
+pub(crate) fn parse_github_url(url: &str) -> Option<(String, String)> {
     let (host_and_path, sep) = match url.split_once("://") {
         Some((_, rest)) => (rest, '/'),
         None => (url, ':'),
