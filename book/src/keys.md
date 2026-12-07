@@ -113,7 +113,7 @@ This is the same list as aq's help page (`F1`).
 | `d` | done for now: closes the card and sends nothing, so the session waits |
 | `Enter` | reply in your own words |
 | `x` | stash the card |
-| `c` | copy every link and code on the card: web links, PR and issue numbers such as `#87` (as links into the session's GitHub repo), one-time codes such as `AB12-CD34`, commands in backticks (two words or more, starting with an installed program) and shell code blocks. A single word, a name, a file path or a sample ("like `ABCD-1234`") in backticks is left out. With more than one, a list opens with all of them ticked: `Space` ticks or unticks a row and copies what is ticked, `a` ticks all or none, `Enter` copies only the row under the cursor. Also on message, permission, choice and menu cards |
+| `c` | copy every link and code on the card: web links, PR and issue numbers such as `#87` (as links into the session's GitHub repo), one-time codes such as `AB12-CD34`, commands in backticks (two words or more, starting with an installed program, and joined into one line if the reply broke them over two) and shell code blocks. A single word, a name, a file path or a sample ("like `ABCD-1234`") in backticks is left out. With more than one, a list opens with all of them ticked: `Space` ticks or unticks a row and copies what is ticked, `a` ticks all or none, `Enter` copies only the row under the cursor. Also on message, permission, choice and menu cards |
 | `S` | the stashed questions: `Enter` brings one back, `x` drops it |
 | `r` | read it fast |
 | `g` | go to the session's window |

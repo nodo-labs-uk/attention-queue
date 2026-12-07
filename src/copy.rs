@@ -191,7 +191,28 @@ fn in_text_with(
     let kind = number_kind(text);
     // The code block being read, and whether it is shell.
     let mut block: Option<(String, bool)> = None;
-    for line in text.lines() {
+    // A line whose backticked text runs on to the next line, which is
+    // read joined to it, so a command the reply broke in two is found.
+    let mut open = String::new();
+    for line in text.lines().chain([""]) {
+        let joined;
+        let line = if open.is_empty() {
+            line
+        } else if line.trim().is_empty() || line.trim_start().starts_with("```") {
+            // The paragraph or the text ended with the backticks still open.
+            read_line(&std::mem::take(&mut open), found, on_path, repo, kind);
+            line
+        } else {
+            joined = format!("{} {}", std::mem::take(&mut open), line.trim_start());
+            &joined
+        };
+        if block.is_none()
+            && !line.trim_start().starts_with("```")
+            && line.matches('`').count() % 2 == 1
+        {
+            open = line.to_string();
+            continue;
+        }
         if let Some(tag) = line.trim_start().strip_prefix("```") {
             match block.take() {
                 Some((code, true)) => found.push(code.trim_end().to_string()),
@@ -200,26 +221,37 @@ fn in_text_with(
             }
             continue;
         }
-        let mut here = links(line);
         match &mut block {
             Some((code, _)) => {
+                found.extend(links(line).into_iter().map(|(_, link)| link));
                 code.push_str(line);
                 code.push('\n');
             }
-            None => {
-                here.extend(
-                    spans(line)
-                        .into_iter()
-                        .filter(|(_, s)| is_code(s) || is_command(s, on_path)),
-                );
-                if let Some(repo) = repo {
-                    here.extend(numbers(line, repo, kind));
-                }
-            }
+            None => read_line(line, found, on_path, repo, kind),
         }
-        here.sort_by_key(|(end, _)| *end);
-        found.extend(here.into_iter().map(|(_, text)| text));
     }
+}
+
+/// The links, backticked commands and codes, and `#123`s of one line of
+/// prose, in the order they end.
+fn read_line(
+    line: &str,
+    found: &mut Vec<String>,
+    on_path: &dyn Fn(&str) -> bool,
+    repo: Option<&str>,
+    kind: &str,
+) {
+    let mut here = links(line);
+    here.extend(
+        spans(line)
+            .into_iter()
+            .filter(|(_, s)| is_code(s) || is_command(s, on_path)),
+    );
+    if let Some(repo) = repo {
+        here.extend(numbers(line, repo, kind));
+    }
+    here.sort_by_key(|(end, _)| *end);
+    found.extend(here.into_iter().map(|(_, text)| text));
 }
 
 /// What a `#123` in `text` links to: `pull` when the text speaks of PRs
@@ -506,6 +538,22 @@ mod tests {
             ]
         );
         assert!(text("Merged #112.").is_empty(), "no repo, no link");
+    }
+
+    #[test]
+    fn a_command_broken_over_two_lines_is_found_as_one() {
+        assert_eq!(
+            text(
+                "Then run `cargo install --path .\n  --force` and see\n\
+                 https://c.io/p. A stray ` stops at the paragraph's end.\n\n\
+                 Run `git push`."
+            ),
+            [
+                "cargo install --path . --force",
+                "https://c.io/p",
+                "git push"
+            ]
+        );
     }
 
     #[test]
