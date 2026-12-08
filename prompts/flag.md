@@ -4,7 +4,8 @@ work out what the call is for.
 
 Decide whether the call needs extra care, and describe it. Use plain British
 English. Each line holds at most 15 words. Leave a line empty when you have
-nothing to say.
+nothing to say: never write that nothing happens, that nobody else is
+affected or that nothing is said in the developer's voice.
 
 There are two kinds of flag.
 - someone_else: the call speaks in the developer's voice on a pull request or

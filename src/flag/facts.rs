@@ -96,6 +96,17 @@ pub struct PushFacts {
     pub pushes_tag: bool,
 }
 
+/// A local branch a call would force-delete.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BranchFacts {
+    /// The repository's folder name, such as `fairway`; a worktree's is
+    /// that of the repository it belongs to.
+    pub repo: String,
+    pub branch: String,
+    /// Commits on the branch that no remote branch has: lost if it goes.
+    pub unsaved: usize,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct PrFacts {
     pub repo: String,
@@ -202,6 +213,7 @@ pub enum Facts {
     Push(PushFacts),
     Pr(PrFacts),
     Issue(IssueFacts),
+    Branch(BranchFacts),
     /// A lookup failed or the target is not on GitHub.
     Unknown,
 }
@@ -429,6 +441,9 @@ pub fn gather(action: &Action, cwd: &Path, me: &Me, r: &dyn Runner) -> Facts {
         }
         Action::Pr { repo, selector, .. } => repo.iter().chain(selector).any(|w| expands(w)),
         Action::Issue { repo, .. } => repo.as_deref().is_some_and(expands),
+        Action::BranchForceDelete { dir, branch } => {
+            expands(branch) || dir.as_ref().is_some_and(|d| expands(&d.to_string_lossy()))
+        }
         _ => false,
     };
     if unread {
@@ -454,6 +469,12 @@ pub fn gather(action: &Action, cwd: &Path, me: &Me, r: &dyn Runner) -> Facts {
         } => pr_facts(r, cwd, me, *number, selector.as_deref(), repo.as_deref()).map(Facts::Pr),
         Action::Issue { number, repo, .. } => {
             issue_facts(r, cwd, me, *number, repo.as_deref()).map(Facts::Issue)
+        }
+        Action::BranchForceDelete { dir, branch } => {
+            let dir = dir
+                .as_ref()
+                .map_or_else(|| cwd.to_path_buf(), |d| cwd.join(d));
+            branch_facts(r, &dir, branch).map(Facts::Branch)
         }
         _ => return Facts::Unknown,
     };
@@ -725,6 +746,44 @@ fn pr_facts(
             .take(FILES_MAX)
             .collect(),
         changed_files: pr["changedFiles"].as_u64().unwrap_or(0),
+    })
+}
+
+/// What deleting `branch` in the repository at `dir` would lose: its
+/// commits that no remote branch has. Fails when the branch is not there.
+fn branch_facts(r: &dyn Runner, dir: &Path, branch: &str) -> Result<BranchFacts> {
+    if branch.starts_with('-') {
+        bail!("a branch aq cannot name");
+    }
+    let common = r.run(
+        dir,
+        "git",
+        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    )?;
+    let common = Path::new(common.trim());
+    // `.../fairway/.git` for a repository and its worktrees alike.
+    let top = if common.file_name().is_some_and(|n| n == ".git") {
+        common.parent().unwrap_or(common)
+    } else {
+        common
+    };
+    let repo = top
+        .file_name()
+        .map(|n| n.to_string_lossy().trim_end_matches(".git").to_string())
+        .unwrap_or_default();
+    let head = format!("refs/heads/{branch}");
+    let unsaved = r.run(
+        dir,
+        "git",
+        &["rev-list", "--count", &head, "--not", "--remotes"],
+    )?;
+    Ok(BranchFacts {
+        repo,
+        branch: branch.to_string(),
+        unsaved: unsaved
+            .trim()
+            .parse()
+            .context("git rev-list gave no count")?,
     })
 }
 
@@ -1008,6 +1067,49 @@ mod tests {
         );
         let Facts::Pr(p) = facts else { unreachable!() };
         assert_eq!(p.about(), "Fix the login · 3 files, +40 −12");
+    }
+
+    #[test]
+    fn a_branch_to_delete_counts_its_commits_on_no_remote() {
+        let action = Action::BranchForceDelete {
+            dir: Some("wt".into()),
+            branch: "feat/x".into(),
+        };
+        let r = FakeRunner::new(&[
+            (
+                "git",
+                "rev-parse --path-format=absolute --git-common-dir",
+                "/home/me/devel/fairway/.git\n",
+            ),
+            (
+                "git",
+                "rev-list --count refs/heads/feat/x --not --remotes",
+                "2\n",
+            ),
+        ]);
+        assert_eq!(
+            gather(&action, Path::new("/w"), &me(), &r),
+            Facts::Branch(BranchFacts {
+                repo: "fairway".into(),
+                branch: "feat/x".into(),
+                unsaved: 2,
+            })
+        );
+        // A branch git does not know, or one the shell names, is unknown.
+        let none = FakeRunner::new(&[(
+            "git",
+            "rev-parse --path-format=absolute --git-common-dir",
+            "/r/.git",
+        )]);
+        assert_eq!(
+            gather(&action, Path::new("/w"), &me(), &none),
+            Facts::Unknown
+        );
+        let shell = Action::BranchForceDelete {
+            dir: None,
+            branch: "$B".into(),
+        };
+        assert_eq!(gather(&shell, Path::new("/w"), &me(), &r), Facts::Unknown);
     }
 
     #[test]

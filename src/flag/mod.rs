@@ -135,7 +135,30 @@ pub fn target(facts: &[Facts], me: Option<&Me>) -> Option<String> {
             ""
         }
     };
+    // Branches a call deletes, named together: "3 local branches in
+    // fairway and wiistream".
+    let branches: Vec<&facts::BranchFacts> = facts
+        .iter()
+        .filter_map(|f| match f {
+            Facts::Branch(b) => Some(b),
+            _ => None,
+        })
+        .collect();
+    if let [b] = branches.as_slice() {
+        return Some(format!("local branch {} in {}", b.branch, b.repo));
+    }
+    if !branches.is_empty() {
+        let mut repos: Vec<&str> = branches.iter().map(|b| b.repo.as_str()).collect();
+        repos.dedup();
+        let repos = match repos.split_last() {
+            Some((last, [])) => last.to_string(),
+            Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+            None => String::new(),
+        };
+        return Some(format!("{} local branches in {repos}", branches.len()));
+    }
     facts.iter().find_map(|f| match f {
+        Facts::Branch(_) => None,
         Facts::Pr(p) => Some(format!(
             "{} PR #{} by {}{}",
             p.repo,

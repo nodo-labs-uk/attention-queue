@@ -117,6 +117,13 @@ impl App {
         let target = target(&verdict, &summary(&tool_name, &tool_input));
         let about = crate::flag::about(&verdict.facts);
         let conflict = verdict.conflicts.join("; ");
+        // git said all there is to say: what would be lost. Haiku is not
+        // waited for.
+        let settled = !verdict.facts.is_empty()
+            && verdict
+                .facts
+                .iter()
+                .all(|f| matches!(f, crate::flag::facts::Facts::Branch(_)));
         let r = PermissionRequest {
             session_id: session_id.clone(),
             cwd,
@@ -135,10 +142,14 @@ impl App {
                 happens: String::new(),
                 as_you: String::new(),
                 conflict: conflict.clone(),
-                pending: true,
+                pending: !settled,
             })
         });
         let card = self.permission_card(req_id, at, r, held);
+        if settled && label.is_some() {
+            self.queue.push(card);
+            return Vec::new();
+        }
         let job = LlmJob {
             card: card.id,
             kind: JobKind::Flag {
@@ -1054,6 +1065,30 @@ mod tests {
         a.update(key(KeyCode::Char('y'), later));
         let fx = ask(&mut a, 6, MERGE, "s5", 1 + 600);
         assert!(matches!(fx.as_slice(), [Effect::Llm(_)]), "{fx:?}");
+    }
+
+    #[test]
+    fn a_branch_that_loses_commits_is_held_with_no_wait_for_haiku() {
+        let mut a = app();
+        let lost = Facts::Branch(crate::flag::facts::BranchFacts {
+            repo: "fairway".into(),
+            branch: "feat/x".into(),
+            unsaved: 2,
+        });
+        let v = verdict(
+            Decision::Flagged {
+                kind: FlagKind::HighStakes,
+                label: "DELETE BRANCH",
+            },
+            vec![lost],
+            &["feat/x in fairway: 2 commits on no remote, lost if it is deleted"],
+        );
+        let fx = flag(&mut a, 1, "git branch -D feat/x", v);
+        assert!(fx.is_empty(), "no Haiku job: {fx:?}");
+        let Held::Flagged(f) = held(&a) else { panic!() };
+        assert!(!f.pending);
+        assert_eq!(f.target, "local branch feat/x in fairway");
+        assert!(f.conflict.contains("2 commits on no remote"));
     }
 
     #[test]

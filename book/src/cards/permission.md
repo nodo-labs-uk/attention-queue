@@ -4,7 +4,7 @@ When Claude asks for permission to run a tool, the `PermissionRequest` hook send
 
 ## What the card shows
 
-The card shows Haiku's summary, then the tool's name. The request itself is hidden until `v` shows it under the tool's name. A shell command's time limit and own description follow the tool's name, so the request below is only the command. A plan that Claude asks you to approve shows as its text. Other fields show as `key: value` lines. Long lines wrap at spaces.
+The card shows Haiku's summary, then the tool's name. The request itself is hidden until `v` shows it under the tool's name. A shell command's time limit and own description follow the tool's name, so the request below is only the command. A chain of commands shows one step a line, after its `&&`, `||` or `;`, and your home folder shows as `~`; what runs is the command as written. A plan that Claude asks you to approve shows as its text. Other fields show as `key: value` lines. Long lines wrap at spaces.
 
 ## The summary
 
