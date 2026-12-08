@@ -18,7 +18,7 @@ Claude Code lists its own sessions, so aq finds those without any setup. Codex a
 | Permission cards | yes | yes | no: it has no hook for them |
 | Its own menus as cards | yes | yes | no |
 | `T`, `W` | from the transcript | from the transcript | from the transcript |
-| Card summaries | a fork of the session | from the transcript | from the transcript |
+| Card summaries | from the transcript | from the transcript | from the transcript |
 | Reopened after a reboot | yes | yes | no |
 | `F` to the same agent | a fork of the session | a fork of the session (`codex fork`) | a new session with its latest turns |
 | `b` (`/btw`), `m`, `P`, `C` | yes | no: these are Claude Code's own commands | no |
@@ -68,4 +68,4 @@ Unset, aq uses Claude Code if `claude` is installed, and Codex if only `codex` i
 | Short summaries, `T` and `W` | Haiku | the first model Codex lists as fast |
 | Quiz questions | the session's model, read-only | Codex's default model, in a read-only sandbox |
 
-Only Claude Code can fork a live session, and only one of its own. For a Codex or Antigravity session, and whenever Codex writes the summary, aq puts the end of the session's transcript before the question instead. `T` and `W` always do this, with the last two turns: a fork loads the whole session, which takes many seconds on a long one.
+Summaries, flag checks, `T` and `W` put the last two turns of the session's transcript before the question. aq does not fork the session for them: a fork loads the whole session, which takes seconds longer. Haiku runs at low effort with thinking off, which halves a flag check. If a session has no transcript, `T` and `W` fall back to a fork of a Claude Code session.

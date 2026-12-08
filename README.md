@@ -100,7 +100,7 @@ Then run `aq` in a tmux window. The tour starts on its own.
 | Feature | What you get |
 |---|---|
 | [**Quick questions**](https://nodo-labs-uk.github.io/attention-queue/tools.html) | `W` says where a session is up to, and `T` sums up its latest turn. Haiku answers from the session's last two turns in a few seconds, and nothing is added to the session's conversation or its context. `b` asks anything with Claude Code's own `/btw`, and only the answer shows. |
-| **Throwaway answers** | Each answer opens in a window over what you were doing and goes when you close it. Card summaries come from a read-only fork too. |
+| **Throwaway answers** | Each answer opens in a window over what you were doing and goes when you close it. Card summaries read the session's last turns too. |
 | [**Hand work to another agent**](https://nodo-labs-uk.github.io/attention-queue/sessions.html) | `F` opens the session's work in Claude Code, Codex or Antigravity, in a new window and, in a repo, a git worktree of its own; the first session keeps running and you stay in aq. Claude Code to Claude Code, or Codex to Codex, forks the whole conversation; any other pair starts with the latest turns and the path to the transcript. |
 | [**Quick sessions**](https://nodo-labs-uk.github.io/attention-queue/tools.html#quick-session) | `E` opens a throwaway session of your agent in a popup for a small job, such as an email, in a folder of its own away from your projects. |
 
