@@ -72,7 +72,7 @@ GitHub MCP tools are all checked except reads: tools whose name starts with `get
 
 ## Inside and outside
 
-You are inside, and so are your orgs and bots (a login starting with `app/` or ending in `[bot]`). A repo is inside when you or one of your orgs owns it, or when you can push to it, such as a client's repo you were added to. aq asks GitHub for these repos once, when it starts.
+You are inside, and so are your orgs and bots (a login starting with `app/` or ending in `[bot]`). A repo is inside when you or one of your orgs owns it, or when you can push to it, such as a client's repo you were added to. aq asks GitHub for these repos once, when it starts. To add an owner or repo, list it under `inside` in [`config.toml`](../configuration.md); to take one away, list it under `outside`, which wins.
 
 For the person who opened a PR or issue, aq also asks GitHub for their access to the repo (`author_association`). They are inside when they have owner, member or collaborator access to a repo that is inside. Everyone else is outside, such as a contributor from outside or a member of some other org. A PR from a fork is inside only when the fork's owner is inside too, or is the PR's inside author.
 

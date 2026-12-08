@@ -59,6 +59,7 @@ static ME: std::sync::Mutex<Option<Me>> = std::sync::Mutex::new(None);
 pub async fn run(paths: Paths, conn: Arc<dyn AgentConn>) -> Result<()> {
     // Loaded before raw mode: bad theme files warn on stderr.
     let config = Config::load(&paths.config_file)?;
+    crate::flag::set_ours(config.inside.clone(), config.outside.clone());
     let themes = load_themes(&paths.themes_dir);
     let mut app = App::new(config, themes);
     app.start_tour_if_new();

@@ -23,6 +23,8 @@ You rarely need to edit these by hand: aq writes them as you use it.
 | `merge_method` | `"rebase"`, `"merge"` or `"squash"`: how aq merges a PR you approve with no comments; rebase unless set | `F4` |
 | `typed_kept` | how many texts from closed boxes `Ctrl-P` can bring back; 10 unless set, 0 keeps none | `F4` |
 | `replies` | the replies keys `1` to `9` send on a question card or a picked session, such as `replies = ["Merge it.", "Commit, push and open a PR."]`; three are set to start with | by hand |
+| `inside` | owners (`"acme"`) or repos (`"acme/web"`) to count as yours for [flagged actions](cards/flagged.md), besides your orgs and the repos you can push to. Read when aq starts | by hand |
+| `outside` | owners or repos never to count as yours, such as `outside = ["kevjp/medigan"]`, even where you can push. Read when aq starts | by hand |
 
 `XDG_CONFIG_HOME` moves the folder.
 

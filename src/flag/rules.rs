@@ -189,6 +189,7 @@ mod tests {
             login: "smnai".into(),
             orgs: vec!["nodo-labs-uk".into()],
             repos: Vec::new(),
+            outside: Vec::new(),
         }
     }
 
@@ -455,6 +456,29 @@ mod tests {
         assert!(me.inside("Nodo-Labs-UK"));
         assert!(me.inside("SMNAI"));
         assert!(!me.inside("Timonsc"));
+    }
+
+    #[test]
+    fn the_inside_and_outside_settings_add_to_and_take_from_github() {
+        let me = Me {
+            repos: vec!["kevjp/medigan".into(), "wiistream/fairway".into()],
+            ..me()
+        }
+        .with_settings(
+            &["acme".into(), "pal/tool".into()],
+            &[
+                "kevjp/medigan".into(),
+                "nodo-labs-uk/old".into(),
+                "wiistream".into(),
+            ],
+        );
+        assert!(me.repo_inside("acme/web"), "an owner set inside");
+        assert!(me.repo_inside("Pal/Tool"), "a repo set inside");
+        assert!(!me.repo_inside("pal/other"));
+        assert!(!me.repo_inside("wiistream/fairway"), "an owner set outside");
+        assert!(!me.repo_inside("kevjp/medigan"), "a repo set outside");
+        assert!(!me.repo_inside("nodo-labs-uk/old"), "even in an org");
+        assert!(me.repo_inside("nodo-labs-uk/aq"));
     }
 
     fn by(author: &str, association: &str, repo: &str, base: &str) -> Facts {

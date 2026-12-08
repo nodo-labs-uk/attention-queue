@@ -153,14 +153,24 @@ pub fn target(facts: &[Facts], me: Option<&Me>) -> Option<String> {
     })
 }
 
-/// The user, from `cache` or else from `gh`. Only a success is kept, so a
+/// The config's `inside` and `outside` lists, set once when aq starts.
+static SETTINGS: Mutex<(Vec<String>, Vec<String>)> = Mutex::new((Vec::new(), Vec::new()));
+
+/// Sets the owners and repos to count as the user's own (`inside`) or
+/// never (`outside`), besides what GitHub says.
+pub fn set_ours(inside: Vec<String>, outside: Vec<String>) {
+    *SETTINGS.lock().unwrap_or_else(|e| e.into_inner()) = (inside, outside);
+}
+
+/// The user, from `cache` or else from `gh`, with the `set_ours` lists. Only a success is kept, so a
 /// failure is tried again on the next call.
 pub fn me(cache: &Mutex<Option<Me>>, r: &dyn Runner, cwd: &Path) -> anyhow::Result<Me> {
     let mut cached = cache.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(me) = &*cached {
         return Ok(me.clone());
     }
-    let me = facts::load_me(r, cwd)?;
+    let set = SETTINGS.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let me = facts::load_me(r, cwd)?.with_settings(&set.0, &set.1);
     *cached = Some(me.clone());
     Ok(me)
 }
@@ -186,6 +196,7 @@ pub fn check(
                 login: String::new(),
                 orgs: Vec::new(),
                 repos: Vec::new(),
+                outside: Vec::new(),
             };
             (nobody, vec![Facts::Unknown; actions.len()], None)
         }
@@ -412,6 +423,7 @@ mod tests {
             login: "smnai".into(),
             orgs: vec!["nodo-labs-uk".into()],
             repos: vec!["wiistream/fairway".into()],
+            outside: Vec::new(),
         };
         let push = |owner: &str, repo: &str, branch: &str| {
             Facts::Push(facts::PushFacts {
