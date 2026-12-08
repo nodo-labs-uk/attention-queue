@@ -223,8 +223,8 @@ impl Llm for AgentCli {
     }
 }
 
-/// The turns of a session `W` and `T` are given.
-const ASK_TURNS: usize = 2;
+/// The turns of a session a job on it is given.
+const TURNS: usize = 2;
 
 /// How much of the end of a session a job that cannot fork it is given.
 const HISTORY_MAX: usize = 24_000;
@@ -257,27 +257,21 @@ pub fn history_text(said: &[Said]) -> String {
 }
 
 impl AgentCli {
-    /// `job` as this engine can run it. Only Claude Code can fork a live
-    /// session, and only one of its own: any other job on a session gets
-    /// the end of that session's transcript before its prompt. So does
-    /// `W` or `T` on any session, with only its last `ASK_TURNS` turns: a
-    /// fork loads the whole session, which on a long one takes many
-    /// seconds and misses the session's prompt cache.
+    /// `job` as this engine can run it: a job on a session gets the last
+    /// `TURNS` turns of that session's transcript before its prompt. A fork
+    /// loads the whole session, which takes seconds longer and misses the
+    /// session's prompt cache.
     fn with_history(&self, job: &LlmJob) -> LlmJob {
         let Some(id) = job.kind.session() else {
             return job.clone();
         };
         let ask = matches!(job.kind, JobKind::Ask { .. });
-        if !ask && self.engine != AgentKind::Codex && crate::transcript::find_claude(id).is_some() {
-            return job.clone();
-        }
         let said =
             crate::transcript::find(id).and_then(|p| crate::transcript::conversation(&p).ok());
         let history = match &said {
             // No transcript to read: the fork, which falls back to a plain call.
             None if ask => return job.clone(),
-            Some(said) if ask => history_text(crate::transcript::last_turns(said, ASK_TURNS)),
-            Some(said) => history_text(said),
+            Some(said) => history_text(crate::transcript::last_turns(said, TURNS)),
             None => String::new(),
         };
         LlmJob {
@@ -449,16 +443,20 @@ pub fn claude_command(job: &LlmJob) -> Command {
     }
     if job.fast() {
         // Not plan mode: in it Claude Code runs Sonnet in place of Haiku.
-        cmd.args(["--model", "haiku", "--tools", ""]);
+        // Low effort and no thinking: thinking took most of a flag check.
+        cmd.args(["--model", "haiku", "--tools", "", "--effort", "low"]);
+        cmd.args([
+            "--settings",
+            r#"{"disableAllHooks":true,"alwaysThinkingEnabled":false}"#,
+        ]);
     } else {
         cmd.args(["--permission-mode", "plan", "--tools", "Read,Grep,Glob"]);
+        cmd.args(["--settings", r#"{"disableAllHooks":true}"#]);
     }
     cmd.args([
         "--no-session-persistence",
         "--strict-mcp-config",
         "--disable-slash-commands",
-        "--settings",
-        r#"{"disableAllHooks":true}"#,
     ])
     .current_dir(&job.cwd)
     // No plugins, skills, CLAUDE.md or claude.ai connectors: loading them
@@ -750,7 +748,11 @@ mod tests {
             ["--model", "haiku"],
             ["--tools", ""],
             ["--resume", "abc-123"],
-            ["--settings", r#"{"disableAllHooks":true}"#],
+            [
+                "--settings",
+                r#"{"disableAllHooks":true,"alwaysThinkingEnabled":false}"#,
+            ],
+            ["--effort", "low"],
         ] {
             assert!(args.windows(2).any(|w| w == pair), "{pair:?} in {args:?}");
         }
@@ -871,7 +873,11 @@ mod tests {
             // No tools at all, so nothing can change.
             ["--tools", ""],
             ["--model", "haiku"],
-            ["--settings", r#"{"disableAllHooks":true}"#],
+            [
+                "--settings",
+                r#"{"disableAllHooks":true,"alwaysThinkingEnabled":false}"#,
+            ],
+            ["--effort", "low"],
             ["--output-format", "json"],
         ] {
             assert!(args.windows(2).any(|w| w == pair), "{pair:?} in {args:?}");
