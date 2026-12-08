@@ -23,7 +23,17 @@ A turn that ends without a question still waits for you, so its last message bec
 
 ## One item at a time
 
-A reply often leaves you several things at once: a decision, a question only you can answer, and a command to run yourself. aq asks Claude Haiku to list them, in the reply's order, when the card comes up. If it finds two or more, each item gets a card of its own, one at a time, with the item and its choices in the middle of the card. The heading says which it is ("Decision 2 of 4"), with a mark for each item, answered or not. It takes a few seconds; until then the card works as usual and its title says it is listing them. A reply under 200 characters is not sent to Haiku.
+A reply often leaves you several things at once: a decision, a question only you can answer, and a command to run yourself. aq asks Claude Haiku to list them, in the reply's order, when the card comes up. If it finds two or more, each item gets a card of its own, one at a time, with the item and its choices in the middle of the card. The heading says which it is ("Decision 2 of 4"), with a mark for each item, answered or not.
+
+Every kind has the same layout: a coloured tag, a line on what it asks of you, the item, and its choices. The colour marks the kind on the tag, the marks in the heading and the chosen row.
+
+| Tag | What it asks | Choices |
+|---|---|---|
+| `DECISION` (yellow) | your call: pick one of its options, or yes or no | its options, or Yes and No |
+| `QUESTION` (purple) | something only you know | your own words |
+| `TO DO` (orange) | an action for you to do yourself, such as run a command or log in | Done and Not done yet |
+
+The colours are those of the Tokyo Night theme; other themes use their own. It takes a few seconds; until then the card works as usual and its title says it is listing them. A reply under 200 characters is not sent to Haiku.
 
 ![A reply leaves three things to do: each becomes a card of its own, answered with j/k and Enter, in your own words, and y; the last answer sends all three as one message](../media/items.svg)
 

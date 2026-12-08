@@ -511,6 +511,18 @@ mod tests {
             "only the item on screen: {screen}"
         );
         insta::assert_snapshot!(screen);
+        // Each kind has the same layout, with its own tag and hint.
+        press(&mut a, KeyCode::Enter);
+        a.update(key('o'));
+        a.update(key('x'));
+        press(&mut a, KeyCode::Enter);
+        let screen = crate::ui::tests::render(&a, 100, 24);
+        assert!(screen.contains("To do 3 of 3"), "{screen}");
+        assert!(
+            screen.contains("TO DO   Action for you: do it yourself, then say Done"),
+            "{screen}"
+        );
+        assert!(screen.contains("▸  Done"), "{screen}");
     }
 
     #[test]
