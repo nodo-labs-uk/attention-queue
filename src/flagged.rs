@@ -672,6 +672,8 @@ mod tests {
         Me {
             login: "smnai".into(),
             orgs: vec!["nodo-labs-uk".into()],
+            repos: Vec::new(),
+            outside: Vec::new(),
         }
     }
 

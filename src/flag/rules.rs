@@ -12,7 +12,7 @@ pub enum Decision {
     Grey,
 }
 
-const AS_YOU: Decision = Decision::Flagged {
+pub(crate) const AS_YOU: Decision = Decision::Flagged {
     kind: FlagKind::SomeoneElse,
     label: "AS YOU",
 };
@@ -20,6 +20,9 @@ const SOMEONE_ELSE: Decision = Decision::Flagged {
     kind: FlagKind::SomeoneElse,
     label: "SOMEONE ELSE",
 };
+
+/// A merge or push to the default branch of a repo that is inside.
+pub(crate) const MAIN_BRANCH: Decision = high("MAIN BRANCH");
 
 const fn high(label: &'static str) -> Decision {
     Decision::Flagged {
@@ -76,14 +79,14 @@ fn decide_push(force: bool, delete: bool, tags: bool, facts: &Facts, me: &Me) ->
             branch,
             default_branch,
             pushes_tag,
-            ..
+            repo,
         }) => {
-            if !me.inside(owner) {
+            if !me.repo_inside(&format!("{owner}/{repo}")) {
                 SOMEONE_ELSE
             } else if let Some(d) = push_reason(force, delete, tags || *pushes_tag) {
                 d
             } else if branch == default_branch {
-                high("MAIN BRANCH")
+                MAIN_BRANCH
             } else {
                 Decision::Cleared
             }
@@ -98,7 +101,7 @@ fn decide_pr(verb: PrVerb, speaks: bool, f: &PrFacts, me: &Me) -> Decision {
     } else if speaks {
         AS_YOU
     } else if verb == PrVerb::Merge && f.base == f.default_branch {
-        high("MAIN BRANCH")
+        MAIN_BRANCH
     } else {
         Decision::Cleared
     }
@@ -185,6 +188,8 @@ mod tests {
         Me {
             login: "smnai".into(),
             orgs: vec!["nodo-labs-uk".into()],
+            repos: Vec::new(),
+            outside: Vec::new(),
         }
     }
 
@@ -451,6 +456,29 @@ mod tests {
         assert!(me.inside("Nodo-Labs-UK"));
         assert!(me.inside("SMNAI"));
         assert!(!me.inside("Timonsc"));
+    }
+
+    #[test]
+    fn the_inside_and_outside_settings_add_to_and_take_from_github() {
+        let me = Me {
+            repos: vec!["kevjp/medigan".into(), "wiistream/fairway".into()],
+            ..me()
+        }
+        .with_settings(
+            &["acme".into(), "pal/tool".into()],
+            &[
+                "kevjp/medigan".into(),
+                "nodo-labs-uk/old".into(),
+                "wiistream".into(),
+            ],
+        );
+        assert!(me.repo_inside("acme/web"), "an owner set inside");
+        assert!(me.repo_inside("Pal/Tool"), "a repo set inside");
+        assert!(!me.repo_inside("pal/other"));
+        assert!(!me.repo_inside("wiistream/fairway"), "an owner set outside");
+        assert!(!me.repo_inside("kevjp/medigan"), "a repo set outside");
+        assert!(!me.repo_inside("nodo-labs-uk/old"), "even in an org");
+        assert!(me.repo_inside("nodo-labs-uk/aq"));
     }
 
     fn by(author: &str, association: &str, repo: &str, base: &str) -> Facts {

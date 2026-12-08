@@ -59,6 +59,7 @@ static ME: std::sync::Mutex<Option<Me>> = std::sync::Mutex::new(None);
 pub async fn run(paths: Paths, conn: Arc<dyn AgentConn>) -> Result<()> {
     // Loaded before raw mode: bad theme files warn on stderr.
     let config = Config::load(&paths.config_file)?;
+    crate::flag::set_ours(config.inside.clone(), config.outside.clone());
     let themes = load_themes(&paths.themes_dir);
     let mut app = App::new(config, themes);
     app.start_tour_if_new();
@@ -919,15 +920,38 @@ fn check_flag(req: &HookRequest, actions: Vec<Action>) -> crate::flag::Verdict {
     };
     let mut verdict = crate::flag::check(actions, Path::new(cwd), &ME, &Cli);
     let mut entry = crate::flag::log::entry(tool_name, tool_input, &verdict.decision);
-    // A push or merge to main that the user's latest prompt approved is
-    // not asked about again; Claude Code's own permission rules still apply.
-    if crate::flag::only_main_branch(&verdict) && approved(transcript_path) {
+    // What the user's latest prompt approved is not asked about again, nor
+    // sent to Haiku; Claude Code's own permission rules still apply.
+    if verdict.decision != crate::flag::rules::Decision::Cleared
+        && approved(transcript_path)
+        && crate::flag::approval_clears(&verdict, own_checkout(&verdict, Path::new(cwd)))
+    {
         verdict.decision = crate::flag::rules::Decision::Cleared;
         entry["decision"] = "approved".into();
     }
     let log = crate::flag::log::log_path(&crate::config::paths().state_dir);
     let _ = crate::flag::log::append(&log, &entry);
     verdict
+}
+
+/// Whether the session's folder `cwd` is a checkout of a GitHub repo that
+/// is the user's, by the user `verdict` was judged against.
+fn own_checkout(verdict: &crate::flag::Verdict, cwd: &Path) -> bool {
+    let Some(me) = &verdict.me else {
+        return false;
+    };
+    std::process::Command::new("git")
+        .arg("-C")
+        .arg(cwd)
+        .args(["remote", "get-url", "origin"])
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .and_then(|o| {
+            crate::flag::facts::parse_github_url(String::from_utf8_lossy(&o.stdout).trim())
+        })
+        .is_some_and(|(owner, repo)| me.repo_inside(&format!("{owner}/{repo}")))
 }
 
 /// Whether the latest prompt in `transcript` approves what the session

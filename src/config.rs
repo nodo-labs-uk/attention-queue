@@ -38,6 +38,12 @@ pub struct Config {
     /// Replies that keys `1` to `9` send on a question card or a picked
     /// session, in that order.
     pub replies: Vec<String>,
+    /// Owners (`owner`) or repos (`owner/name`) to count as the user's own
+    /// for flagged actions, besides what GitHub says. Read when aq starts.
+    pub inside: Vec<String>,
+    /// Owners or repos never to count as the user's own, even when GitHub
+    /// would.
+    pub outside: Vec<String>,
 }
 
 /// How a PR is merged: `gh pr merge`'s `--rebase`, `--merge` or `--squash`.
@@ -115,6 +121,8 @@ impl Default for Config {
                 "Commit, push and open a PR.".into(),
                 "Go ahead with your recommendations.".into(),
             ],
+            inside: Vec::new(),
+            outside: Vec::new(),
         }
     }
 }

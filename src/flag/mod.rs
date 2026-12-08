@@ -153,14 +153,24 @@ pub fn target(facts: &[Facts], me: Option<&Me>) -> Option<String> {
     })
 }
 
-/// The user, from `cache` or else from `gh`. Only a success is kept, so a
+/// The config's `inside` and `outside` lists, set once when aq starts.
+static SETTINGS: Mutex<(Vec<String>, Vec<String>)> = Mutex::new((Vec::new(), Vec::new()));
+
+/// Sets the owners and repos to count as the user's own (`inside`) or
+/// never (`outside`), besides what GitHub says.
+pub fn set_ours(inside: Vec<String>, outside: Vec<String>) {
+    *SETTINGS.lock().unwrap_or_else(|e| e.into_inner()) = (inside, outside);
+}
+
+/// The user, from `cache` or else from `gh`, with the `set_ours` lists. Only a success is kept, so a
 /// failure is tried again on the next call.
 pub fn me(cache: &Mutex<Option<Me>>, r: &dyn Runner, cwd: &Path) -> anyhow::Result<Me> {
     let mut cached = cache.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(me) = &*cached {
         return Ok(me.clone());
     }
-    let me = facts::load_me(r, cwd)?;
+    let set = SETTINGS.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let me = facts::load_me(r, cwd)?.with_settings(&set.0, &set.1);
     *cached = Some(me.clone());
     Ok(me)
 }
@@ -185,6 +195,8 @@ pub fn check(
             let nobody = Me {
                 login: String::new(),
                 orgs: Vec::new(),
+                repos: Vec::new(),
+                outside: Vec::new(),
             };
             (nobody, vec![Facts::Unknown; actions.len()], None)
         }
@@ -212,9 +224,12 @@ pub fn check(
 
 /// Prompts that approve what the session proposed, matched whole, in any
 /// case and without the full stop: `a`'s own message and what people type.
-const APPROVALS: [&str; 10] = [
+const APPROVALS: [&str; 13] = [
     "approved, carry on",
     "approved",
+    "merge",
+    "commit, push and open a pr",
+    "go ahead with your recommendations",
     "go ahead",
     "carry on",
     "yes",
@@ -231,23 +246,27 @@ pub fn approves(text: &str) -> bool {
     APPROVALS.contains(&text.as_str())
 }
 
-/// Whether `v` is held only because it pushes or merges to the main
-/// branch of the user's own repo: every action is cleared or that, so a
-/// force push, a branch delete or someone else's PR in the same command
-/// still holds it.
-pub fn only_main_branch(v: &Verdict) -> bool {
-    const MAIN: Decision = Decision::Flagged {
-        kind: FlagKind::HighStakes,
-        label: "MAIN BRANCH",
-    };
+/// Whether a prompt that approved the session's work lets `v` through.
+/// Each action must be cleared, a push or merge to the default branch of
+/// a repo of the user's, or something posted as the user in one. An action
+/// aq could not place, or one posted as the user where aq could not tell
+/// the repo, counts only when the session works in a repo of the user's
+/// (`own_checkout`). A force push, a delete, a tag, a release, repo
+/// settings or someone else's work still holds it.
+pub fn approval_clears(v: &Verdict, own_checkout: bool) -> bool {
     let Some(me) = &v.me else {
         return false;
     };
-    v.decision == MAIN
-        && v.actions.iter().zip(&v.facts).all(|(a, f)| {
-            let d = rules::decide(a, f, me);
-            d == Decision::Cleared || d == MAIN
-        })
+    v.actions.iter().zip(&v.facts).all(|(a, f)| {
+        let unplaced = matches!(f, Facts::Unknown);
+        match rules::decide(a, f, me) {
+            Decision::Cleared => true,
+            Decision::Grey => own_checkout,
+            d if d == rules::MAIN_BRANCH => true,
+            d if d == rules::AS_YOU => !unplaced || own_checkout,
+            _ => false,
+        }
+    })
 }
 
 #[cfg(test)]
@@ -399,15 +418,17 @@ mod tests {
     }
 
     #[test]
-    fn a_push_to_main_alone_counts_as_only_main_branch() {
+    fn an_approval_clears_main_branch_and_as_you_in_your_repos_only() {
         let me = Me {
             login: "smnai".into(),
             orgs: vec!["nodo-labs-uk".into()],
+            repos: vec!["wiistream/fairway".into()],
+            outside: Vec::new(),
         };
-        let push = |owner: &str, branch: &str| {
+        let push = |owner: &str, repo: &str, branch: &str| {
             Facts::Push(facts::PushFacts {
                 owner: owner.into(),
-                repo: "aq".into(),
+                repo: repo.into(),
                 branch: branch.into(),
                 default_branch: "main".into(),
                 pushes_tag: false,
@@ -429,21 +450,42 @@ mod tests {
                 me: Some(me.clone()),
             }
         };
-        let main = verdict("git push origin main", vec![push("nodo-labs-uk", "main")]);
-        assert!(only_main_branch(&main));
+        let main = verdict(
+            "git push origin main",
+            vec![push("nodo-labs-uk", "aq", "main")],
+        );
+        assert!(approval_clears(&main, false));
         let two = verdict(
             "git push origin fix && git push origin main",
-            vec![push("nodo-labs-uk", "fix"), push("nodo-labs-uk", "main")],
+            vec![
+                push("nodo-labs-uk", "aq", "fix"),
+                push("wiistream", "fairway", "main"),
+            ],
         );
-        assert!(only_main_branch(&two));
+        assert!(
+            approval_clears(&two, false),
+            "a repo you can push to is yours"
+        );
         let delete = verdict(
             "git push origin main && git branch -D fix",
-            vec![push("nodo-labs-uk", "main"), Facts::Unknown],
+            vec![push("nodo-labs-uk", "aq", "main"), Facts::Unknown],
         );
-        assert!(!only_main_branch(&delete), "{:?}", delete.decision);
-        let theirs = verdict("git push origin main", vec![push("someone", "main")]);
-        assert!(!only_main_branch(&theirs));
+        assert!(!approval_clears(&delete, true), "{:?}", delete.decision);
+        let theirs = verdict(
+            "git push origin main",
+            vec![push("wiistream", "other", "main")],
+        );
+        assert!(!approval_clears(&theirs, true));
+        // A comment on an issue aq could not look up, and a call it could
+        // not place, count only in a checkout of your own.
+        let comment = verdict("gh issue comment 5 --body hi", vec![Facts::Unknown]);
+        assert!(!approval_clears(&comment, false));
+        assert!(approval_clears(&comment, true));
+        let unplaced = verdict("gh pr merge \"$n\"", vec![Facts::Unknown]);
+        assert_eq!(unplaced.decision, Decision::Grey);
+        assert!(!approval_clears(&unplaced, false));
+        assert!(approval_clears(&unplaced, true));
         let unknown = Verdict { me: None, ..main };
-        assert!(!only_main_branch(&unknown));
+        assert!(!approval_clears(&unknown, true));
     }
 }

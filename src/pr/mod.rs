@@ -529,6 +529,8 @@ mod tests {
         Me {
             login: "Smnai".into(),
             orgs: vec![],
+            repos: Vec::new(),
+            outside: Vec::new(),
         }
     }
 
