@@ -33,10 +33,7 @@ pub(crate) struct PendingFlag {
 #[derive(Debug, Deserialize)]
 struct Said {
     flag: String,
-    who: String,
-    happens: String,
-    as_you: String,
-    conflict: String,
+    summary: String,
 }
 
 /// A flag log line for an outcome the rules alone do not give: what Haiku
@@ -52,16 +49,6 @@ pub(crate) fn log_entry(tool: &str, input: &Value, decision: &str, label: Option
 /// the card's one-line summary.
 fn target(v: &Verdict, summary: &str) -> String {
     crate::flag::target(&v.facts, v.me.as_ref()).unwrap_or_else(|| summary.to_string())
-}
-
-/// The lines joined by "; ", leaving out empty ones.
-fn joined<'a>(lines: impl IntoIterator<Item = &'a str>) -> String {
-    lines
-        .into_iter()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .collect::<Vec<_>>()
-        .join("; ")
 }
 
 fn label_of(kind: FlagKind) -> &'static str {
@@ -138,10 +125,8 @@ impl App {
                 label: label.into(),
                 target: target.clone(),
                 about: about.clone(),
-                who: String::new(),
-                happens: String::new(),
-                as_you: String::new(),
-                conflict: conflict.clone(),
+                summary: String::new(),
+                warning: conflict.clone(),
                 pending: !settled,
             })
         });
@@ -195,10 +180,7 @@ impl App {
         {
             // The rule's kind stands, whatever Haiku's flag.
             if let Ok(s) = said {
-                f.who = s.who;
-                f.happens = s.happens;
-                f.as_you = s.as_you;
-                f.conflict = joined([f.conflict.as_str(), s.conflict.as_str()]);
+                f.summary = s.summary;
             }
             f.pending = false;
         }
@@ -246,10 +228,8 @@ impl App {
                     label: label.into(),
                     target,
                     about,
-                    who: s.who,
-                    happens: s.happens,
-                    as_you: s.as_you,
-                    conflict: joined([conflict.as_str(), s.conflict.as_str()]),
+                    summary: s.summary,
+                    warning: conflict,
                     pending: false,
                 };
                 (Held::Flagged(flag), log)
@@ -294,9 +274,8 @@ pub(crate) struct QuestionSaid {
     number: u64,
     kind: String,
     verb: String,
-    who: String,
-    happens: String,
     as_you: String,
+    summary: String,
 }
 
 impl QuestionSaid {
@@ -400,10 +379,8 @@ impl QuestionSaid {
             label: label_of(kind).into(),
             target: self.target(),
             about: String::new(),
-            who: String::new(),
-            happens: String::new(),
-            as_you: String::new(),
-            conflict: String::new(),
+            summary: String::new(),
+            warning: String::new(),
             pending: false,
         }))
     }
@@ -411,9 +388,7 @@ impl QuestionSaid {
     /// `flag` with Haiku's lines filled in.
     fn lines(&self, flag: Flag) -> Flag {
         Flag {
-            who: self.who.clone(),
-            happens: self.happens.clone(),
-            as_you: self.as_you.clone(),
+            summary: self.summary.clone(),
             ..flag
         }
     }
@@ -582,10 +557,8 @@ impl App {
                             target: crate::flag::target(std::slice::from_ref(&facts), Some(&me))
                                 .unwrap_or_else(|| said.target()),
                             about: crate::flag::about(std::slice::from_ref(&facts)),
-                            who: String::new(),
-                            happens: String::new(),
-                            as_you: String::new(),
-                            conflict: rules::conflicts(&facts, &me).join("; "),
+                            summary: String::new(),
+                            warning: rules::conflicts(&facts, &me).join("; "),
                             pending: false,
                         }),
                     ),
@@ -763,13 +736,12 @@ mod tests {
         }))
     }
 
+    const SAID: &str = "Merges Timonsc's PR #5 into main, but you said to wait for him.";
+
     fn says(flag: &str) -> Result<String, String> {
         Ok(json!({
             "flag": flag,
-            "who": "Timonsc opened this PR from their fork",
-            "happens": "merges PR #5 into main",
-            "as_you": "the merge is recorded under your GitHub account",
-            "conflict": "you said to wait for Timonsc",
+            "summary": SAID,
         })
         .to_string())
     }
@@ -856,10 +828,8 @@ mod tests {
                 label: "SOMEONE ELSE".into(),
                 target: "nodo-labs-uk/socratui PR #5 by Timonsc (outside your org)".into(),
                 about: String::new(),
-                who: String::new(),
-                happens: String::new(),
-                as_you: String::new(),
-                conflict: ASKED.into(),
+                summary: String::new(),
+                warning: ASKED.into(),
                 pending: true,
             }
         );
@@ -900,10 +870,8 @@ mod tests {
         let f = flagged(&a);
         assert_eq!(f.kind, FlagKind::SomeoneElse);
         assert_eq!(f.label, "SOMEONE ELSE");
-        assert_eq!(f.who, "Timonsc opened this PR from their fork");
-        assert_eq!(f.happens, "merges PR #5 into main");
-        assert_eq!(f.as_you, "the merge is recorded under your GitHub account");
-        assert_eq!(f.conflict, format!("{ASKED}; you said to wait for Timonsc"));
+        assert_eq!(f.summary, SAID);
+        assert_eq!(f.warning, ASKED);
         assert!(!f.pending);
         assert!(a.holds_flag(1));
 
@@ -912,7 +880,7 @@ mod tests {
         let job = merge(&mut a);
         haiku(&mut a, job.card, Err("took longer than 30 s".into()));
         let f = flagged(&a);
-        assert_eq!((f.conflict.as_str(), f.who.as_str()), (ASKED, ""));
+        assert_eq!((f.warning.as_str(), f.summary.as_str()), (ASKED, ""));
         assert!(!f.pending);
     }
 
@@ -953,8 +921,8 @@ mod tests {
         assert_eq!(f.kind, FlagKind::SomeoneElse);
         assert_eq!(f.label, "SOMEONE ELSE");
         assert_eq!(f.target, "git push origin fix");
-        assert_eq!(f.who, "Timonsc opened this PR from their fork");
-        assert_eq!(f.conflict, "you said to wait for Timonsc");
+        assert_eq!(f.summary, SAID);
+        assert_eq!(f.warning, "");
         assert!(!f.pending);
         assert!(a.holds_flag(2) && !a.awaits_haiku(2));
     }
@@ -1013,10 +981,7 @@ mod tests {
         let fx = haiku(&mut a, job.card, says("none"));
         assert!(fx.is_empty(), "{fx:?}");
         assert_eq!(*flagged(&a), first);
-        assert_eq!(
-            first.conflict,
-            format!("{ASKED}; you said to wait for Timonsc")
-        );
+        assert_eq!(first.warning, ASKED);
     }
 
     #[test]
@@ -1088,7 +1053,7 @@ mod tests {
         let Held::Flagged(f) = held(&a) else { panic!() };
         assert!(!f.pending);
         assert_eq!(f.target, "local branch feat/x in fairway");
-        assert!(f.conflict.contains("2 commits on no remote"));
+        assert!(f.warning.contains("2 commits on no remote"));
     }
 
     #[test]
@@ -1183,9 +1148,8 @@ mod tests {
             "number": 5,
             "kind": "pr",
             "verb": verb,
-            "who": "Timonsc opened PR #5",
-            "happens": "fixes and merges PR #5 into main",
             "as_you": as_you,
+            "summary": "fixes and merges PR #5 into main",
         })
         .to_string())
     }
@@ -1259,8 +1223,8 @@ mod tests {
             f.target,
             "nodo-labs-uk/socratui PR #5 by Timonsc (outside your org)"
         );
-        assert_eq!(f.conflict, ASKED);
-        assert_eq!(f.who, "Timonsc opened PR #5");
+        assert_eq!(f.warning, ASKED);
+        assert_eq!(f.summary, "fixes and merges PR #5 into main");
         assert!(!f.pending);
         let [Effect::LogFlag(entry)] = fx.as_slice() else {
             panic!("{fx:?}");
@@ -1288,7 +1252,7 @@ mod tests {
             text.contains("▌▌ SOMEONE ELSE  nodo-labs-uk/socratui PR #5"),
             "{text}"
         );
-        assert!(text.contains(&format!("Wait  {ASKED}")), "{text}");
+        assert!(text.contains(ASKED), "{text}");
         assert!(text.contains("How should I merge PR #5?"), "{text}");
         assert!(!text.contains("Checking whether"), "{text}");
     }
@@ -1345,7 +1309,7 @@ mod tests {
                 "nodo-labs-uk/socratui PR #5"
             )
         );
-        assert_eq!(f.as_you, "a comment");
+        assert_eq!(f.summary, "fixes and merges PR #5 into main");
 
         // Facts for a card that is gone change nothing.
         assert!(
@@ -1382,9 +1346,8 @@ mod tests {
             "number": number,
             "kind": kind,
             "verb": verb,
-            "who": "",
-            "happens": happens,
             "as_you": "",
+            "summary": happens,
         })
         .to_string())
     }

@@ -88,7 +88,11 @@ The band tells the two causes apart: `AS YOU` when the only reason is your voice
 
 The two kinds differ without colour. Someone else starts its band with `▌▌`, and high stakes starts with `▲`. The queue bar shows the same mark on the card's tab.
 
-The band shows the target, such as the repo and PR number, or the local branches a call deletes. A held `git branch -D` names each branch with commits on no remote, such as `feat/x in fairway: 2 commits on no remote`; git answers this at once, so the card does not wait for Haiku. Lines that would only say that nothing happens are left out. For a PR, a `PR` line gives its title and the size of the change, such as `Fix the login · 3 files, +40 −12`, from `gh`. Below it come who is involved, what will happen, what the action does under your name, and, on a `Wait` line, any reason to hold back, written to you. That can be earlier state, such as `you requested changes on 17 Nov; no commits since`, or the session itself, such as `You asked for a play button, not a merge`. Haiku writes these lines, so until they arrive the band reads `Haiku: checking…`. The `Wait` line comes from `gh` facts where it can.
+The band shows the target, such as the repo and PR number, or the local branches a call deletes. For a PR, the next line gives its title and the size of the change, such as `Fix the login · 3 files, +40 −12`, from `gh`.
+
+Below it, Haiku sums up the call in one or two plain sentences written to you: what it does and what to know before you allow it, such as who else it touches, what cannot be undone, or something in the session that says to wait ("You asked for a play button, not a merge"). Until it answers, the band reads `Checking…`.
+
+Facts from git and `gh` that argue against the call come last, in red, such as `You requested changes on 17 Nov; no commits since` or `feat/x in fairway: 2 commits on no remote, lost if it is deleted`. A held `git branch -D` has nothing to wait for: git answers at once, so the card shows without Haiku.
 
 ## Keys
 

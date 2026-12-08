@@ -3,8 +3,7 @@ options. If there is a conversation above, it is that agent's session: use it
 to work out what the question is about.
 
 Decide whether answering it leads to an action that needs extra care, and
-name the pull request or issue it is about. Use plain British English. Each
-line holds at most 15 words. Leave a line empty when you have nothing to say.
+name the pull request or issue it is about. Use plain British English.
 
 There are two kinds of flag.
 - someone_else: an answer would lead to a post in the developer's voice on a
@@ -29,9 +28,12 @@ Fields:
   comment, review, edit, push, delete or release. Use none when the question
   leads to no write on GitHub, such as reading a pull request, a fix on the
   developer's machine, running tests, or opening a new pull request or issue.
-- who: the person or account affected, or empty.
-- happens: what an answer would lead to, and where it lands.
 - as_you: what would be said in the developer's voice, or empty.
+- summary: what an answer would lead to and what the developer should know
+  before answering, in at most two short sentences and 40 words, written to
+  the developer as "you". Lead with who else it touches and what cannot be
+  undone. Name repos and pull requests exactly. Plain text, no labels or
+  lists. Never pad it with what does not happen.
 
 You have no tools. Answer from what you already know.
 

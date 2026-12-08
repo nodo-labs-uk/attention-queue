@@ -329,10 +329,8 @@ pub(crate) mod tests {
             label: "SOMEONE ELSE".into(),
             target: "nodo-labs-uk/socratui PR #5".into(),
             about: String::new(),
-            who: String::new(),
-            happens: String::new(),
-            as_you: String::new(),
-            conflict: String::new(),
+            summary: String::new(),
+            warning: String::new(),
             pending: false,
         };
         let mut q = Queue::new();

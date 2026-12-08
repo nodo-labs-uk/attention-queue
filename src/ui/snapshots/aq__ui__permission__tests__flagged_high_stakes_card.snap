@@ -1,6 +1,6 @@
 ---
 source: src/ui/permission.rs
-assertion_line: 474
+assertion_line: 439
 expression: "shown(Held::Flagged(flag))"
 ---
 " aq   ▲ PERMISSION  socratui · window %1                1 permission  F4 settings  F3 keys  F1 help "
@@ -14,14 +14,14 @@ expression: "shown(Held::Flagged(flag))"
 "                                                                                                    "
 "                                                                                                    "
 "                                                                                                    "
+"                                                                                                    "
 "   ▲ MAIN BRANCH  nodo-labs-uk/aq PR #5 into main                                                   "
-"         PR  Add a play button · 3 files, +40 −12                                                   "
-"        Who  nobody else is involved                                                                "
-"    Happens  merges PR #5 into main                                                                 "
-"     As you  the push is recorded under your GitHub account                                         "
+"   Add a play button · 3 files, +40 −12                                                             "
+"   merges PR #5 into main                                                                           "
 "                                                                                                    "
 "    Bash                                                                                            "
 "    gh pr merge 5 --squash                                                                          "
+"                                                                                                    "
 "                                                                                                    "
 "                                                                                                    "
 "                                                                                                    "

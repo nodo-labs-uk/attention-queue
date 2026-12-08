@@ -1,6 +1,6 @@
 ---
 source: src/ui/permission.rs
-assertion_line: 449
+assertion_line: 425
 expression: "shown(Held::Flagged(incident()))"
 ---
 " aq   ▌▌ PERMISSION  socratui · window %1               1 permission  F4 settings  F3 keys  F1 help "
@@ -14,14 +14,14 @@ expression: "shown(Held::Flagged(incident()))"
 "                                                                                                    "
 "                                                                                                    "
 "                                                                                                    "
+"                                                                                                    "
 "   ▌▌ SOMEONE ELSE  nodo-labs-uk/socratui PR #5 by Timonsc  outside your org                        "
-"        Who  Timonsc opened this PR from their fork                                                 "
-"    Happens  merges PR #5 into main                                                                 "
-"     As you  the merge is recorded under your GitHub account                                        "
-"       Wait  you requested changes on 17 Nov; no commits since                                      "
+"   Merges Timonsc's PR #5 from his fork into main, where everyone sees it.                          "
+"   You requested changes on 17 Nov; no commits since.                                               "
 "                                                                                                    "
 "    Bash                                                                                            "
 "    gh pr merge 5 --squash                                                                          "
+"                                                                                                    "
 "                                                                                                    "
 "                                                                                                    "
 "                                                                                                    "
