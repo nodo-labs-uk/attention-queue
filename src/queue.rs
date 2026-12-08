@@ -328,6 +328,7 @@ pub(crate) mod tests {
             kind: FlagKind::SomeoneElse,
             label: "SOMEONE ELSE".into(),
             target: "nodo-labs-uk/socratui PR #5".into(),
+            about: String::new(),
             who: String::new(),
             happens: String::new(),
             as_you: String::new(),

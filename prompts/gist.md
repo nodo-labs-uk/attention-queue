@@ -5,7 +5,9 @@ work out what the call is for.
 Say what the call does and what the agent wants it for. Use at most two short
 sentences and 35 words, in plain British English. Plain text on one line: no
 markdown, no lists, no preamble. If the call can delete data, change something
-outside the repository, or send data to another machine, say that first. If
+outside the repository, or send data to another machine, say that first. If the
+call merges or closes a pull request, say what that pull request changes,
+from its title or the session; never just "the changes". If
 you cannot tell what it is for, say what it does and stop.
 
 You have no tools. Answer from what you already know.

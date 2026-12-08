@@ -25,6 +25,7 @@ use crate::permission::{Held, PermissionCard, PermissionRequest, summary};
 pub(crate) struct PendingFlag {
     pub card: Card,
     pub target: String,
+    pub about: String,
     pub conflict: String,
 }
 
@@ -114,6 +115,7 @@ impl App {
             Decision::Grey => (None, None),
         };
         let target = target(&verdict, &summary(&tool_name, &tool_input));
+        let about = crate::flag::about(&verdict.facts);
         let conflict = verdict.conflicts.join("; ");
         let r = PermissionRequest {
             session_id: session_id.clone(),
@@ -128,6 +130,7 @@ impl App {
                 kind,
                 label: label.into(),
                 target: target.clone(),
+                about: about.clone(),
                 who: String::new(),
                 happens: String::new(),
                 as_you: String::new(),
@@ -152,6 +155,7 @@ impl App {
                 PendingFlag {
                     card,
                     target,
+                    about,
                     conflict,
                 },
             );
@@ -194,6 +198,7 @@ impl App {
         let PendingFlag {
             mut card,
             target,
+            about,
             conflict,
         } = pending;
         let pc = permission_of(&mut card).expect("a permission card");
@@ -229,6 +234,7 @@ impl App {
                     kind,
                     label: label.into(),
                     target,
+                    about,
                     who: s.who,
                     happens: s.happens,
                     as_you: s.as_you,
@@ -382,6 +388,7 @@ impl QuestionSaid {
             kind,
             label: label_of(kind).into(),
             target: self.target(),
+            about: String::new(),
             who: String::new(),
             happens: String::new(),
             as_you: String::new(),
@@ -563,6 +570,7 @@ impl App {
                             label: label.into(),
                             target: crate::flag::target(std::slice::from_ref(&facts), Some(&me))
                                 .unwrap_or_else(|| said.target()),
+                            about: crate::flag::about(std::slice::from_ref(&facts)),
                             who: String::new(),
                             happens: String::new(),
                             as_you: String::new(),
@@ -696,6 +704,7 @@ mod tests {
                 at: "2026-11-17".into(),
             }),
             commits_since_my_review: Some(0),
+            ..Default::default()
         })
     }
 
@@ -835,6 +844,7 @@ mod tests {
                 kind: FlagKind::SomeoneElse,
                 label: "SOMEONE ELSE".into(),
                 target: "nodo-labs-uk/socratui PR #5 by Timonsc (outside your org)".into(),
+                about: String::new(),
                 who: String::new(),
                 happens: String::new(),
                 as_you: String::new(),

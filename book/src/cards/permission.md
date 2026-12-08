@@ -8,7 +8,7 @@ The card shows Haiku's summary, then the tool's name. The request itself is hidd
 
 ## The summary
 
-Above the request, a line starting `Summary:` says what the call does and what the agent wants it for. aq asks Claude Haiku for it when the card arrives, through your own `claude` login, with the last two turns of the session, so Haiku knows what the agent is working on. It takes a second or two; until then the line reads `Summarising…`. Without Claude Code, [Codex's fast model writes it](../agents.md#summaries-without-claude).
+Above the request, a line starting `Summary:` says what the call does and what the agent wants it for. aq asks Claude Haiku for it when the card arrives, through your own `claude` login, with the last two turns of the session, so Haiku knows what the agent is working on. For a merge it says what the pull request changes. It takes a second or two; until then the line reads `Summarising…`. Without Claude Code, [Codex's fast model writes it](../agents.md#summaries-without-claude).
 
 On a plan, Haiku lists the plan's key points instead, one per line under `Key points:`, in up to eight rows. Anything risky, or a question the plan leaves for you, comes first.
 

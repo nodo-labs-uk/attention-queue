@@ -138,6 +138,9 @@ fn render_items(frame: &mut Frame, area: Rect, app: &App, card: &Card, list: &It
             ]));
             lines.push(Line::raw(""));
             lines.push(Line::styled(item.text.clone(), bold));
+            if !item.why.is_empty() {
+                lines.push(Line::styled(item.why.clone(), dim));
+            }
             lines.push(Line::raw(""));
             let answered = list.answers[list.at].as_deref();
             let own = "In my own words…".to_string();
@@ -376,6 +379,7 @@ mod tests {
             kind: FlagKind::SomeoneElse,
             label: "SOMEONE ELSE".into(),
             target: "nodo-labs-uk/socratui PR #5 by Timonsc (outside your org)".into(),
+            about: String::new(),
             who: "Timonsc opened PR #5 from their fork".into(),
             happens: "fixes and merges PR #5 into main".into(),
             as_you: String::new(),

@@ -8,9 +8,10 @@
         "properties": {
           "kind": { "type": "string", "enum": ["decision", "question", "action"] },
           "text": { "type": "string" },
+          "why": { "type": "string" },
           "options": { "type": "array", "items": { "type": "string" } }
         },
-        "required": ["kind", "text", "options"],
+        "required": ["kind", "text", "why", "options"],
         "additionalProperties": false
       }
     }

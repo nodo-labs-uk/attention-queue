@@ -40,6 +40,8 @@ pub struct Flag {
     pub kind: FlagKind,
     pub label: String,
     pub target: String,
+    /// A PR's title and the size of its change, or empty.
+    pub about: String,
     pub who: String,
     pub happens: String,
     pub as_you: String,
@@ -151,6 +153,17 @@ pub fn target(facts: &[Facts], me: Option<&Me>) -> Option<String> {
         Facts::Push(p) => Some(format!("{}/{} branch {}", p.owner, p.repo, p.branch)),
         Facts::Unknown => None,
     })
+}
+
+/// The title and size of the first PR the facts name, or empty.
+pub fn about(facts: &[Facts]) -> String {
+    facts
+        .iter()
+        .find_map(|f| match f {
+            Facts::Pr(p) => Some(p.about()),
+            _ => None,
+        })
+        .unwrap_or_default()
 }
 
 /// The config's `inside` and `outside` lists, set once when aq starts.

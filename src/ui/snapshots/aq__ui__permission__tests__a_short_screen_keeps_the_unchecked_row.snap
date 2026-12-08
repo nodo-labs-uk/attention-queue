@@ -1,15 +1,16 @@
 ---
 source: src/ui/permission.rs
+assertion_line: 490
 expression: text
 ---
 " aq   PERMISSION  socratui · window %1        1 permission  "
+"                                                            "
+"                                                            "
 "                                                            "
 "   aq could not check this: gh is not logged in             "
 "                                                            "
 "    Bash                                                    "
 "    gh pr merge 5 --squash                                  "
-"                                                            "
-"                                                            "
 "                                                            "
 "                                                            "
 "    y  allow   n  deny   g  go to window   c  copy   b  /   "

@@ -107,7 +107,7 @@ fn folded_on(screen: (u16, u16), pc: &PermissionCard) -> bool {
 }
 
 /// Rows a held card's band takes at most: its rows and a blank row after.
-const BAND_ROWS: u16 = GIST_ROWS + 2;
+const BAND_ROWS: u16 = GIST_ROWS + 3;
 
 /// The permission card's band, tool caption, body, summary, "more" marker
 /// and key strip. A held card opens with its band; the others have none.
@@ -1257,7 +1257,7 @@ mod tests {
         let [band, _, body, ..] = card_areas(area(7), true, GIST_ROWS);
         assert_eq!((band.height, body.height), (1, 1));
         let [band, caption, body, ..] = card_areas(area(22), true, GIST_ROWS);
-        assert_eq!((band.height, caption.height, body.height), (6, 1, 11));
+        assert_eq!((band.height, caption.height, body.height), (7, 1, 10));
         // The panel's text keeps a column clear each side.
         assert_eq!((caption.x, caption.width, body.width), (2, 76, 76));
         let mut pc = card_of("Bash", json!({"command": "ls"}));

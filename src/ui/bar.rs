@@ -259,6 +259,7 @@ mod tests {
             kind: FlagKind::HighStakes,
             label: "MAIN BRANCH".into(),
             target: "o/r main".into(),
+            about: String::new(),
             who: String::new(),
             happens: String::new(),
             as_you: String::new(),

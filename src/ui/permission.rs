@@ -60,7 +60,7 @@ fn field(label: &str, text: &str, width: usize) -> Vec<String> {
     rows
 }
 
-/// The band of a held card as at most `GIST_ROWS + 1` rows of `width`
+/// The band of a held card as at most `GIST_ROWS + 2` rows (a flag) or `GIST_ROWS + 1` (unchecked) of `width`
 /// columns, and never fewer than one, even when `room` is 0. When there
 /// are too many rows, the first and the conflict stay, then the others in
 /// order; a row that is cut ends in `…`.
@@ -85,7 +85,7 @@ pub fn band_rows(held: &Held, width: usize, room: usize) -> Vec<(BandRow, String
 
 /// The band of a flagged card, as `band_rows` lays it out.
 pub fn flag_rows(flag: &Flag, width: usize, room: usize) -> Vec<(BandRow, String)> {
-    let room = room.clamp(1, GIST_ROWS as usize + 1);
+    let room = room.clamp(1, GIST_ROWS as usize + 2);
     let mark = match flag.kind {
         FlagKind::SomeoneElse => "▌▌",
         FlagKind::HighStakes => "▲",
@@ -112,6 +112,14 @@ pub fn flag_rows(flag: &Flag, width: usize, room: usize) -> Vec<(BandRow, String
         head = cut(head, width);
     }
     let mut others: Vec<(BandRow, String)> = Vec::new();
+    // What a PR is comes from the facts, so it shows while Haiku checks.
+    if !flag.about.is_empty() {
+        others.extend(
+            field("PR", &flag.about, width)
+                .into_iter()
+                .map(|r| (BandRow::Text, r)),
+        );
+    }
     if flag.pending {
         others.push((BandRow::Dim, "Checking…".into()));
     } else {
@@ -244,7 +252,7 @@ pub fn flag_band_height(state: &FlagState, width: usize) -> u16 {
         FlagState::None => 0,
         FlagState::Checking => 1,
         FlagState::Flagged(flag) => {
-            flag_rows(flag, width, usize::from(GIST_ROWS) + 1).len() as u16 + 1
+            flag_rows(flag, width, usize::from(GIST_ROWS) + 2).len() as u16 + 1
         }
     }
 }
@@ -281,43 +289,28 @@ pub fn flag_band(frame: &mut Frame, body: Rect, app: &App, state: &FlagState) ->
 /// The card: a held card's band or Haiku's summary, then the call on a
 /// panel (the tool's name, then what it would do), and the keys. Under a
 /// summary the panel holds the tool's name alone until `v` shows the rest.
+/// A card shorter than its area sits in the middle of it, as question
+/// cards do.
 pub fn render(frame: &mut Frame, area: Rect, app: &App, pc: &PermissionCard) {
     let t = app.theme();
     let [band, caption, body, gist, more, keys] =
         crate::permission::card_areas(area, pc.held.is_some(), pc.gist_max());
-    // The panel starts under the band's or the summary's rows and a blank
-    // row; rows they leave unused go below the body, which keeps the
-    // height the scrolling counts on.
-    let mut lift = 0;
-    if let Some(held) = &pc.held {
+    let band_rows = pc.held.as_ref().map(|held| {
         let room = if band.height >= 2 { band.height - 1 } else { 1 };
-        let rows = band_rows(held, band.width as usize, room as usize);
-        let n = draw_band(frame, band, (area.x, area.width), rows, t);
-        lift = band.height.saturating_sub(n + 1);
-    } else if gist.height > 0 {
-        let style = match pc.gist {
-            Gist::Done(_) => Style::new().fg(t.fg).add_modifier(Modifier::ITALIC),
-            Gist::Pending | Gist::Failed(_) => Style::new().fg(t.dim),
-        };
-        let gist_rows: Vec<Line> = pc
-            .gist_rows(body.width as usize, usize::from(gist.height - 1))
-            .into_iter()
-            .map(Line::from)
-            .collect();
-        let n = gist_rows.len() as u16;
-        lift = gist.height - 1 - n;
-        frame.render_widget(
-            Paragraph::new(gist_rows).style(style),
-            Rect::new(body.x, gist.y, body.width, n),
-        );
-    }
-    let caption = Rect {
-        y: caption.y - lift,
-        ..caption
+        let mut rows = band_rows(held, band.width as usize, room as usize);
+        rows.truncate(band.height as usize);
+        rows
+    });
+    let gist_rows: Vec<String> = if band_rows.is_none() && gist.height > 0 {
+        pc.gist_rows(body.width as usize, usize::from(gist.height - 1))
+    } else {
+        Vec::new()
     };
-    let body = Rect {
-        y: body.y - lift,
-        ..body
+    // The band's or the summary's rows and a blank row, then the panel.
+    let head = match &band_rows {
+        Some(rows) => rows.len() as u16 + 1,
+        None if gist.height > 0 => gist_rows.len() as u16 + 1,
+        None => 0,
     };
     let folded = pc.folds() && gist.height > 0;
     let rows = if folded {
@@ -329,6 +322,39 @@ pub fn render(frame: &mut Frame, area: Rect, app: &App, pc: &PermissionCard) {
         .scroll
         .min(rows.len().saturating_sub(body.height as usize));
     let shown_rows = (rows.len() - top).min(body.height as usize) as u16;
+    let hidden = rows.len().saturating_sub(top + body.height as usize);
+    let marker = u16::from(folded || hidden > 0);
+    // Rows from the top of the card to the marker's row, and what is used.
+    let room = more.y + 1 - band.y;
+    let used = head + caption.height + shown_rows + marker;
+    let y0 = band.y + room.saturating_sub(used) / 2;
+    if let Some(rows) = band_rows {
+        draw_band(frame, Rect { y: y0, ..band }, (area.x, area.width), rows, t);
+    } else if !gist_rows.is_empty() {
+        let style = match pc.gist {
+            Gist::Done(_) => Style::new().fg(t.fg).add_modifier(Modifier::ITALIC),
+            Gist::Pending | Gist::Failed(_) => Style::new().fg(t.dim),
+        };
+        let n = gist_rows.len() as u16;
+        let lines: Vec<Line> = gist_rows.into_iter().map(Line::from).collect();
+        frame.render_widget(
+            Paragraph::new(lines).style(style),
+            Rect::new(body.x, y0, body.width, n),
+        );
+    }
+    let caption = Rect {
+        y: y0 + head,
+        ..caption
+    };
+    let body = Rect {
+        y: caption.y + caption.height,
+        height: shown_rows,
+        ..body
+    };
+    let more = Rect {
+        y: (body.y + shown_rows).min(more.y),
+        ..more
+    };
     if caption.height > 0 {
         let panel = Rect::new(
             caption.x.saturating_sub(1),
@@ -358,7 +384,6 @@ pub fn render(frame: &mut Frame, area: Rect, app: &App, pc: &PermissionCard) {
         })
         .collect();
     frame.render_widget(Paragraph::new(shown), body);
-    let hidden = rows.len().saturating_sub(top + body.height as usize);
     if folded {
         frame.render_widget(
             Paragraph::new("▸ the request is hidden (v shows it)").style(Style::new().fg(t.dim)),
@@ -398,6 +423,7 @@ mod tests {
             kind: FlagKind::SomeoneElse,
             label: "SOMEONE ELSE".into(),
             target: "nodo-labs-uk/socratui PR #5 by Timonsc (outside your org)".into(),
+            about: String::new(),
             who: "Timonsc opened this PR from their fork".into(),
             happens: "merges PR #5 into main".into(),
             as_you: "the merge is recorded under your GitHub account".into(),
@@ -438,6 +464,7 @@ mod tests {
             kind: FlagKind::HighStakes,
             label: "MAIN BRANCH".into(),
             target: "nodo-labs-uk/aq PR #5 into main".into(),
+            about: "Add a play button · 3 files, +40 −12".into(),
             who: "nobody else is involved".into(),
             happens: "merges PR #5 into main".into(),
             as_you: "the push is recorded under your GitHub account".into(),
