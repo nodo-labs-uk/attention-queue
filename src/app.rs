@@ -188,6 +188,12 @@ pub enum Msg {
         result: Result<Vec<GrepHit>, String>,
     },
     Llm(LlmEvent),
+    /// The answer so far of a job that streams.
+    LlmPartial {
+        card: u64,
+        kind: crate::llm::JobKind,
+        text: String,
+    },
     /// The answer to a `/btw` question, entry `index` of ask window
     /// `window`, asked in `pane`.
     Btw {
@@ -2081,6 +2087,23 @@ impl App {
             }
             Msg::Llm(ev) if matches!(ev.kind, crate::llm::JobKind::FlagQuestion { .. }) => {
                 self.on_flag_question_llm(ev)
+            }
+            Msg::LlmPartial {
+                card,
+                kind: crate::llm::JobKind::CardAsk { entry, .. },
+                text,
+            } => {
+                self.on_card_ask(card, entry, Ok(text), false);
+                Vec::new()
+            }
+            Msg::LlmPartial { .. } => Vec::new(),
+            Msg::Llm(crate::llm::LlmEvent {
+                card,
+                kind: crate::llm::JobKind::CardAsk { entry, .. },
+                result,
+            }) => {
+                self.on_card_ask(card, entry, result, true);
+                Vec::new()
             }
             Msg::Llm(ev) if matches!(ev.kind, crate::llm::JobKind::Items { .. }) => {
                 self.on_items(ev);
