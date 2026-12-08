@@ -54,8 +54,8 @@ pub enum JobKind {
     /// Judge a question card, as JSON, on the small model.
     FlagQuestion { session_id: Option<String> },
     /// List what a question card's reply leaves you to decide, answer or
-    /// do, as JSON, on the small model.
-    Items,
+    /// do, as JSON, on the small model, with the end of its session.
+    Items { session_id: Option<String> },
 }
 
 impl JobKind {
@@ -65,8 +65,9 @@ impl JobKind {
             JobKind::Ask { session_id, .. }
             | JobKind::Gist { session_id }
             | JobKind::Flag { session_id }
-            | JobKind::FlagQuestion { session_id } => session_id.as_deref(),
-            JobKind::Quiz | JobKind::Judge { .. } | JobKind::Items => None,
+            | JobKind::FlagQuestion { session_id }
+            | JobKind::Items { session_id } => session_id.as_deref(),
+            JobKind::Quiz | JobKind::Judge { .. } => None,
         }
     }
 
@@ -80,6 +81,7 @@ impl JobKind {
             JobKind::Gist { .. } => JobKind::Gist { session_id: None },
             JobKind::Flag { .. } => JobKind::Flag { session_id: None },
             JobKind::FlagQuestion { .. } => JobKind::FlagQuestion { session_id: None },
+            JobKind::Items { .. } => JobKind::Items { session_id: None },
             kind => kind.clone(),
         }
     }
@@ -103,7 +105,7 @@ impl LlmJob {
             JobKind::Judge { .. } => Some(JUDGE_SCHEMA),
             JobKind::Flag { .. } => Some(FLAG_SCHEMA),
             JobKind::FlagQuestion { .. } => Some(FLAG_QUESTION_SCHEMA),
-            JobKind::Items => Some(ITEMS_SCHEMA),
+            JobKind::Items { .. } => Some(ITEMS_SCHEMA),
             JobKind::Ask { .. } | JobKind::Gist { .. } => None,
         }
     }
@@ -117,14 +119,16 @@ impl LlmJob {
                 | JobKind::Flag { .. }
                 | JobKind::FlagQuestion { .. }
                 | JobKind::Ask { .. }
-                | JobKind::Items
+                | JobKind::Items { .. }
         )
     }
 
     /// How long this job may run before it is killed.
     pub fn timeout(&self) -> Duration {
         match self.kind {
-            JobKind::Flag { .. } | JobKind::FlagQuestion { .. } | JobKind::Items => FLAG_TIMEOUT,
+            JobKind::Flag { .. } | JobKind::FlagQuestion { .. } | JobKind::Items { .. } => {
+                FLAG_TIMEOUT
+            }
             _ => TIMEOUT,
         }
     }

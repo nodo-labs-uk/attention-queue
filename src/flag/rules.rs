@@ -208,6 +208,7 @@ mod tests {
             checks_failing: false,
             my_last_review: None,
             commits_since_my_review: None,
+            ..Default::default()
         }
     }
 

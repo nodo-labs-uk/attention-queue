@@ -571,7 +571,7 @@ mod tests {
                 e,
                 Effect::Llm(job) if matches!(
                     job.kind,
-                    crate::llm::JobKind::FlagQuestion { .. } | crate::llm::JobKind::Items
+                    crate::llm::JobKind::FlagQuestion { .. } | crate::llm::JobKind::Items { .. }
                 )
             )),
             "{effects:?}"

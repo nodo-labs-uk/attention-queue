@@ -21,7 +21,8 @@ const MIN_ITEMS: usize = 2;
 const PROMPT: &str = "\
 You read the last message a coding agent wrote to a developer. List each \
 thing in it that the developer must decide, answer or do, in the order the \
-message gives them.
+message gives them. If the end of the session is above the message, use it \
+only to explain the items.
 
 - kind is \"decision\" when the agent offers choices or asks for a go-ahead, \
 \"question\" when it needs information only the developer has, and \
@@ -29,6 +30,11 @@ message gives them.
 command or log in somewhere.
 - text is one short sentence in the message's own words. Keep commands, \
 paths, links and numbers exactly as written.
+- why is one or two short sentences, at most 30 words, with the facts the \
+developer needs to settle it: what the thing is, what it changes and what \
+happens next. Take them from the message or the session above it, never \
+invent them, and leave why empty when text already says it all. For a \
+merge, say what the pull request changes.
 - Steps that together reach one goal, such as logging in, are one item: \
 name the goal and the command or link to start with.
 - options lists the choices the message names for a decision where the \
@@ -105,6 +111,9 @@ impl Item {
 pub struct Item {
     pub kind: ItemKind,
     pub text: String,
+    /// What the developer needs to know to settle it, or empty.
+    #[serde(default)]
+    pub why: String,
     #[serde(default)]
     pub options: Vec<String>,
 }
@@ -191,6 +200,15 @@ impl App {
     /// A new question card: Haiku is asked for its items when the reply is
     /// long enough to hold more than one.
     pub(crate) fn list_items(&mut self, id: u64) -> Vec<Effect> {
+        // The session's last turns, so an item can say what it is about
+        // when an earlier reply described it.
+        let session_id = self
+            .queue
+            .iter()
+            .find(|c| c.id == id)
+            .and_then(|c| self.agent(&c.agent))
+            .map(|a| a.session_id.clone())
+            .filter(|s| crate::llm::valid_session_id(s));
         let Some(card) = self.queue.find_mut(|c| c.id == id) else {
             return Vec::new();
         };
@@ -208,7 +226,7 @@ impl App {
         );
         vec![Effect::Llm(LlmJob {
             card: id,
-            kind: JobKind::Items,
+            kind: JobKind::Items { session_id },
             cwd,
             prompt,
         })]
@@ -375,7 +393,7 @@ mod tests {
         let card = a.queue.current().unwrap().id;
         a.update(Msg::Llm(LlmEvent {
             card,
-            kind: JobKind::Items,
+            kind: JobKind::Items { session_id: None },
             result: Ok(json!({ "items": items }).to_string()),
         }));
     }
@@ -390,6 +408,7 @@ mod tests {
     fn three() -> serde_json::Value {
         json!([
             {"kind": "decision", "text": "Merge the tidy-up and the rebrand together, or the tidy-up only?",
+             "why": "The rebrand renames the app in 40 files; the tidy-up only moves tests.",
              "options": ["Both together", "The tidy-up only"]},
             {"kind": "question", "text": "Which repo did you mean?", "options": []},
             {"kind": "action", "text": "Run gh auth refresh -s project on the dev box.", "options": []},
@@ -405,7 +424,7 @@ mod tests {
         let mut a = app();
         let fx = said(&mut a, REPLY);
         assert!(
-            fx.iter().any(|e| matches!(e, Effect::Llm(j) if j.kind == JobKind::Items && j.prompt.contains("gh auth refresh"))),
+            fx.iter().any(|e| matches!(e, Effect::Llm(j) if matches!(j.kind, JobKind::Items { .. }) && j.prompt.contains("gh auth refresh"))),
             "{fx:?}"
         );
         assert_eq!(list(&a), &Items::Listing);
@@ -452,7 +471,7 @@ mod tests {
         let fx = said(&mut b, "Done. Shall I push?");
         assert!(
             !fx.iter()
-                .any(|e| matches!(e, Effect::Llm(j) if j.kind == JobKind::Items))
+                .any(|e| matches!(e, Effect::Llm(j) if matches!(j.kind, JobKind::Items { .. })))
         );
         assert_eq!(list(&b), &Items::None);
     }
@@ -499,6 +518,11 @@ mod tests {
         let mut a = app();
         said(&mut a, REPLY);
         haiku(&mut a, three());
+        let screen = crate::ui::tests::render(&a, 100, 24);
+        assert!(
+            screen.contains("The rebrand renames the app in 40 files"),
+            "what you need to know is under the item: {screen}"
+        );
         press(&mut a, KeyCode::Enter);
         let screen = crate::ui::tests::render(&a, 100, 24);
         assert!(screen.contains("Question 2 of 3   ✓ ● ○"), "{screen}");

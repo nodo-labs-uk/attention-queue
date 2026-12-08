@@ -1,13 +1,14 @@
 ---
 source: src/ui/mod.rs
+assertion_line: 582
 expression: "render(&a, 90, 10)"
 ---
 " aq   PERMISSION  api · window api     1 permission   1 step   2 review  F3 keys  F1 help "
 "                                                                                          "
+"                                                                                          "
+"                                                                                          "
 "    Bash                                                                                  "
 "    ls                                                                                    "
-"                                                                                          "
-"                                                                                          "
 "                                                                                          "
 "                                                                                          "
 "    y  allow   n  deny   v  request   g  go to window   c  copy   b  /btw                 "

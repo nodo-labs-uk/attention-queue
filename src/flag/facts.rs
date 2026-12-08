@@ -96,7 +96,7 @@ pub struct PushFacts {
     pub pushes_tag: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct PrFacts {
     pub repo: String,
     pub number: u64,
@@ -113,6 +113,35 @@ pub struct PrFacts {
     pub checks_failing: bool,
     pub my_last_review: Option<Review>,
     pub commits_since_my_review: Option<usize>,
+    /// What the PR is and changes, for the card and Haiku.
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub additions: u64,
+    #[serde(default)]
+    pub deletions: u64,
+    /// The first `FILES_MAX` changed paths; `changed_files` counts them all.
+    #[serde(default)]
+    pub files: Vec<String>,
+    #[serde(default)]
+    pub changed_files: u64,
+}
+
+/// How many of a PR's changed paths its facts keep.
+const FILES_MAX: usize = 10;
+
+impl PrFacts {
+    /// The title and size of the change: "Fix login · 3 files, +40 −12".
+    pub fn about(&self) -> String {
+        if self.title.is_empty() {
+            return String::new();
+        }
+        let s = if self.changed_files == 1 { "" } else { "s" };
+        format!(
+            "{} · {} file{s}, +{} −{}",
+            self.title, self.changed_files, self.additions, self.deletions
+        )
+    }
 }
 
 /// A review as `gh` reports it.
@@ -617,7 +646,7 @@ fn pr_facts(
     args.extend(repo_flag(repo));
     args.extend([
         "--json",
-        "number,author,baseRefName,isCrossRepository,headRepositoryOwner,isDraft,reviews,commits,statusCheckRollup",
+        "number,author,baseRefName,isCrossRepository,headRepositoryOwner,isDraft,reviews,commits,statusCheckRollup,title,additions,deletions,changedFiles,files",
     ]);
     let pr: Value = serde_json::from_str(&r.run(dir, "gh", &args)?)?;
 
@@ -685,6 +714,17 @@ fn pr_facts(
             .any(check_failed),
         my_last_review,
         commits_since_my_review,
+        title: pr["title"].as_str().unwrap_or("").to_string(),
+        additions: pr["additions"].as_u64().unwrap_or(0),
+        deletions: pr["deletions"].as_u64().unwrap_or(0),
+        files: pr["files"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|f| f["path"].as_str().map(String::from))
+            .take(FILES_MAX)
+            .collect(),
+        changed_files: pr["changedFiles"].as_u64().unwrap_or(0),
     })
 }
 
@@ -906,6 +946,11 @@ mod tests {
 
     const PR_JSON: &str = r#"{
       "number": 57,
+      "title": "Fix the login",
+      "additions": 40,
+      "deletions": 12,
+      "changedFiles": 3,
+      "files": [{"path": "src/a.rs"}, {"path": "src/b.rs"}, {"path": "README.md"}],
       "author": {"id": "MDQ6", "is_bot": false, "login": "alice", "name": "Alice"},
       "baseRefName": "main",
       "isCrossRepository": true,
@@ -927,7 +972,7 @@ mod tests {
       ]
     }"#;
 
-    const PR_ARGS: &str = "pr view 57 --json number,author,baseRefName,isCrossRepository,headRepositoryOwner,isDraft,reviews,commits,statusCheckRollup";
+    const PR_ARGS: &str = "pr view 57 --json number,author,baseRefName,isCrossRepository,headRepositoryOwner,isDraft,reviews,commits,statusCheckRollup,title,additions,deletions,changedFiles,files";
     const REPO_ARGS: &str = "repo view --json defaultBranchRef,nameWithOwner";
     const REPO_OUT: &str = r#"{"defaultBranchRef":{"name":"main"},"nameWithOwner":"o/r"}"#;
 
@@ -954,8 +999,15 @@ mod tests {
                     at: "2026-11-17".into(),
                 }),
                 commits_since_my_review: Some(2),
+                title: "Fix the login".into(),
+                additions: 40,
+                deletions: 12,
+                files: vec!["src/a.rs".into(), "src/b.rs".into(), "README.md".into()],
+                changed_files: 3,
             })
         );
+        let Facts::Pr(p) = facts else { unreachable!() };
+        assert_eq!(p.about(), "Fix the login · 3 files, +40 −12");
     }
 
     #[test]
@@ -966,7 +1018,7 @@ mod tests {
         let r = FakeRunner::new(&[
             (
                 "gh",
-                "pr view --json number,author,baseRefName,isCrossRepository,headRepositoryOwner,isDraft,reviews,commits,statusCheckRollup",
+                "pr view --json number,author,baseRefName,isCrossRepository,headRepositoryOwner,isDraft,reviews,commits,statusCheckRollup,title,additions,deletions,changedFiles,files",
                 json,
             ),
             ("gh", REPO_ARGS, REPO_OUT),
@@ -1154,7 +1206,7 @@ mod tests {
         let r = FakeRunner::new(&[
             (
                 "gh",
-                "pr view feat/x -R o/r --json number,author,baseRefName,isCrossRepository,headRepositoryOwner,isDraft,reviews,commits,statusCheckRollup",
+                "pr view feat/x -R o/r --json number,author,baseRefName,isCrossRepository,headRepositoryOwner,isDraft,reviews,commits,statusCheckRollup,title,additions,deletions,changedFiles,files",
                 json,
             ),
             (
@@ -1194,7 +1246,7 @@ mod tests {
                 "isDraft":false,"reviews":[],"commits":[],"statusCheckRollup":[]}}"#
             )
         };
-        const ARGS: &str = "pr view 5 -R nodo-labs-uk/aq --json number,author,baseRefName,isCrossRepository,headRepositoryOwner,isDraft,reviews,commits,statusCheckRollup";
+        const ARGS: &str = "pr view 5 -R nodo-labs-uk/aq --json number,author,baseRefName,isCrossRepository,headRepositoryOwner,isDraft,reviews,commits,statusCheckRollup,title,additions,deletions,changedFiles,files";
         const VIEW: &str = "repo view nodo-labs-uk/aq --json defaultBranchRef,nameWithOwner";
         const VIEW_OUT: &str =
             r#"{"defaultBranchRef":{"name":"main"},"nameWithOwner":"nodo-labs-uk/aq"}"#;
