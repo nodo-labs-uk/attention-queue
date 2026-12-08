@@ -94,6 +94,8 @@ The band shows the target, such as the repo and PR number. For a PR, a `PR` line
 
 The keys are the [permission card's](permission.md#keys). `y` still works only once you have scrolled to the end of the request. A refusal tells Claude not to try another way to do the same thing.
 
+Claude Code's own safety checks can still ask about a call after you allow it here, for example a command that changes folder and then removes the session's folder. aq answers that question for you when it is about the same call from the same session, within ten minutes, so you see one card. The log records it as `allowed again`.
+
 ## If aq cannot check a call
 
 If `gh` is logged out, offline, or the remote is not GitHub, a call that needs those facts to be placed goes to Haiku to judge. Calls that the rules flag without them, such as a force push, a tag, a branch delete, a release, a repo setting, or anything posted as you, are still flagged. If Haiku also fails or takes more than 30 seconds, the call is held on a card whose band reads `aq could not check this`, with the reason. Silence never lets a call through.
