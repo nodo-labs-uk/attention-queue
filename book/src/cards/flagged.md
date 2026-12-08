@@ -10,7 +10,7 @@ A `PreToolUse` hook on Bash and GitHub tools sends aq only the calls that could 
 
 | Action | Flag | Why |
 |---|---|---|
-| A push to a repo owned outside your orgs, such as a contributor's fork. A push is judged by the owner of the repo it goes to, whatever PR it is for | `SOMEONE ELSE` | it changes someone else's work |
+| A push to a repo that is not yours, such as a contributor's fork. A push is judged by the owner of the repo it goes to, whatever PR it is for | `SOMEONE ELSE` | it changes someone else's work |
 | Any write on a PR whose author or head repo is outside, or on an issue whose author is outside, such as a merge or a close | `SOMEONE ELSE` | it acts on someone else's work |
 | A comment, review, reply or body edit on any PR or issue, or a merge, close or reopen with a message | `AS YOU` | it is posted under your name |
 | A merge or push to the default branch | `MAIN BRANCH` | everyone sees it |
@@ -28,11 +28,19 @@ When both kinds apply, such as merging an outsider's PR into main, the card show
 
 ## Approved already
 
-If your latest prompt to the session approved its work, a `MAIN BRANCH` push or merge in your own repo gets no card, so you are not asked twice. An approval is a whole prompt such as `Approved, carry on.` (what `a` sends), `go ahead`, `yes`, `merge it`, `ship it` or `lgtm`, in any case. The call still goes through Claude Code's own permission rules, and the log marks it `approved`.
+If your latest prompt to the session approved its work, aq does not hold these calls in your own repos, so you are not asked twice:
 
-aq stops holding the call, but Claude Code can still ask about it under its own rules. `aq setup` offers to add `Bash(git push:*)` and `Bash(gh pr merge:*)` to Claude Code's allow list, so aq's check is the only one that asks. It asks separately, defaults to no, and `--yes` leaves it out. While aq runs, it still holds force pushes, pushes and merges to main, and other people's PRs. When aq is not running, nothing asks about any push or merge.
+- a push or merge to the default branch (`MAIN BRANCH`)
+- a comment, close or edit posted as you (`AS YOU`)
+- a call that aq's rules cannot place, such as `gh pr merge "$n"`. These skip Haiku too, so the session does not wait for it
 
-The card still comes if the same command also does anything else that is flagged, such as a force push, a branch delete or a merge of someone else's PR. Any later prompt that is not an approval, such as `wait, not yet`, ends the approval.
+An approval is a whole prompt such as `Approved, carry on.` (what `a` sends), `go ahead`, `yes`, `merge`, `merge it`, `ship it`, `lgtm`, or the first three saved replies. Case does not matter. The call still goes through Claude Code's own permission rules, and the log marks it `approved`.
+
+A call that aq cannot place, or a comment on an issue it cannot look up, counts as yours only when the session works in a checkout of a repo that is yours.
+
+aq still holds a force push, a branch delete, a tag, a release, a change to repo settings, and anything on someone else's work. It also holds the call if the same command does any of those. Any later prompt that is not an approval, such as `wait, not yet`, ends the approval.
+
+aq stops holding the call, but Claude Code can still ask about it under its own rules. `aq setup` offers to add `Bash(git push:*)` and `Bash(gh pr merge:*)` to Claude Code's allow list, so aq's check is the only one that asks. It asks separately, defaults to no, and `--yes` leaves it out. When aq is not running, nothing asks about any push or merge.
 
 ## Which calls are checked
 
@@ -64,9 +72,9 @@ GitHub MCP tools are all checked except reads: tools whose name starts with `get
 
 ## Inside and outside
 
-You are inside, and so are your orgs and bots (a login starting with `app/` or ending in `[bot]`). For a repo or a push, the owner is inside when it is you or one of your orgs.
+You are inside, and so are your orgs and bots (a login starting with `app/` or ending in `[bot]`). A repo is inside when you or one of your orgs owns it, or when you can push to it, such as a client's repo you were added to. aq asks GitHub for these repos once, when it starts.
 
-For the person who opened a PR or issue, aq also asks GitHub for their access to the repo (`author_association`). They are inside when they have owner, member or collaborator access to a repo that you or one of your orgs owns. Everyone else is outside, such as a contributor from outside or a member of some other org. A PR from a fork is inside only when the fork's owner is inside too, or is the PR's inside author.
+For the person who opened a PR or issue, aq also asks GitHub for their access to the repo (`author_association`). They are inside when they have owner, member or collaborator access to a repo that is inside. Everyone else is outside, such as a contributor from outside or a member of some other org. A PR from a fork is inside only when the fork's owner is inside too, or is the PR's inside author.
 
 aq asks `gh` who you are, so `gh` must be logged in as you.
 

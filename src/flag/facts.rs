@@ -14,11 +14,16 @@ use serde_json::Value;
 use super::candidate::{Action, expands};
 use crate::git::repo::git_in;
 
-/// The user: their GitHub login and the orgs they belong to.
+/// The user: their GitHub login, the orgs they belong to, and the other
+/// repos they can push to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Me {
     pub login: String,
     pub orgs: Vec<String>,
+    /// `owner/name` of each repo outside the user's own and their orgs'
+    /// that they can push to, such as a client's repo they were added to.
+    #[serde(default)]
+    pub repos: Vec<String>,
 }
 
 impl Me {
@@ -30,17 +35,23 @@ impl Me {
             || self.orgs.iter().any(|o| o.eq_ignore_ascii_case(owner))
     }
 
+    /// True if the repo `repo` (`owner/name`) is inside: its owner is,
+    /// or the user can push to it.
+    pub fn repo_inside(&self, repo: &str) -> bool {
+        let owner = repo.split_once('/').map_or(repo, |(owner, _)| owner);
+        self.inside(owner) || self.repos.iter().any(|r| r.eq_ignore_ascii_case(repo))
+    }
+
     /// True if the person `login` who opened a PR or issue on `repo`
     /// (`owner/name`) is inside: the user, a bot, or someone with owner,
     /// member or collaborator access (`association`, GitHub's
-    /// `author_association`) to a repo the user or one of their orgs owns.
+    /// `author_association`) to a repo that is inside.
     pub fn author_inside(&self, login: &str, is_bot: bool, association: &str, repo: &str) -> bool {
-        let repo_owner = repo.split_once('/').map_or(repo, |(owner, _)| owner);
         is_bot
             || is_bot_login(login)
             || login.eq_ignore_ascii_case(&self.login)
             || (matches!(association, "OWNER" | "MEMBER" | "COLLABORATOR")
-                && self.inside(repo_owner))
+                && self.repo_inside(repo))
     }
 }
 
@@ -113,6 +124,7 @@ impl PrFacts {
     pub fn inside(&self, me: &Me) -> bool {
         let author = self.author_inside(me);
         let head = me.inside(&self.head_owner)
+            || (!self.cross_repo && me.repo_inside(&self.repo))
             || (author && self.head_owner.eq_ignore_ascii_case(&self.author));
         author && head
     }
@@ -303,7 +315,8 @@ impl Reading {
     }
 }
 
-/// The user's login and orgs, from `gh`.
+/// The user's login, orgs and the other repos they can push to, from
+/// `gh`. A failure to list the repos leaves them out.
 pub fn load_me(r: &dyn Runner, cwd: &Path) -> Result<Me> {
     let login = r.run(cwd, "gh", &["api", "user", "--jq", ".login"])?;
     let login = login.trim().to_string();
@@ -316,8 +329,31 @@ pub fn load_me(r: &dyn Runner, cwd: &Path) -> Result<Me> {
         .map(str::trim)
         .filter(|l| !l.is_empty())
         .map(String::from)
+        .collect::<Vec<_>>();
+    let me = Me {
+        login,
+        orgs,
+        repos: Vec::new(),
+    };
+    let repos = r
+        .run(
+            cwd,
+            "gh",
+            &[
+                "api",
+                "--paginate",
+                "user/repos?affiliation=collaborator,organization_member&per_page=100",
+                "--jq",
+                ".[] | select(.permissions.push) | .full_name",
+            ],
+        )
+        .unwrap_or_default()
+        .lines()
+        .map(str::trim)
+        .filter(|r| !r.is_empty() && !me.repo_inside(r))
+        .map(String::from)
         .collect();
-    Ok(Me { login, orgs })
+    Ok(Me { repos, ..me })
 }
 
 /// The facts for `action`, or `Facts::Unknown` if any lookup fails or the
@@ -645,8 +681,7 @@ fn association(
     repo: &str,
     path: &str,
 ) -> Result<String> {
-    let repo_owner = repo.split_once('/').map_or(repo, |(owner, _)| owner);
-    if me.author_inside(author, is_bot, "", repo) || !me.inside(repo_owner) {
+    if me.author_inside(author, is_bot, "", repo) || !me.repo_inside(repo) {
         return Ok(String::new());
     }
     let out = r.run(dir, "gh", &["api", path, "--jq", ".author_association"])?;
@@ -814,6 +849,7 @@ mod tests {
         Me {
             login: "smnai".into(),
             orgs: vec!["nodo-labs-uk".into()],
+            repos: Vec::new(),
         }
     }
 
@@ -1391,12 +1427,19 @@ mod tests {
                 "api user/orgs --jq .[].login",
                 "nodo-labs-uk\nother\n",
             ),
+            (
+                "gh",
+                "api --paginate user/repos?affiliation=collaborator,organization_member&per_page=100 \
+                 --jq .[] | select(.permissions.push) | .full_name",
+                "nodo-labs-uk/aq\nwiistream/fairway\n",
+            ),
         ]);
         assert_eq!(
             load_me(&r, Path::new("/w")).unwrap(),
             Me {
                 login: "smnai".into(),
                 orgs: vec!["nodo-labs-uk".into(), "other".into()],
+                repos: vec!["wiistream/fairway".into()],
             }
         );
     }

@@ -12,7 +12,7 @@ pub enum Decision {
     Grey,
 }
 
-const AS_YOU: Decision = Decision::Flagged {
+pub(crate) const AS_YOU: Decision = Decision::Flagged {
     kind: FlagKind::SomeoneElse,
     label: "AS YOU",
 };
@@ -20,6 +20,9 @@ const SOMEONE_ELSE: Decision = Decision::Flagged {
     kind: FlagKind::SomeoneElse,
     label: "SOMEONE ELSE",
 };
+
+/// A merge or push to the default branch of a repo that is inside.
+pub(crate) const MAIN_BRANCH: Decision = high("MAIN BRANCH");
 
 const fn high(label: &'static str) -> Decision {
     Decision::Flagged {
@@ -76,14 +79,14 @@ fn decide_push(force: bool, delete: bool, tags: bool, facts: &Facts, me: &Me) ->
             branch,
             default_branch,
             pushes_tag,
-            ..
+            repo,
         }) => {
-            if !me.inside(owner) {
+            if !me.repo_inside(&format!("{owner}/{repo}")) {
                 SOMEONE_ELSE
             } else if let Some(d) = push_reason(force, delete, tags || *pushes_tag) {
                 d
             } else if branch == default_branch {
-                high("MAIN BRANCH")
+                MAIN_BRANCH
             } else {
                 Decision::Cleared
             }
@@ -98,7 +101,7 @@ fn decide_pr(verb: PrVerb, speaks: bool, f: &PrFacts, me: &Me) -> Decision {
     } else if speaks {
         AS_YOU
     } else if verb == PrVerb::Merge && f.base == f.default_branch {
-        high("MAIN BRANCH")
+        MAIN_BRANCH
     } else {
         Decision::Cleared
     }
@@ -185,6 +188,7 @@ mod tests {
         Me {
             login: "smnai".into(),
             orgs: vec!["nodo-labs-uk".into()],
+            repos: Vec::new(),
         }
     }
 
