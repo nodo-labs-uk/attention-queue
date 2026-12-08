@@ -1009,6 +1009,54 @@ mod tests {
     }
 
     #[test]
+    fn claude_codes_own_question_about_an_allowed_call_needs_no_second_card() {
+        let ask = |a: &mut App, req_id: u64, command: &str, session: &str, secs: u64| {
+            a.on_permission(
+                req_id,
+                SystemTime::UNIX_EPOCH + Duration::from_secs(secs),
+                PermissionRequest {
+                    session_id: session.into(),
+                    cwd: "/w/api".into(),
+                    tool_name: "Bash".into(),
+                    tool_input: json!({ "command": command }),
+                    pane: Some("%5".into()),
+                    checkout: None,
+                },
+            )
+        };
+        let mut a = app();
+        merge(&mut a);
+        let later = look(&mut a);
+        a.update(key(KeyCode::Char('y'), later));
+        // Another session, or another command, still gets a card.
+        let fx = ask(&mut a, 2, MERGE, "s9", 5);
+        assert!(matches!(fx.as_slice(), [Effect::Llm(_)]), "{fx:?}");
+        let fx = ask(&mut a, 3, "gh pr merge 6", "s5", 5);
+        assert!(matches!(fx.as_slice(), [Effect::Llm(_)]), "{fx:?}");
+        a.queue = Default::default();
+        // The same call from the same session is allowed, once.
+        let fx = ask(&mut a, 4, MERGE, "s5", 5);
+        assert_eq!(
+            fx[0],
+            Effect::Reply {
+                req_id: 4,
+                decision: HookReply::Allow
+            }
+        );
+        assert_eq!(logged(&fx), ["allowed again"]);
+        assert!(a.queue.is_empty());
+        let fx = ask(&mut a, 5, MERGE, "s5", 6);
+        assert!(matches!(fx.as_slice(), [Effect::Llm(_)]), "{fx:?}");
+        // Ten minutes on, it is asked about again.
+        let mut a = app();
+        merge(&mut a);
+        let later = look(&mut a);
+        a.update(key(KeyCode::Char('y'), later));
+        let fx = ask(&mut a, 6, MERGE, "s5", 1 + 600);
+        assert!(matches!(fx.as_slice(), [Effect::Llm(_)]), "{fx:?}");
+    }
+
+    #[test]
     fn y_allows_and_n_denies_with_the_flag_reason() {
         let mut a = app();
         merge(&mut a);

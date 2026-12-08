@@ -46,6 +46,8 @@ pub enum Gist {
 pub struct PermissionCard {
     /// The hook waiting on this card.
     pub req_id: u64,
+    /// The session that made the call.
+    pub session_id: String,
     pub tool_name: String,
     pub tool_input: Value,
     /// One line for the status message: the command, the path, or the fields.
@@ -62,6 +64,20 @@ pub struct PermissionCard {
     /// Set when the call is a flagged action that waits for this card.
     pub held: Option<Held>,
 }
+
+/// A call you allowed on a held card, kept for `ALLOWED_FOR` in case
+/// Claude Code asks about it again.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AllowedCall {
+    pub session_id: String,
+    pub tool_name: String,
+    pub tool_input: Value,
+    /// When the held card came up.
+    pub at: SystemTime,
+}
+
+/// How long an allowed held call answers Claude Code's own question.
+const ALLOWED_FOR: Duration = Duration::from_secs(600);
 
 /// Why a card holds a flagged call.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -459,6 +475,9 @@ impl App {
         at: SystemTime,
         r: PermissionRequest,
     ) -> Vec<Effect> {
+        if let Some(fx) = self.allowed_again(req_id, at, &r) {
+            return fx;
+        }
         let session_id = r.session_id.clone();
         let card_is_plan = r.tool_name == "ExitPlanMode";
         let card = self.permission_card(req_id, at, r, None);
@@ -480,6 +499,42 @@ impl App {
         };
         self.queue.push(card);
         vec![Effect::Llm(job)]
+    }
+
+    /// Claude Code's own question about a call you just allowed on a held
+    /// card: its safety checks can ask again after a hook allowed a call,
+    /// for example one that removes the session's folder. The same call
+    /// from the same session is allowed with no second card.
+    fn allowed_again(
+        &mut self,
+        req_id: u64,
+        at: SystemTime,
+        r: &PermissionRequest,
+    ) -> Option<Vec<Effect>> {
+        self.allowed_held
+            .retain(|a| at.duration_since(a.at).unwrap_or_default() < ALLOWED_FOR);
+        let i = self.allowed_held.iter().position(|a| {
+            a.session_id == r.session_id
+                && a.tool_name == r.tool_name
+                && a.tool_input == r.tool_input
+        })?;
+        let a = self.allowed_held.remove(i);
+        self.set_status(format!(
+            "Allowed {} again: Claude Code asked about it after you allowed it",
+            a.tool_name
+        ));
+        Some(vec![
+            Effect::Reply {
+                req_id,
+                decision: HookReply::Allow,
+            },
+            Effect::LogFlag(crate::flagged::log_entry(
+                &a.tool_name,
+                &a.tool_input,
+                "allowed again",
+                None,
+            )),
+        ])
     }
 
     /// The card for a permission request, with a new id; not yet queued.
@@ -504,6 +559,7 @@ impl App {
             created: at,
             kind: CardKind::Permission(PermissionCard {
                 req_id,
+                session_id: r.session_id,
                 summary: summary(&r.tool_name, &r.tool_input),
                 tool_name: r.tool_name,
                 tool_input: r.tool_input,
@@ -712,11 +768,20 @@ impl App {
         let Some(Card {
             kind: CardKind::Permission(pc),
             agent,
+            created,
             ..
         }) = self.queue.remove(id)
         else {
             return Vec::new();
         };
+        if pc.held.is_some() && decision == HookReply::Allow {
+            self.allowed_held.push(AllowedCall {
+                session_id: pc.session_id.clone(),
+                tool_name: pc.tool_name.clone(),
+                tool_input: pc.tool_input.clone(),
+                at: created,
+            });
+        }
         // Claude Code asks again in its own menu, which aq then answers.
         if pc.is_plan() && decision == HookReply::Allow {
             // The session's pane; the hook's own when its session is not known.

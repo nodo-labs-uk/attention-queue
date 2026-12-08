@@ -656,6 +656,8 @@ pub struct App {
     /// timed out): it stays until a key moves on, and sends nothing.
     pub(crate) stale: Option<u64>,
     pub(crate) next_card_id: u64,
+    /// Calls you allowed on held cards, for Claude Code asking again.
+    pub(crate) allowed_held: Vec<crate::permission::AllowedCall>,
     /// Grey calls waiting for Haiku, by the id of their Haiku job.
     pub(crate) pending_flags: std::collections::HashMap<u64, crate::flagged::PendingFlag>,
     /// Haiku's answer on a question or option-menu card, kept while its
@@ -849,6 +851,7 @@ impl App {
             shown: None,
             stale: None,
             next_card_id: 0,
+            allowed_held: Vec::new(),
             pending_flags: Default::default(),
             question_flags: Default::default(),
             esc_at: None,
