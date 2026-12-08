@@ -157,13 +157,16 @@ in vibe mode.
   a  approve (sends: Approved, carry on.)   Enter  reply in your own words;
      Claude's suggestion shows in lighter text, Tab or Ctrl-F fills it in
      a is there only when it asks for a go-ahead or names its pick
+  1-9  send that saved reply (replies in config.toml; the key row
+       shows them)
   d  done for now: closes the card and sends nothing
   x  stash the card      g  go to the session's window   j/k scroll
   c  copy every link and code on the card (web links, #123 as its
      GitHub link, one-time codes, commands, shell code blocks), as on
      message, permission, choice and menu cards. With more than one, a
      list opens, all ticked: Space ticks or unticks and copies what is
-     ticked, a ticks all or none, Enter copies only the row it is on
+     ticked, a ticks all or none, Enter copies only the row it is on,
+     ! types that row in the project's shell (not run until Enter)
   S  the stashed questions: Enter brings one back, x drops it
   r  read it fast, a word at a time: Space pauses, ↑/↓ or a typed
      number and Enter set the words a minute, ←/→ go back or on
@@ -203,6 +206,7 @@ session is the one picked.
          Claude suggests next shows in lighter text, and Tab or Ctrl-F
          fills it in
   a      approve: sends Approved, carry on. now, or once it is idle
+  1-9    send that saved reply, as on a question card
   A      message every session in its row, each once idle
   z      zen mode: no tabs, the session in the cards' column; h/l
          still switch, z again shows the tabs
@@ -210,7 +214,7 @@ session is the one picked.
   b      /btw: type a side question; aq asks it with Claude Code's
          /btw in the session and shows only the answer
   c      copy every link and code in its last reply, and list them
-         to choose from
+         to choose from; ! in the list types one in the project's shell
   C      /mcp: the session's own window in a popup over aq, with /mcp
          typed in; Enter opens its MCP
          servers to connect, reconnect or turn off; Ctrl-Q closes it

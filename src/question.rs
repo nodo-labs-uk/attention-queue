@@ -400,7 +400,8 @@ impl App {
     }
 
     /// `a` or `y` approves a question that asks for a go-ahead, `d` drops
-    /// the card and sends nothing, Enter or `i` writes a reply, `x` stashes the
+    /// the card and sends nothing, `1` to `9` send a saved reply, Enter or
+    /// `i` writes a reply, `x` stashes the
     /// card, `g` goes to the session's window; the rest scroll.
     pub(crate) fn on_question_key(&mut self, key: KeyEvent) -> Vec<Effect> {
         let Some(card) = self.queue.current() else {
@@ -426,6 +427,13 @@ impl App {
                     return Vec::new();
                 }
                 return self.send_prompt(agent, APPROVE_MESSAGE.to_string());
+            }
+            KeyCode::Char(c @ '1'..='9') => {
+                if !self.settled(id) {
+                    self.too_quick("question");
+                    return Vec::new();
+                }
+                return self.send_saved(agent, c);
             }
             KeyCode::Char('d') if !ctrl => {
                 if !self.settled(id) {
@@ -615,6 +623,42 @@ mod tests {
             }]
         );
         assert!(a.queue.is_empty());
+    }
+
+    #[test]
+    fn a_digit_sends_that_saved_reply() {
+        let mut a = app();
+        a.config.replies = vec!["Merge it.".into(), "Open a PR.".into()];
+        said(&mut a, "Tests pass. What next?");
+        assert!(a.update(key('3')).is_empty());
+        assert_eq!(
+            a.status_text(),
+            Some("No saved reply 3: add it to replies in aq's config.toml")
+        );
+        assert_eq!(
+            a.update(key('2')),
+            [Effect::Send {
+                agent: a.agents[0].id.clone(),
+                text: "Open a PR.".into(),
+                card: None,
+            }]
+        );
+        assert!(a.queue.is_empty());
+    }
+
+    #[test]
+    fn bang_in_the_copy_list_types_the_row_in_the_projects_shell() {
+        let mut a = app();
+        said(&mut a, "Run `cargo test --all` or `git push`.");
+        a.update(key('c'));
+        a.update(key('k'));
+        let effects = a.update(key('!'));
+        assert!(
+            matches!(&effects[..], [Effect::Shell { command: Some(c), session_id: None, .. }]
+                if c == "cargo test --all"),
+            "{effects:?}"
+        );
+        assert_eq!(a.overlay, None);
     }
 
     #[test]

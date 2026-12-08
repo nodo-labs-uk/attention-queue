@@ -110,10 +110,11 @@ This is the same list as aq's help page (`F1`).
 | Key | What it does |
 |---|---|
 | `a` | approve (sends "Approved, carry on.") |
+| `1`-`9` | send that saved reply; the replies are in [`config.toml`](configuration.md), and the keys row (`F3`) shows them |
 | `d` | done for now: closes the card and sends nothing, so the session waits |
 | `Enter` | reply in your own words |
 | `x` | stash the card |
-| `c` | copy every link and code on the card: web links, PR and issue numbers such as `#87` (as links into the session's GitHub repo), one-time codes such as `AB12-CD34`, commands in backticks (two words or more, starting with an installed program, and joined into one line if the reply broke them over two) and shell code blocks. A single word, a name, a file path or a sample ("like `ABCD-1234`") in backticks is left out. With more than one, a list opens with all of them ticked: `Space` ticks or unticks a row and copies what is ticked, `a` ticks all or none, `Enter` copies only the row under the cursor. Also on message, permission, choice and menu cards |
+| `c` | copy every link and code on the card: web links, PR and issue numbers such as `#87` (as links into the session's GitHub repo), one-time codes such as `AB12-CD34`, commands in backticks (two words or more, starting with an installed program, and joined into one line if the reply broke them over two) and shell code blocks. A single word, a name, a file path or a sample ("like `ABCD-1234`") in backticks is left out. With more than one, a list opens with all of them ticked: `Space` ticks or unticks a row and copies what is ticked, `a` ticks all or none, `Enter` copies only the row under the cursor, and `!` types it in the project's shell, where it waits for `Enter`. Also on message, permission, choice and menu cards |
 | `S` | the stashed questions: `Enter` brings one back, `x` drops it |
 | `r` | read it fast |
 | `g` | go to the session's window |
@@ -184,6 +185,7 @@ A menu Claude Code draws itself, such as whether to trust a folder.
 | `Tab` | the session you last typed in; again for the one before |
 | `Enter` | message it |
 | `a` | approve: sends "Approved, carry on." |
+| `1`-`9` | send that saved reply; the replies are in [`config.toml`](configuration.md), and the keys row (`F3`) shows them |
 | `A` | message every session in its tmux session |
 | `z` | zen mode: hide the tabs and show the session in the cards' column |
 | `p` | ask it to open a PR |
@@ -191,7 +193,7 @@ A menu Claude Code draws itself, such as whether to trust a folder.
 | `F` | hand it over to another agent |
 | `P` | switch its permission mode |
 | `r` | read its last reply fast |
-| `c` | copy every link and code in its last reply, and list them to choose from |
+| `c` | copy every link and code in its last reply, and list them to choose from; `!` in the list types one in the project's shell |
 | `C` | the session in a popup, with `/mcp` typed, to manage its MCP servers |
 | `x` | close its pane |
 | `Esc Esc` | stop it |

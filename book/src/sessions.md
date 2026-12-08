@@ -27,13 +27,14 @@ While aq's window is showing, tmux's own status line is hidden, since the tabs l
 | `g` | go to its window |
 | `Enter` | message it: sent now, or once it is idle (`Esc` cancels) |
 | `a` | approve: sends "Approved, carry on." now, or once it is idle |
+| `1`-`9` | send that saved reply; the replies are in [`config.toml`](configuration.md), and the keys row (`F3`) shows them |
 | `A` | message every session in its row, each once idle |
 | `z` | zen mode: hide the tabs and show the session in the cards' column |
 | `W` | ask where it is up to |
 | `T` | Haiku sums up its latest turn |
 | `b` | ask it a [side question](tools.md#side-questions) with `/btw`; only the answer shows |
 | `r` | [read its last reply fast](tools.md#fast-reading) |
-| `c` | copy every link and code in its last reply: web links, PR and issue numbers such as `#87` (as links into the session's GitHub repo), one-time codes such as `AB12-CD34`, commands in backticks (two words or more, starting with an installed program, and joined into one line if the reply broke them over two) and shell code blocks. A single word, a name, a file path or a sample ("like `ABCD-1234`") in backticks is left out. With more than one, a list opens to untick the ones you don't want |
+| `c` | copy every link and code in its last reply: web links, PR and issue numbers such as `#87` (as links into the session's GitHub repo), one-time codes such as `AB12-CD34`, commands in backticks (two words or more, starting with an installed program, and joined into one line if the reply broke them over two) and shell code blocks. A single word, a name, a file path or a sample ("like `ABCD-1234`") in backticks is left out. With more than one, a list opens to untick the ones you don't want; `!` in it types the row in the project's shell |
 | `C` | the session's own window in a popup over aq, with `/mcp ` typed in; Enter shows the session's MCP servers, to connect, reconnect or turn one off. Ctrl-Q closes it, and the menu in the session with it |
 | `p` | ask an idle session to open a PR (`/create-pr`) and go there |
 | `m` | switch its model: `f` fable, `o` opus, `s` sonnet, `h` haiku |
