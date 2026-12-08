@@ -179,12 +179,27 @@ impl ItemList {
 
     /// The message that answers every item, by its number.
     pub fn message(&self) -> String {
-        let mut out = String::from("My answers, in the order you asked:\n");
+        let mut out = format!("{ANSWERS}\n");
         for (i, (item, answer)) in self.items.iter().zip(&self.answers).enumerate() {
             let answer = answer.as_deref().unwrap_or("No answer yet.");
             out.push_str(&format!("\n{}. {}\n   {answer}\n", i + 1, item.text));
         }
         out
+    }
+}
+
+/// The first line of the message that answers a card's items.
+const ANSWERS: &str = "My answers, in the order you asked:";
+
+/// Whether `text`, sent to a session, asks it something. In the message
+/// that answers items, only your answers count, not the items' own text.
+pub fn asks_something(text: &str) -> bool {
+    match text.strip_prefix(ANSWERS) {
+        Some(rest) => rest
+            .lines()
+            .filter(|l| l.starts_with("   "))
+            .any(|l| l.contains('?')),
+        None => text.contains('?'),
     }
 }
 
@@ -212,6 +227,10 @@ impl App {
         let Some(card) = self.queue.find_mut(|c| c.id == id) else {
             return Vec::new();
         };
+        // A reply to your question opens on the reply: its items can wait.
+        if self.asked.remove(&card.agent) {
+            self.reply_first.insert(id);
+        }
         let cwd = card.checkout.0.clone();
         let CardKind::Question(q) = &mut card.kind else {
             return Vec::new();
@@ -255,8 +274,12 @@ impl App {
             .find_mut(|c| c.id == ev.card)
             .or_else(|| self.stashed.iter_mut().find(|c| c.id == ev.card));
         if let Some(slot) = card.and_then(items_of) {
+            let full = self.reply_first.remove(&ev.card);
             *slot = match items {
-                Some(items) => Items::Ready(ItemList::new(items)),
+                Some(items) => Items::Ready(ItemList {
+                    full,
+                    ..ItemList::new(items)
+                }),
                 None => Items::None,
             };
         }
@@ -456,6 +479,48 @@ mod tests {
              \n2. Which repo did you mean?\n   fairway\n\
              \n3. Run gh auth refresh -s project on the dev box.\n   Done.\n"
         );
+    }
+
+    #[test]
+    fn the_answer_to_your_question_opens_before_its_items() {
+        // Only your answers count: the items' own question marks do not.
+        assert!(!asks_something(
+            "My answers, in the order you asked:\n\n1. Which repo?\n   fairway\n"
+        ));
+        assert!(asks_something(
+            "My answers, in the order you asked:\n\n1. Merge it?\n   What does it change?\n"
+        ));
+        assert!(asks_something("why did the build fail?"));
+
+        let mut a = app();
+        said(&mut a, REPLY);
+        haiku(&mut a, three());
+        // Your own words on each item; one asks something.
+        for words in ["what does the rebrand change?", "fairway", "done"] {
+            a.update(key('o'));
+            for c in words.chars() {
+                a.update(key(c));
+            }
+            press(&mut a, KeyCode::Enter);
+        }
+        assert!(a.asked.contains(&a.agents[0].id), "{:?}", a.asked);
+        // The reply that answers it opens on the reply, items behind v.
+        said(&mut a, REPLY);
+        haiku(&mut a, three());
+        assert!(matches!(list(&a), Items::Ready(l) if l.full));
+        assert!(a.asked.is_empty() && a.reply_first.is_empty());
+        let screen = crate::ui::tests::render(&a, 100, 24);
+        assert!(screen.contains("v  back to the list"), "{screen}");
+        // Answers with no question leave the next reply's items first.
+        a.update(key('v'));
+        for _ in 0..3 {
+            a.update(key('o'));
+            a.update(key('x'));
+            press(&mut a, KeyCode::Enter);
+        }
+        said(&mut a, REPLY);
+        haiku(&mut a, three());
+        assert!(matches!(list(&a), Items::Ready(l) if !l.full));
     }
 
     #[test]

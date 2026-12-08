@@ -25,6 +25,8 @@ A turn that ends without a question still waits for you, so its last message bec
 
 A reply often leaves you several things at once: a decision, a question only you can answer, and a command to run yourself. aq asks Claude Haiku to list them, in the reply's order, when the card comes up. If it finds two or more, each item gets a card of its own, one at a time, with the item and its choices in the middle of the card. Under the item, a dim line says what you need to know to settle it, such as what a pull request changes. Haiku reads the last two turns of the session for it, so it can use an earlier reply that described the work. The heading says which it is ("Decision 2 of 4"), with a mark for each item, answered or not.
 
+If your last message to the session asked something, such as a question in your own words, the card for its next reply opens on the whole reply, so you read the answer first. `v` then shows its items.
+
 Every kind has the same layout: a coloured tag, a line on what it asks of you, the item, and its choices. The colour marks the kind on the tag, the marks in the heading and the chosen row.
 
 | Tag | What it asks | Choices |

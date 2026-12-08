@@ -656,6 +656,11 @@ pub struct App {
     /// timed out): it stays until a key moves on, and sends nothing.
     pub(crate) stale: Option<u64>,
     pub(crate) next_card_id: u64,
+    /// Sessions whose last message from you asked a question: the card for
+    /// their next reply opens on the whole reply, before its items.
+    pub(crate) asked: std::collections::HashSet<AgentId>,
+    /// Cards that answer your question, whose items open behind the reply.
+    pub(crate) reply_first: std::collections::HashSet<u64>,
     /// Calls you allowed on held cards, for Claude Code asking again.
     pub(crate) allowed_held: Vec<crate::permission::AllowedCall>,
     /// Grey calls waiting for Haiku, by the id of their Haiku job.
@@ -852,6 +857,8 @@ impl App {
             stale: None,
             next_card_id: 0,
             allowed_held: Vec::new(),
+            asked: Default::default(),
+            reply_first: Default::default(),
             pending_flags: Default::default(),
             question_flags: Default::default(),
             esc_at: None,
@@ -1829,6 +1836,16 @@ impl App {
         // Before the key acts, so it is logged for the card it was pressed on.
         let logged = self.log_activity(&msg);
         let mut effects = self.handle(msg);
+        // What you last sent each session: a question opens its answer first.
+        for e in &effects {
+            if let Effect::Send { agent, text, .. } = e {
+                if crate::items::asks_something(text) {
+                    self.asked.insert(agent.clone());
+                } else {
+                    self.asked.remove(agent);
+                }
+            }
+        }
         effects.extend(logged);
         effects.extend(self.release_held());
         // A trust question waits for any box open when it came to close.
