@@ -11,11 +11,12 @@ A turn that ends without a question still waits for you, so its last message bec
 | Key | What it does |
 |---|---|
 | `a` | approve: sends "Approved, carry on." (on a question, only when it asks for a go-ahead or names its own pick) |
+| `1`-`9` | send that saved reply; the replies are in [`config.toml`](../configuration.md), and the keys row (`F3`) shows them |
 | `d` | done for now: closes the card and sends nothing, so the session waits until you message it |
 | `Enter` | reply in your own words; Claude's suggested next prompt shows in lighter text, and `Tab` or `Ctrl-F` fills it in |
 | `T` | [TL;DR](../tools.md#side-questions): Haiku sums up the session's latest turn |
 | `x` | stash the card |
-| `c` | copy every link and code on the card: web links, PR and issue numbers such as `#87` (as links into the session's GitHub repo), one-time codes such as `AB12-CD34`, commands in backticks (two words or more, starting with an installed program, and joined into one line if the reply broke them over two) and shell code blocks. A single word, a name, a file path or a sample ("like `ABCD-1234`") in backticks is left out. With more than one, a list opens with all ticked: `Space` ticks or unticks and copies what is ticked, `Enter` copies only the row under the cursor |
+| `c` | copy every link and code on the card: web links, PR and issue numbers such as `#87` (as links into the session's GitHub repo), one-time codes such as `AB12-CD34`, commands in backticks (two words or more, starting with an installed program, and joined into one line if the reply broke them over two) and shell code blocks. A single word, a name, a file path or a sample ("like `ABCD-1234`") in backticks is left out. With more than one, a list opens with all ticked: `Space` ticks or unticks and copies what is ticked, `Enter` copies only the row under the cursor, `!` types it in the project's shell, where it waits for `Enter` |
 | `r` | [read it fast](../tools.md#fast-reading), a word at a time |
 | `g` | go to the session's window |
 | `j` `k` | scroll |

@@ -37,7 +37,12 @@ pub fn render(frame: &mut Frame, area: Rect, pick: &CopyPick, t: &Theme) {
         area,
         "Copy: what is ticked is copied",
         rows,
-        &[("Space", "tick"), ("a", "all/none"), ("Enter", "only this")],
+        &[
+            ("Space", "tick"),
+            ("a", "all/none"),
+            ("Enter", "only this"),
+            ("!", "to the shell"),
+        ],
         t,
     );
 }
@@ -59,6 +64,7 @@ mod tests {
             ],
             ticked: vec![true, false, true],
             cursor: 2,
+            project: ("/w/api".into(), "api".into()),
         }));
         let text = render(&a, 80, 20);
         assert!(text.contains("[ ] AB12-CD34"), "{text}");

@@ -467,6 +467,8 @@ pub enum Effect {
         title: String,
         /// Whose last suggested command to have typed in, if any.
         session_id: Option<String>,
+        /// A command to have typed in instead, picked from the `c` list.
+        command: Option<String>,
     },
     /// List the open PRs of the repos `dirs` are checkouts of.
     ListPrs {
@@ -1059,6 +1061,7 @@ impl App {
                 return self.open_slash("/mcp");
             }
             KeyCode::Char('c') => return self.want_reply(ReplyFor::Copy),
+            KeyCode::Char(c @ '1'..='9') => return self.send_saved(current, c),
             KeyCode::Char('r') => return self.want_reply(ReplyFor::Reader),
             KeyCode::Char('m') if self.runs_claude(&current, "The model menu") => {
                 self.open_model(current);
@@ -1211,6 +1214,23 @@ impl App {
     /// Sends a message typed on the empty screen now if the agent is at its
     /// prompt, or once it is. A second message for the same agent joins the
     /// one waiting, so both arrive as one.
+    /// Keys `1` to `9`: sends saved reply `key` to `agent`.
+    pub(crate) fn send_saved(&mut self, agent: AgentId, key: char) -> Vec<Effect> {
+        let n = key.to_digit(10).unwrap_or(0) as usize;
+        match n.checked_sub(1).and_then(|i| self.config.replies.get(i)) {
+            Some(text) => {
+                let text = text.clone();
+                self.send_prompt(agent, text)
+            }
+            None => {
+                self.set_status(format!(
+                    "No saved reply {n}: add it to replies in aq's config.toml"
+                ));
+                Vec::new()
+            }
+        }
+    }
+
     pub(crate) fn send_prompt(&mut self, agent: AgentId, text: String) -> Vec<Effect> {
         self.note_messaged(&agent);
         // Any message to the session answers what it asked.
@@ -1412,7 +1432,8 @@ impl App {
             return Vec::new();
         };
         let found = crate::copy::candidates(card);
-        self.copy_all(found, "on this card")
+        let project = (card.checkout.0.clone(), project_name(&card.checkout));
+        self.copy_all(found, "on this card", project)
     }
 
     /// The text box being typed in, if any.
@@ -2479,6 +2500,7 @@ impl App {
             dir,
             title: format!("Shell in {name}"),
             session_id,
+            command: None,
         }]
     }
 
@@ -4577,7 +4599,7 @@ pub(crate) mod tests {
         a.agents = vec![agent("%1", 1, "api", "/w/api", true)];
         let e = a.update(key('!'));
         assert!(
-            matches!(&e[..], [Effect::Shell { dir, title, session_id: Some(s) }]
+            matches!(&e[..], [Effect::Shell { dir, title, session_id: Some(s), command: None }]
                 if dir == std::path::Path::new("/w/api") && title.contains("api") && s == "s1"),
             "{e:?}"
         );

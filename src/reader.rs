@@ -160,12 +160,12 @@ impl App {
         self.read_reply = None;
         match (reply, what) {
             (Some(text), ReplyFor::Copy) => {
-                let dir = self
+                let (dir, name) = self
                     .picked_agent()
-                    .map(|a| a.cwd.clone())
+                    .map(|a| (a.cwd.clone(), a.window_name.clone()))
                     .unwrap_or_default();
                 let found = crate::copy::in_reply(&text, &dir);
-                return self.copy_all(found, "in its last reply");
+                return self.copy_all(found, "in its last reply", (dir, name));
             }
             (Some(text), ReplyFor::Reader) if self.overlay.is_none() => self.read_fast(&text),
             (Some(_), ReplyFor::Reader) => {}

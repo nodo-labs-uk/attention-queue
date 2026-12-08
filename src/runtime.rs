@@ -594,7 +594,8 @@ fn apply(
                 dir,
                 title,
                 session_id,
-            } => Job::Shell(dir, title, session_id, crate::ui::popup_look(app)),
+                command,
+            } => Job::Shell(dir, title, session_id, command, crate::ui::popup_look(app)),
             Effect::QuickSession => Job::QuickSession(crate::ui::popup_look(app)),
             Effect::SessionPopup {
                 session,
@@ -819,7 +820,7 @@ enum Job {
     SwitchModel(AgentId, &'static str),
     Handoff(crate::persist::OpenSession, crate::model::AgentKind),
     SetPermissionMode(AgentId, &'static str),
-    Shell(PathBuf, String, Option<String>, PopupLook),
+    Shell(PathBuf, String, Option<String>, Option<String>, PopupLook),
     QuickSession(PopupLook),
     SessionPopup {
         session: String,
@@ -1163,14 +1164,16 @@ fn spawn_effect_worker(
                 }
                 // The popup lasts as long as the shell, so it is waited on
                 // apart from the other jobs.
-                Job::Shell(dir, title, session_id, look) => {
+                Job::Shell(dir, title, session_id, command, look) => {
                     let tx = tx.clone();
                     let zsh_dir = paths.socket.with_file_name("aq-shell");
                     std::thread::spawn(move || {
-                        let typed = session_id
-                            .and_then(|s| crate::transcript::find(&s))
-                            .and_then(|p| crate::transcript::conversation(&p).ok())
-                            .and_then(|said| crate::transcript::last_command(&said));
+                        let typed = command.or_else(|| {
+                            session_id
+                                .and_then(|s| crate::transcript::find(&s))
+                                .and_then(|p| crate::transcript::conversation(&p).ok())
+                                .and_then(|said| crate::transcript::last_command(&said))
+                        });
                         let r = crate::agents::tmux::popup_shell(
                             &dir,
                             &title,

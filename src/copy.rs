@@ -17,6 +17,9 @@ pub struct CopyPick {
     pub texts: Vec<String>,
     pub ticked: Vec<bool>,
     pub cursor: usize,
+    /// The folder of the project the texts came from, and its name, for
+    /// the shell `!` opens.
+    pub project: (PathBuf, String),
 }
 
 impl CopyPick {
@@ -35,8 +38,14 @@ impl CopyPick {
 impl App {
     /// Copies every text of `found`. With more than one it opens the list,
     /// all ticked, unless another window is open. `place` says where
-    /// nothing was found.
-    pub(crate) fn copy_all(&mut self, found: Vec<String>, place: &str) -> Vec<Effect> {
+    /// nothing was found. `project` is the folder the texts came from, and
+    /// its name.
+    pub(crate) fn copy_all(
+        &mut self,
+        found: Vec<String>,
+        place: &str,
+        project: (PathBuf, String),
+    ) -> Vec<Effect> {
         match found.len() {
             0 => {
                 self.set_status(format!("Nothing to copy {place}: no link and no code"));
@@ -51,6 +60,7 @@ impl App {
                     ticked: vec![true; n],
                     cursor: n - 1,
                     texts: found,
+                    project,
                 };
                 let text = pick.joined();
                 self.set_status(format!("Copied all {n}: Space unticks one"));
@@ -64,7 +74,8 @@ impl App {
 
     /// In the copy list: j/k move, Space ticks or unticks and copies what
     /// is ticked, `a` ticks all or none, Enter copies only the row under
-    /// the cursor and closes, Esc closes.
+    /// the cursor and closes, `!` types it in the project's shell, Esc
+    /// closes.
     pub(crate) fn on_copy_key(&mut self, key: KeyEvent) -> Vec<Effect> {
         let Some(Overlay::Copy(pick)) = &mut self.overlay else {
             return Vec::new();
@@ -94,6 +105,17 @@ impl App {
                 self.overlay = None;
                 self.set_status(format!("Copied {}", short(&text)));
                 return vec![Effect::CopyText(text)];
+            }
+            KeyCode::Char('!') => {
+                let (dir, name) = pick.project.clone();
+                let command = pick.texts[pick.cursor].clone();
+                self.overlay = None;
+                return vec![Effect::Shell {
+                    dir,
+                    title: format!("Shell in {name}"),
+                    session_id: None,
+                    command: Some(command),
+                }];
             }
             KeyCode::Esc | KeyCode::Char('q' | 'c') => self.overlay = None,
             _ => {}

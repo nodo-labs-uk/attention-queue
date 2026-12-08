@@ -22,6 +22,7 @@ You rarely need to edit these by hand: aq writes them as you use it.
 | `activity_log_days` | how many days the activity log keeps a line; 7 unless set | `F4` |
 | `merge_method` | `"rebase"`, `"merge"` or `"squash"`: how aq merges a PR you approve with no comments; rebase unless set | `F4` |
 | `typed_kept` | how many texts from closed boxes `Ctrl-P` can bring back; 10 unless set, 0 keeps none | `F4` |
+| `replies` | the replies keys `1` to `9` send on a question card or a picked session, such as `replies = ["Merge it.", "Commit, push and open a PR."]`; three are set to start with | by hand |
 
 `XDG_CONFIG_HOME` moves the folder.
 

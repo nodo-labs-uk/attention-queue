@@ -10,6 +10,22 @@ use crate::model::{Card, CardKind};
 use crate::quiz::{QuizCard, QuizState, Verdict};
 use crate::review::ReviewCard;
 
+/// Keys `1` to `9` and the start of the saved reply each sends.
+fn saved_replies(app: &App) -> Vec<(&'static str, String)> {
+    const DIGITS: [&str; 9] = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
+    DIGITS
+        .iter()
+        .zip(&app.config.replies)
+        .map(|(key, text)| {
+            let mut shown: String = text.chars().take(20).collect();
+            if shown.len() < text.len() {
+                shown.push('…');
+            }
+            (*key, shown)
+        })
+        .collect()
+}
+
 /// The review card's keys.
 fn review_keys(rc: &ReviewCard) -> Vec<(&'static str, String)> {
     vec![
@@ -225,6 +241,7 @@ fn keys_here(app: &App) -> Vec<(&str, String)> {
             ("Space", "tick".into()),
             ("a", "all/none".into()),
             ("Enter", "only this".into()),
+            ("!", "to the shell".into()),
             ("j/k", "move".into()),
             ("Ctrl-Q", "close".into()),
         ],
@@ -339,6 +356,7 @@ fn keys_here(app: &App) -> Vec<(&str, String)> {
             .approvable()
             .then_some(("a", "approve".into()))
             .into_iter()
+            .chain(saved_replies(app))
             .chain([
                 ("d", "done".into()),
                 ("Enter", "reply".into()),
@@ -379,6 +397,10 @@ fn keys_here(app: &App) -> Vec<(&str, String)> {
             ("Tab", "last messaged".into()),
             ("Enter", "message".into()),
             ("a", "approve".into()),
+        ]
+        .into_iter()
+        .chain(saved_replies(app))
+        .chain([
             ("A", "message group".into()),
             ("z", "zen".into()),
             ("W", "where are we".into()),
@@ -401,8 +423,7 @@ fn keys_here(app: &App) -> Vec<(&str, String)> {
             ("O", "workspace".into()),
             ("!", "shell".into()),
             ("E", "quick session".into()),
-        ]
-        .into_iter()
+        ])
         .chain(stashed(app))
         .chain([("Q", "quit".into())])
         .collect(),

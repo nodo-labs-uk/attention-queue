@@ -35,6 +35,9 @@ pub struct Config {
     pub merge_method: MergeMethod,
     /// How many texts from closed boxes `Ctrl-P` can bring back.
     pub typed_kept: u32,
+    /// Replies that keys `1` to `9` send on a question card or a picked
+    /// session, in that order.
+    pub replies: Vec<String>,
 }
 
 /// How a PR is merged: `gh pr merge`'s `--rebase`, `--merge` or `--squash`.
@@ -107,6 +110,11 @@ impl Default for Config {
             activity_log_days: 7,
             merge_method: MergeMethod::Rebase,
             typed_kept: 10,
+            replies: vec![
+                "Merge it.".into(),
+                "Commit, push and open a PR.".into(),
+                "Go ahead with your recommendations.".into(),
+            ],
         }
     }
 }
