@@ -9,7 +9,7 @@ use ratatui::widgets::Paragraph;
 
 use super::window_of;
 use crate::app::{App, project_name};
-use crate::items::{ItemList, Items};
+use crate::items::{Item, ItemKind, ItemList, Items};
 use crate::model::Card;
 use crate::question::{Kind, QuestionCard};
 use crate::tell::{TellCard, tell_name};
@@ -96,19 +96,26 @@ fn render_items(frame: &mut Frame, area: Rect, app: &App, card: &Card, list: &It
     let bold = Style::new().fg(t.fg).add_modifier(Modifier::BOLD);
     let dim = Style::new().fg(t.dim);
     let acc = Style::new().fg(t.acc).add_modifier(Modifier::BOLD);
-    let picked = Style::new().fg(t.bg).bg(t.acc).add_modifier(Modifier::BOLD);
     let n = list.items.len();
     let title = match list.items.get(list.at) {
         Some(item) => format!("{} {} of {n}", item.kind.name(), list.at + 1),
         None => format!("Your {n} answers: Enter sends them"),
     };
-    // Where you are: a mark for each item, answered or not.
-    let mut marks = vec![Span::styled(format!("{title}   "), acc)];
-    for (i, answer) in list.answers.iter().enumerate() {
+    let title_style = match list.items.get(list.at) {
+        Some(item) => Style::new()
+            .fg(kind_colour(item.kind, t))
+            .add_modifier(Modifier::BOLD),
+        None => acc,
+    };
+    // Where you are: a mark for each item in its kind's colour, answered
+    // or not.
+    let mut marks = vec![Span::styled(format!("{title}   "), title_style)];
+    for (i, (item, answer)) in list.items.iter().zip(&list.answers).enumerate() {
+        let colour = Style::new().fg(kind_colour(item.kind, t));
         let (mark, style) = match (i == list.at, answer) {
-            (true, _) => ("●", acc),
-            (false, Some(_)) => ("✓", Style::new().fg(t.key)),
-            (false, None) => ("○", dim),
+            (true, _) => ("●", colour.add_modifier(Modifier::BOLD)),
+            (false, Some(_)) => ("✓", dim),
+            (false, None) => ("○", colour),
         };
         marks.push(Span::styled(format!("{mark} "), style));
     }
@@ -124,16 +131,26 @@ fn render_items(frame: &mut Frame, area: Rect, app: &App, card: &Card, list: &It
     let mut lines = Vec::new();
     match list.items.get(list.at) {
         Some(item) => {
+            let colour = kind_colour(item.kind, t);
+            lines.push(Line::from(vec![
+                kind_badge(item.kind, t),
+                Span::styled(format!("  {}", kind_hint(item)), Style::new().fg(colour)),
+            ]));
+            lines.push(Line::raw(""));
             lines.push(Line::styled(item.text.clone(), bold));
             lines.push(Line::raw(""));
             let answered = list.answers[list.at].as_deref();
             let own = "In my own words…".to_string();
+            let picked = Style::new()
+                .fg(t.bg)
+                .bg(colour)
+                .add_modifier(Modifier::BOLD);
             for (i, choice) in item.choices().iter().chain([&own]).enumerate() {
                 let here = i == list.cursor;
                 let mark = if here { "▸" } else { " " };
                 let style = if here { picked } else { Style::new().fg(t.fg) };
                 lines.push(Line::from(vec![
-                    Span::styled(format!(" {mark} "), acc),
+                    Span::styled(format!(" {mark} "), Style::new().fg(colour)),
                     Span::styled(format!(" {choice} "), style),
                 ]));
             }
@@ -147,7 +164,11 @@ fn render_items(frame: &mut Frame, area: Rect, app: &App, card: &Card, list: &It
         }
         None => {
             for (i, (item, answer)) in list.items.iter().zip(&list.answers).enumerate() {
-                lines.push(Line::styled(format!("{}. {}", i + 1, item.text), bold));
+                lines.push(Line::from(vec![
+                    Span::styled(format!("{}. ", i + 1), bold),
+                    kind_badge(item.kind, t),
+                    Span::styled(format!(" {}", item.text), bold),
+                ]));
                 let said = answer.as_deref().unwrap_or("No answer yet.");
                 lines.push(Line::styled(format!("   {said}"), Style::new().fg(t.key)));
                 lines.push(Line::raw(""));
@@ -176,6 +197,37 @@ fn render_items(frame: &mut Frame, area: Rect, app: &App, card: &Card, list: &It
         spans.extend(super::keys::cap(k, &label, t));
     }
     frame.render_widget(Paragraph::new(Line::from(spans)), keys);
+}
+
+/// The colour that marks an item's kind everywhere on the card, so a
+/// decision, a question and a to do are told apart at a glance.
+fn kind_colour(kind: ItemKind, t: &crate::theme::Theme) -> ratatui::style::Color {
+    match kind {
+        ItemKind::Decision => t.hi,
+        ItemKind::Question => t.stakes,
+        ItemKind::Action => t.others,
+    }
+}
+
+/// The kind's name as a filled tag, such as ` TO DO `.
+fn kind_badge(kind: ItemKind, t: &crate::theme::Theme) -> Span<'static> {
+    Span::styled(
+        format!(" {} ", kind.name().to_uppercase()),
+        Style::new()
+            .fg(t.bg)
+            .bg(kind_colour(kind, t))
+            .add_modifier(Modifier::BOLD),
+    )
+}
+
+/// What the item asks of you, in a few words.
+fn kind_hint(item: &Item) -> &'static str {
+    match item.kind {
+        ItemKind::Decision if item.options.is_empty() => "Your call: yes or no",
+        ItemKind::Decision => "Your call: pick one",
+        ItemKind::Question => "Only you know this: answer it",
+        ItemKind::Action => "Action for you: do it yourself, then say Done",
+    }
 }
 
 /// `S`: the stashed questions, one row each: where it came from and its

@@ -156,6 +156,8 @@ in vibe mode.
   option, yes/no, done/not yet, or your own words), Enter picks, o own
   words, h/l the item before or next, v whole reply. The answer to the
   last item sends them all as one message; l past it lists them first.
+  Each has a coloured tag: DECISION (your call), QUESTION (only you
+  know) or TO DO (an action you do yourself, then say Done).
   a  approve (sends: Approved, carry on.)   Enter  reply in your own words;
      Claude's suggestion shows in lighter text, Tab or Ctrl-F fills it in
      a is there only when it asks for a go-ahead or names its pick
