@@ -1,6 +1,6 @@
 ---
 source: src/ui/permission.rs
-assertion_line: 609
+assertion_line: 584
 expression: "shown(Held::Flagged(flag))"
 ---
 " aq   ▌▌ PERMISSION  socratui · window %1               1 permission  F4 settings  F3 keys  F1 help "
@@ -17,7 +17,7 @@ expression: "shown(Held::Flagged(flag))"
 "                                                                                                    "
 "   ▌▌ SOMEONE ELSE  nodo-labs-uk/socratui PR #5 by Timonsc  outside your org                        "
 "   Checking…                                                                                        "
-"       Wait  you requested changes on 17 Nov; no commits since                                      "
+"   You requested changes on 17 Nov; no commits since.                                               "
 "                                                                                                    "
 "    Bash                                                                                            "
 "    gh pr merge 5 --squash                                                                          "

@@ -1,13 +1,14 @@
 ---
 source: src/ui/permission.rs
+assertion_line: 455
 expression: text
 ---
 " aq   ▌▌ PERMISSION  socratui · window %1     1 permission  "
 "                                                            "
 "   ▌▌ SOMEONE ELSE  nodo-labs-uk/socratui PR #5 by Timon…   "
-"        Who  Timonsc opened this PR from their fork         "
-"    Happens  merges PR #5 into main…                        "
-"       Wait  you requested changes on 17 Nov; no commits…   "
+"   Merges Timonsc's PR #5 from his fork into main, where    "
+"   everyone sees it.                                        "
+"   You requested changes on 17 Nov; no commits since.       "
 "                                                            "
 "    Bash                                                    "
 "    gh pr merge 5 --squash                                  "

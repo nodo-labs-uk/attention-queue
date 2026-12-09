@@ -40,7 +40,11 @@ pub fn decide(action: &Action, facts: &Facts, me: &Me) -> Decision {
             tags,
             ..
         } => decide_push(*force, *delete, *tags, facts, me),
-        Action::BranchForceDelete { .. } => high("DELETE BRANCH"),
+        // A branch whose every commit is on a remote loses nothing.
+        Action::BranchForceDelete { .. } => match facts {
+            Facts::Branch(b) if b.unsaved == 0 => Decision::Cleared,
+            _ => high("DELETE BRANCH"),
+        },
         Action::Release { .. } => high("RELEASE"),
         Action::RepoAdmin { .. } => high("REPO SETTINGS"),
         Action::Pr { verb, speaks, .. } => match facts {
@@ -150,6 +154,16 @@ pub fn decide_all(verdicts: impl IntoIterator<Item = Decision>) -> Decision {
 
 /// Lines for the card about a PR that is not in a good state to act on.
 pub fn conflicts(facts: &Facts, _me: &Me) -> Vec<String> {
+    if let Facts::Branch(b) = facts {
+        if b.unsaved == 0 {
+            return Vec::new();
+        }
+        let s = if b.unsaved == 1 { "" } else { "s" };
+        return vec![format!(
+            "{} in {}: {} commit{s} on no remote, lost if it is deleted",
+            b.branch, b.repo, b.unsaved
+        )];
+    }
     let Facts::Pr(f) = facts else {
         return Vec::new();
     };
@@ -457,6 +471,52 @@ mod tests {
         assert!(me.inside("Nodo-Labs-UK"));
         assert!(me.inside("SMNAI"));
         assert!(!me.inside("Timonsc"));
+    }
+
+    #[test]
+    fn deleting_a_branch_is_held_only_when_it_loses_commits() {
+        let action = Action::BranchForceDelete {
+            dir: None,
+            branch: "feat/x".into(),
+        };
+        let branch = |unsaved| {
+            Facts::Branch(crate::flag::facts::BranchFacts {
+                repo: "fairway".into(),
+                branch: "feat/x".into(),
+                unsaved,
+            })
+        };
+        assert_eq!(decide(&action, &branch(0), &me()), Decision::Cleared);
+        assert!(conflicts(&branch(0), &me()).is_empty());
+        assert_eq!(
+            decide(&action, &branch(2), &me()),
+            flagged(FlagKind::HighStakes, "DELETE BRANCH")
+        );
+        assert_eq!(
+            conflicts(&branch(2), &me()),
+            ["feat/x in fairway: 2 commits on no remote, lost if it is deleted"]
+        );
+        // Without facts it is held, as before.
+        assert_eq!(
+            decide(&action, &Facts::Unknown, &me()),
+            flagged(FlagKind::HighStakes, "DELETE BRANCH")
+        );
+        let two = [
+            branch(2),
+            Facts::Branch(crate::flag::facts::BranchFacts {
+                repo: "wiistream".into(),
+                branch: "y".into(),
+                unsaved: 0,
+            }),
+        ];
+        assert_eq!(
+            crate::flag::target(&two[..1], Some(&me())).unwrap(),
+            "local branch feat/x in fairway"
+        );
+        assert_eq!(
+            crate::flag::target(&two, Some(&me())).unwrap(),
+            "2 local branches in fairway and wiistream"
+        );
     }
 
     #[test]

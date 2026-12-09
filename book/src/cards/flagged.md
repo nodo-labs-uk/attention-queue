@@ -17,7 +17,7 @@ A `PreToolUse` hook on Bash and GitHub tools sends aq only the calls that could 
 | A push of tags, including `git push --follow-tags` | `TAG` | hard to undo |
 | `gh release` writes | `RELEASE` | public, and hard to undo |
 | A force push, to any branch | `FORCE PUSH` | it rewrites history |
-| A remote branch delete, `git push --mirror` or `--prune`, `git branch -D` | `DELETE BRANCH` | it can lose work |
+| A remote branch delete, `git push --mirror` or `--prune`, `git branch -D` | `DELETE BRANCH` | it can lose work. For `git branch -D`, aq asks git first: a branch whose every commit is on a remote loses nothing and is not held |
 | `gh issue delete` or `transfer` | `DELETE ISSUE` | hard to undo |
 | `gh repo delete`, `archive`, `unarchive`, `rename` or `edit` | `REPO SETTINGS` | it changes the whole repo |
 | A call the rules cannot place, which Haiku flags, such as `git push --all` or a GitHub write aq does not know | `HIGH STAKES` or `SOMEONE ELSE` | Haiku's judgement |
@@ -88,7 +88,11 @@ The band tells the two causes apart: `AS YOU` when the only reason is your voice
 
 The two kinds differ without colour. Someone else starts its band with `▌▌`, and high stakes starts with `▲`. The queue bar shows the same mark on the card's tab.
 
-The band shows the target, such as the repo and PR number. For a PR, a `PR` line gives its title and the size of the change, such as `Fix the login · 3 files, +40 −12`, from `gh`. Below it come who is involved, what will happen, what the action does under your name, and, on a `Wait` line, any reason to hold back, written to you. That can be earlier state, such as `you requested changes on 17 Nov; no commits since`, or the session itself, such as `You asked for a play button, not a merge`. Haiku writes these lines, so until they arrive the band reads `Haiku: checking…`. The `Wait` line comes from `gh` facts where it can.
+The band shows the target, such as the repo and PR number, or the local branches a call deletes. For a PR, the next line gives its title and the size of the change, such as `Fix the login · 3 files, +40 −12`, from `gh`.
+
+Below it, Haiku sums up the call in one or two plain sentences written to you: what it does and what to know before you allow it, such as who else it touches, what cannot be undone, or something in the session that says to wait ("You asked for a play button, not a merge"). Until it answers, the band reads `Checking…`.
+
+Facts from git and `gh` that argue against the call come last, in red, such as `You requested changes on 17 Nov; no commits since` or `feat/x in fairway: 2 commits on no remote, lost if it is deleted`. A held `git branch -D` has nothing to wait for: git answers at once, so the card shows without Haiku.
 
 ## Keys
 

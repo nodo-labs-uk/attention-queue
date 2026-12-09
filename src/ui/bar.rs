@@ -260,10 +260,8 @@ mod tests {
             label: "MAIN BRANCH".into(),
             target: "o/r main".into(),
             about: String::new(),
-            who: String::new(),
-            happens: String::new(),
-            as_you: String::new(),
-            conflict: String::new(),
+            summary: String::new(),
+            warning: String::new(),
             pending: false,
         };
         a.queue.push(card(

@@ -23,18 +23,14 @@ pub enum BandRow {
         label: usize,
         aside: Option<usize>,
     },
-    /// A fact: a dim label in the first `LABEL` columns, then its text.
+    /// The summary, in plain text.
     Text,
-    /// The conflict, label and text in the colour of removed lines.
+    /// What the facts say would be lost, in the colour of removed lines.
     Conflict,
     Dim,
     /// aq could not check the call; on a strip tinted in the warning colour.
     Unchecked,
 }
-
-/// Width of the labels (`Conflict` and two spaces); wrapped text lines up
-/// under them.
-const LABEL: usize = 10;
 
 /// `row` cut to fit `width` columns, ending in `…`.
 fn cut(mut row: String, width: usize) -> String {
@@ -45,18 +41,14 @@ fn cut(mut row: String, width: usize) -> String {
     row
 }
 
-/// `label` and `text` as rows of at most `width` columns, the later ones
-/// indented under the text.
-fn field(label: &str, text: &str, width: usize) -> Vec<String> {
-    let line = visible_lines(text).join(" ");
+/// `text` on one line, as rows of at most `width` columns.
+fn wrapped(text: &str, width: usize) -> Vec<String> {
+    let line = visible_lines(text.trim()).join(" ");
     let mut rows = Vec::new();
-    wrap_words(&line, width.saturating_sub(LABEL), &mut |row| {
-        rows.push(row)
-    });
-    for (i, row) in rows.iter_mut().enumerate() {
-        let lead = if i == 0 { label } else { "" };
-        row.insert_str(0, &format!("{lead:>width$}  ", width = LABEL - 2));
+    if line.is_empty() {
+        return rows;
     }
+    wrap_words(&line, width, &mut |row| rows.push(row));
     rows
 }
 
@@ -115,33 +107,21 @@ pub fn flag_rows(flag: &Flag, width: usize, room: usize) -> Vec<(BandRow, String
     // What a PR is comes from the facts, so it shows while Haiku checks.
     if !flag.about.is_empty() {
         others.extend(
-            field("PR", &flag.about, width)
+            wrapped(&flag.about, width)
                 .into_iter()
-                .map(|r| (BandRow::Text, r)),
+                .map(|r| (BandRow::Dim, r)),
         );
     }
     if flag.pending {
         others.push((BandRow::Dim, "Checking…".into()));
     } else {
-        for (label, text) in [
-            ("Who", &flag.who),
-            ("Happens", &flag.happens),
-            ("As you", &flag.as_you),
-        ] {
-            if !text.is_empty() {
-                others.extend(
-                    field(label, text, width)
-                        .into_iter()
-                        .map(|r| (BandRow::Text, r)),
-                );
-            }
-        }
+        others.extend(
+            wrapped(&flag.summary, width)
+                .into_iter()
+                .map(|r| (BandRow::Text, r)),
+        );
     }
-    let mut conflict = if flag.conflict.is_empty() {
-        Vec::new()
-    } else {
-        field("Wait", &flag.conflict, width)
-    };
+    let mut conflict = wrapped(&flag.warning, width);
     // The head and the conflict's first row stay; the others share the rest.
     let spare = (room.saturating_sub(1)).saturating_sub(conflict.len().min(1));
     let others_cut = others.len() > spare;
@@ -196,20 +176,8 @@ fn band_line(kind: BandRow, text: String, t: &Theme) -> Line<'static> {
                 Span::styled(aside, dim),
             ])
         }
-        BandRow::Text => {
-            let (label, rest) = split_at_char(&text, LABEL);
-            Line::from(vec![
-                Span::styled(label, dim),
-                Span::styled(rest, Style::new().fg(t.fg)),
-            ])
-        }
-        BandRow::Conflict => {
-            let (label, rest) = split_at_char(&text, LABEL);
-            Line::from(vec![
-                Span::styled(label, Style::new().fg(t.del).add_modifier(Modifier::BOLD)),
-                Span::styled(rest, Style::new().fg(t.del)),
-            ])
-        }
+        BandRow::Text => Line::styled(text, Style::new().fg(t.fg)),
+        BandRow::Conflict => Line::styled(text, Style::new().fg(t.del)),
         BandRow::Dim => Line::styled(text, dim),
         BandRow::Unchecked => {
             Line::styled(text, Style::new().fg(t.hi).add_modifier(Modifier::BOLD))
@@ -424,10 +392,9 @@ mod tests {
             label: "SOMEONE ELSE".into(),
             target: "nodo-labs-uk/socratui PR #5 by Timonsc (outside your org)".into(),
             about: String::new(),
-            who: "Timonsc opened this PR from their fork".into(),
-            happens: "merges PR #5 into main".into(),
-            as_you: "the merge is recorded under your GitHub account".into(),
-            conflict: "you requested changes on 17 Nov; no commits since".into(),
+            summary: "Merges Timonsc's PR #5 from his fork into main, where everyone sees it."
+                .into(),
+            warning: "You requested changes on 17 Nov; no commits since.".into(),
             pending: false,
         }
     }
@@ -465,10 +432,8 @@ mod tests {
             label: "MAIN BRANCH".into(),
             target: "nodo-labs-uk/aq PR #5 into main".into(),
             about: "Add a play button · 3 files, +40 −12".into(),
-            who: "nobody else is involved".into(),
-            happens: "merges PR #5 into main".into(),
-            as_you: "the push is recorded under your GitHub account".into(),
-            conflict: String::new(),
+            summary: "merges PR #5 into main".into(),
+            warning: String::new(),
             pending: false,
         };
         insta::assert_snapshot!(shown(Held::Flagged(flag)));
@@ -485,7 +450,7 @@ mod tests {
         a.queue.push(held_card(Held::Flagged(incident())));
         let text = render(&a, 60, 12);
         assert!(text.contains("▌▌ SOMEONE ELSE"));
-        assert!(text.contains("Wait  you requested changes"));
+        assert!(text.contains("You requested changes"));
         assert!(text.contains("gh pr merge"));
         insta::assert_snapshot!(text);
     }
@@ -555,10 +520,12 @@ mod tests {
             assert_eq!(buf[(97, band)].bg, tint, "{}", t.name);
             assert_eq!(buf[(1, band)].bg, t.bg, "the margin stays clear");
             assert_eq!(buf[(3, band)].fg, t.others, "{}", t.name);
-            let conflict = row("Wait");
-            assert_eq!(buf[(3, conflict)].fg, t.del, "{}", t.name);
-            assert_eq!(buf[(32, conflict)].fg, t.del, "{}", t.name);
-            assert_eq!(buf[(3, row("Who"))].bg, t.bg, "the facts are off the strip");
+            let warning = row("You requested changes");
+            assert_eq!(buf[(3, warning)].fg, t.del, "{}", t.name);
+            assert_eq!(buf[(32, warning)].fg, t.del, "{}", t.name);
+            let summary = row("Merges Timonsc");
+            assert_eq!(buf[(3, summary)].bg, t.bg, "the summary is off the strip");
+            assert_eq!(buf[(3, summary)].fg, t.fg, "{}", t.name);
             let command = row("gh pr merge");
             assert_eq!(buf[(3, row("Bash"))].bg, t.panel, "{}", t.name);
             assert_eq!(buf[(4, command)].bg, t.panel, "{}", t.name);
@@ -610,9 +577,7 @@ mod tests {
     #[test]
     fn a_pending_band_says_haiku_is_checking() {
         let flag = Flag {
-            who: String::new(),
-            happens: String::new(),
-            as_you: String::new(),
+            summary: String::new(),
             pending: true,
             ..incident()
         };
@@ -621,15 +586,14 @@ mod tests {
 
     #[test]
     fn a_long_band_keeps_its_first_row_and_the_conflict() {
-        let long = "word ".repeat(60);
+        let long = "word ".repeat(150);
         let flag = Flag {
-            who: long.clone(),
-            happens: long,
+            summary: long,
             ..incident()
         };
         let text = shown(Held::Flagged(flag));
         assert!(text.contains("▌▌ SOMEONE ELSE"));
-        assert!(text.contains("Wait  you requested changes"));
+        assert!(text.contains("You requested changes"));
         assert!(text.contains('…'));
         insta::assert_snapshot!(text);
     }

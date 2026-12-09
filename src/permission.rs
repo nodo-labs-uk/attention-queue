@@ -268,7 +268,11 @@ impl PermissionCard {
         let tool = self.tool_name.as_str();
         match tool {
             "Bash" => {
-                show("command", LineKind::Plain, "", &mut put);
+                if let Some(command) = str_of(input, "command") {
+                    let home = std::env::var("HOME").unwrap_or_default();
+                    put(LineKind::Plain, "", &readable_command(&command, &home));
+                    shown.borrow_mut().push("command");
+                }
                 // In the caption.
                 if str_of(input, "description").is_some() {
                     shown.borrow_mut().push("description");
@@ -375,6 +379,81 @@ impl PermissionCard {
         }
         out
     }
+}
+
+/// `command` as it reads best on a card: each step of a chain on a line of
+/// its own, after its `&&`, `||` or `;`, `home` as `~`, and a quoted text of
+/// several lines, such as a commit message, cut to its first line and `…`.
+/// A command with a line break outside quotes, such as a heredoc, is left as
+/// written. Only for reading: what runs is the command as written.
+pub fn readable_command(command: &str, home: &str) -> String {
+    let mut text = command.to_string();
+    if home.len() > 1 {
+        text = text.replace(&format!("{home}/"), "~/");
+    }
+    if text.contains("<<") {
+        return text;
+    }
+    let mut out = String::new();
+    let (mut single, mut double, mut depth) = (false, false, 0usize);
+    let chars: Vec<char> = text.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        let next = chars.get(i + 1).copied();
+        match c {
+            '\n' if !single && !double => return text,
+            '\n' => {
+                out.push('…');
+                let close = if single { '\'' } else { '"' };
+                while i + 1 < chars.len() && chars[i + 1] != close {
+                    i += usize::from(!single && chars[i + 1] == '\\') + 1;
+                }
+            }
+            '\\' if !single => {
+                out.push(c);
+                if let Some(n) = next {
+                    out.push(n);
+                    i += 1;
+                }
+            }
+            '\'' if !double => {
+                single = !single;
+                out.push(c);
+            }
+            '"' if !single => {
+                double = !double;
+                out.push(c);
+            }
+            '(' if !single && !double => {
+                depth += 1;
+                out.push(c);
+            }
+            ')' if !single && !double => {
+                depth = depth.saturating_sub(1);
+                out.push(c);
+            }
+            '&' | '|' if !single && !double && depth == 0 && next == Some(c) => {
+                out.push(c);
+                out.push(c);
+                i += 1;
+                out.push('\n');
+                while chars.get(i + 1) == Some(&' ') {
+                    i += 1;
+                }
+            }
+            ';' if !single && !double && depth == 0 => {
+                out.push(c);
+                out.push('\n');
+                while chars.get(i + 1) == Some(&' ') {
+                    i += 1;
+                }
+            }
+            _ => out.push(c),
+        }
+        i += 1;
+    }
+    out.trim_end_matches(['\n', ' ']).to_string()
 }
 
 /// A command's time limit in milliseconds, when it is a whole number.
@@ -1415,6 +1494,32 @@ mod tests {
     fn control_characters_render_visibly() {
         let pc = card_of("Bash", json!({"command": "a\tb\rc\u{1b}[31m\u{7f}\u{85}"}));
         assert_eq!(text(&pc), ["a→b⏎c^[[31m^?\\u{85}"]);
+    }
+
+    #[test]
+    fn a_chain_reads_one_step_a_line_with_home_as_a_tilde() {
+        let home = "/home/me";
+        assert_eq!(
+            readable_command(
+                "cd /home/me/w && git fetch -q origin; git branch -D x 2>&1 | tail -1 || echo 'a && b; c'",
+                home
+            ),
+            "cd ~/w &&\ngit fetch -q origin;\ngit branch -D x 2>&1 | tail -1 ||\necho 'a && b; c'"
+        );
+        // Inside $( ) and quotes, and across lines, nothing is split.
+        assert_eq!(
+            readable_command("echo $(a && b) \"c; d\"", home),
+            "echo $(a && b) \"c; d\""
+        );
+        assert_eq!(readable_command("a &&\nb; c", home), "a &&\nb; c");
+        assert_eq!(readable_command("cat <<E; x\nE", home), "cat <<E; x\nE");
+        // A commit message of several lines shows its first line.
+        assert_eq!(
+            readable_command("git commit -m \"fix: a\n\nb \\\" c\n\" && git push", home),
+            "git commit -m \"fix: a…\" &&\ngit push"
+        );
+        let pc = card_of("Bash", json!({"command": "a && b"}));
+        assert_eq!(text(&pc), ["a &&", "b"]);
     }
 
     #[test]

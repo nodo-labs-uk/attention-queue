@@ -2,7 +2,7 @@
 //! answer it.
 
 use ratatui::Frame;
-use ratatui::layout::Rect;
+use ratatui::layout::{Constraint, Flex, Layout, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
@@ -334,8 +334,18 @@ fn render_text(
     // a yes or no.
     let [head_area, body, more, keys] = crate::permission::areas(area);
     frame.render_widget(Paragraph::new(head), head_area);
-    let body = super::permission::flag_band(frame, body, app, &qc.flag);
-    let rows = qc.rows(body.width as usize);
+    // A column that reads in one sweep, in the middle of the card when the
+    // text is short, as an item card's is; the band at its top.
+    let width = body.width.min(ITEM_WIDTH);
+    let [column] = Layout::horizontal([Constraint::Length(width)])
+        .flex(Flex::Center)
+        .areas(body);
+    let body = super::permission::flag_band(frame, column, app, &qc.flag);
+    let rows = qc.rows(width as usize);
+    let height = (rows.len() as u16).min(body.height);
+    let [body] = Layout::vertical([Constraint::Length(height)])
+        .flex(Flex::Center)
+        .areas(body);
     let top = qc
         .scroll
         .min(rows.len().saturating_sub(body.height as usize));
@@ -410,10 +420,8 @@ mod tests {
             label: "SOMEONE ELSE".into(),
             target: "nodo-labs-uk/socratui PR #5 by Timonsc (outside your org)".into(),
             about: String::new(),
-            who: "Timonsc opened PR #5 from their fork".into(),
-            happens: "fixes and merges PR #5 into main".into(),
-            as_you: String::new(),
-            conflict: "You requested changes on 2026-11-17; no commits since".into(),
+            summary: "fixes and merges PR #5 into main".into(),
+            warning: "You requested changes on 2026-11-17; no commits since".into(),
             pending: false,
         };
         let text = question(FlagState::Flagged(flag));
