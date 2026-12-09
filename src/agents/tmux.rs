@@ -652,6 +652,21 @@ fn tmux_ok(args: &[&str]) -> Result<()> {
     Ok(())
 }
 
+/// The mouse bindings of tmux's root table, from `list-keys -T root`, bound
+/// in aq's popup table instead.
+fn mouse_keys(root: &str) -> String {
+    root.lines()
+        .filter_map(|line| {
+            let rest = line.strip_prefix("bind-key -T root ")?;
+            let key = rest.split_whitespace().next()?;
+            ["Mouse", "Wheel", "Click"]
+                .iter()
+                .any(|m| key.contains(m))
+                .then(|| format!("bind-key -T {POPUP_KEYS} {rest}\n"))
+        })
+        .collect()
+}
+
 /// tmux session `view` in a popup over aq, through a tmux client of its
 /// own, so Ctrl-Q can close it whatever runs inside. Returns when the
 /// popup closes: on Ctrl-Q, or when the session ends.
@@ -659,6 +674,16 @@ fn show_session(view: &str, title: &str, look: &PopupLook) -> Result<()> {
     tmux_ok(&["set-option", "-t", view, "status", "off"])?;
     tmux_ok(&["set-option", "-t", view, "key-table", POPUP_KEYS])?;
     tmux_ok(&["bind-key", "-T", POPUP_KEYS, "C-q", "detach-client"])?;
+    // tmux looks mouse events up in the session's key table too, and does
+    // not fall back to root, so without these a drag never selects text.
+    let mut list = Command::new("tmux");
+    list.args(["list-keys", "-T", "root"]);
+    let (_, root, _) = super::run_for(list, "", TMUX_TIMEOUT).context("running tmux")?;
+    let mut source = Command::new("tmux");
+    source.args(["source-file", "-"]);
+    let (status, _, err) =
+        super::run_for(source, &mouse_keys(&root), TMUX_TIMEOUT).context("running tmux")?;
+    anyhow::ensure!(status.success(), "{}", err.trim());
     let socket = std::env::var("TMUX").unwrap_or_default();
     let socket = socket.split(',').next().unwrap_or_default();
     anyhow::ensure!(!socket.is_empty(), "aq is not running inside tmux");
@@ -1790,6 +1815,20 @@ mod tests {
         let stuck = || Ok("  ⏵⏵ auto mode on".to_string());
         let err = cycle_to("plan", stuck, || Ok(()), Duration::from_millis(50)).unwrap_err();
         assert!(err.to_string().contains("did not change"));
+    }
+
+    #[test]
+    fn the_popup_table_gets_roots_mouse_keys() {
+        let root = "bind-key -T root MouseDrag1Pane if-shell -F \"#{pane_in_mode}\" { send-keys -M } { copy-mode -M }\n\
+                    bind-key -T root C-b send-prefix\n\
+                    bind-key -T root M-MouseDown3Pane display-menu\n\
+                    bind-key -T root DoubleClick1Pane select-pane -t =\n";
+        assert_eq!(
+            super::mouse_keys(root),
+            "bind-key -T aq-popup MouseDrag1Pane if-shell -F \"#{pane_in_mode}\" { send-keys -M } { copy-mode -M }\n\
+             bind-key -T aq-popup M-MouseDown3Pane display-menu\n\
+             bind-key -T aq-popup DoubleClick1Pane select-pane -t =\n"
+        );
     }
 
     #[test]
