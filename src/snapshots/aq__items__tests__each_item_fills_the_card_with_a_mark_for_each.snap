@@ -1,5 +1,6 @@
 ---
 source: src/items.rs
+assertion_line: 674
 expression: screen
 ---
 " aq   QUESTION  api · window api                          1 question  F4 settings  F3 keys  F1 help "
@@ -24,5 +25,5 @@ expression: screen
 "                                                                                                    "
 "                                                                                                    "
 "                                                                                                    "
-"    j/k  choose   Enter  pick   h/l  items   o  own words   v  whole reply   d  done for now        "
+"    j/k  choose   Enter  pick   h/l  items   o  own words   ?  ask   v  reply   d  done for now     "
 "                                                                                                    "

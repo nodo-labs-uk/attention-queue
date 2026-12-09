@@ -68,7 +68,7 @@ pub fn item_keys(list: &ItemList) -> Vec<(&'static str, String)> {
         return vec![
             ("Enter", "send".into()),
             ("h", "back".into()),
-            ("v", "whole reply".into()),
+            ("v", "reply".into()),
             ("d", "done for now".into()),
         ];
     }
@@ -77,10 +77,14 @@ pub fn item_keys(list: &ItemList) -> Vec<(&'static str, String)> {
         ("Enter", "pick".into()),
         ("h/l", "items".into()),
         ("o", "own words".into()),
-        ("v", "whole reply".into()),
+        ("?", "ask".into()),
+        ("v", "reply".into()),
         ("d", "done for now".into()),
     ]
 }
+
+/// The questions about an item shown under it, newest last.
+const ASKS_SHOWN: usize = 2;
 
 /// The widest an item's text and choices run, so they read as a column.
 const ITEM_WIDTH: u16 = 72;
@@ -140,6 +144,32 @@ fn render_items(frame: &mut Frame, area: Rect, app: &App, card: &Card, list: &It
             lines.push(Line::styled(item.text.clone(), bold));
             if !item.why.is_empty() {
                 lines.push(Line::styled(item.why.clone(), dim));
+            }
+            // Your questions about it, newest last; older ones give way.
+            let asks: Vec<_> = list.asks_here().collect();
+            for ask in asks.iter().skip(asks.len().saturating_sub(ASKS_SHOWN)) {
+                lines.push(Line::raw(""));
+                let who = if ask.deep { "  (session's model)" } else { "" };
+                lines.push(Line::from(vec![
+                    Span::styled("? ", Style::new().fg(colour).add_modifier(Modifier::BOLD)),
+                    Span::styled(ask.question.clone(), Style::new().fg(t.key)),
+                    Span::styled(who, dim),
+                ]));
+                let text = ask.answer.replace(crate::llm::FALLBACK_NOTE, "");
+                match &ask.failed {
+                    Some(why) => lines.push(Line::styled(why.clone(), Style::new().fg(t.del))),
+                    None if text.trim().is_empty() => lines.push(Line::styled("Asking…", dim)),
+                    None => {
+                        lines.extend(
+                            crate::visible::visible_lines(text.trim())
+                                .into_iter()
+                                .map(|l| Line::styled(l, Style::new().fg(t.fg))),
+                        );
+                        if ask.done && !ask.deep {
+                            lines.push(Line::styled("A asks the session's own model", dim));
+                        }
+                    }
+                }
             }
             lines.push(Line::raw(""));
             let answered = list.answers[list.at].as_deref();

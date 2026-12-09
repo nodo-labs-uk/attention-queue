@@ -56,6 +56,14 @@ pub enum JobKind {
     /// List what a question card's reply leaves you to decide, answer or
     /// do, as JSON, on the small model, with the end of its session.
     Items { session_id: Option<String> },
+    /// Question `entry` asked about a card's items, in text that streams
+    /// in: on the small model with the end of its session, or with `deep`
+    /// on the session's own model as a fork of it.
+    CardAsk {
+        entry: usize,
+        session_id: Option<String>,
+        deep: bool,
+    },
 }
 
 impl JobKind {
@@ -66,7 +74,8 @@ impl JobKind {
             | JobKind::Gist { session_id }
             | JobKind::Flag { session_id }
             | JobKind::FlagQuestion { session_id }
-            | JobKind::Items { session_id } => session_id.as_deref(),
+            | JobKind::Items { session_id }
+            | JobKind::CardAsk { session_id, .. } => session_id.as_deref(),
             JobKind::Quiz | JobKind::Judge { .. } => None,
         }
     }
@@ -82,6 +91,11 @@ impl JobKind {
             JobKind::Flag { .. } => JobKind::Flag { session_id: None },
             JobKind::FlagQuestion { .. } => JobKind::FlagQuestion { session_id: None },
             JobKind::Items { .. } => JobKind::Items { session_id: None },
+            JobKind::CardAsk { entry, deep, .. } => JobKind::CardAsk {
+                entry: *entry,
+                session_id: None,
+                deep: *deep,
+            },
             kind => kind.clone(),
         }
     }
@@ -106,7 +120,7 @@ impl LlmJob {
             JobKind::Flag { .. } => Some(FLAG_SCHEMA),
             JobKind::FlagQuestion { .. } => Some(FLAG_QUESTION_SCHEMA),
             JobKind::Items { .. } => Some(ITEMS_SCHEMA),
-            JobKind::Ask { .. } | JobKind::Gist { .. } => None,
+            JobKind::Ask { .. } | JobKind::Gist { .. } | JobKind::CardAsk { .. } => None,
         }
     }
 
@@ -120,7 +134,13 @@ impl LlmJob {
                 | JobKind::FlagQuestion { .. }
                 | JobKind::Ask { .. }
                 | JobKind::Items { .. }
+                | JobKind::CardAsk { deep: false, .. }
         )
+    }
+
+    /// Whether its answer is passed on as it is written.
+    pub fn streams(&self) -> bool {
+        matches!(self.kind, JobKind::CardAsk { .. })
     }
 
     /// How long this job may run before it is killed.
@@ -142,9 +162,19 @@ pub struct LlmEvent {
     pub result: Result<String, String>,
 }
 
+/// Called with the answer so far, each time more of it is written.
+pub type OnText = Arc<dyn Fn(&str) + Send + Sync>;
+
 pub trait Llm: Send + Sync {
     /// The structured output, as JSON text.
     fn run(&self, job: &LlmJob) -> Result<String>;
+
+    /// `run`, passing the answer to `on_text` as it is written, where the
+    /// engine can.
+    fn run_streaming(&self, job: &LlmJob, on_text: OnText) -> Result<String> {
+        let _ = on_text;
+        self.run(job)
+    }
 }
 
 /// Runs `job` on `llm` and wraps the outcome for the app.
@@ -215,6 +245,21 @@ pub fn engine(config: &crate::config::Config) -> AgentKind {
 }
 
 impl Llm for AgentCli {
+    fn run_streaming(&self, job: &LlmJob, on_text: OnText) -> Result<String> {
+        let job = self.with_history(job);
+        match self.engine {
+            AgentKind::Codex => self.codex(&job),
+            AgentKind::Claude | AgentKind::Antigravity => {
+                let cli = ClaudeCli {
+                    children: self.children.clone(),
+                };
+                ask_with_fallback(&job, FALLBACK_NOTE, |j| {
+                    cli.once_streaming(j, on_text.clone())
+                })
+            }
+        }
+    }
+
     fn run(&self, job: &LlmJob) -> Result<String> {
         let job = self.with_history(job);
         match self.engine {
@@ -269,6 +314,12 @@ impl AgentCli {
         let Some(id) = job.kind.session() else {
             return job.clone();
         };
+        // The session's own model knows the whole session: a fork.
+        if self.engine != AgentKind::Codex
+            && matches!(job.kind, JobKind::CardAsk { deep: true, .. })
+        {
+            return job.clone();
+        }
         let ask = matches!(job.kind, JobKind::Ask { .. });
         let said =
             crate::transcript::find(id).and_then(|p| crate::transcript::conversation(&p).ok());
@@ -386,6 +437,40 @@ pub fn valid_session_id(id: &str) -> bool {
 }
 
 impl ClaudeCli {
+    /// `once` for a job that streams: each line of text the model writes
+    /// goes to `on_text` as the answer so far.
+    fn once_streaming(&self, job: &LlmJob, on_text: OnText) -> Result<String> {
+        let so_far = Arc::new(Mutex::new(String::new()));
+        let on_line: OnText = Arc::new(move |line: &str| {
+            let Some(delta) = text_delta(line) else {
+                return;
+            };
+            let mut text = so_far.lock().unwrap_or_else(|e| e.into_inner());
+            text.push_str(&delta);
+            on_text(&text);
+        });
+        let (status, out, err) = run_child_with(
+            claude_command(job),
+            &job.prompt,
+            job.timeout(),
+            &self.children,
+            Some(on_line),
+        )?;
+        if !status.success() && out.trim().is_empty() {
+            if says_session_gone(&err) {
+                return Err(SessionGone(err.trim().to_string()).into());
+            }
+            bail!("claude failed ({status}): {}", err.trim());
+        }
+        // The last line is the result, as `--output-format json` gives it.
+        let result = out
+            .lines()
+            .rev()
+            .find(|l| l.contains("\"type\":\"result\""))
+            .unwrap_or("");
+        ask_output(result)
+    }
+
     fn once(&self, job: &LlmJob, parse: fn(&str) -> Result<String>) -> Result<String> {
         let (status, out, err) = run_child(
             claude_command(job),
@@ -434,7 +519,17 @@ pub fn ask_with_fallback(
 /// A summary, `T` included, runs on Haiku with no tools at all.
 pub fn claude_command(job: &LlmJob) -> Command {
     let mut cmd = Command::new("claude");
-    cmd.args(["-p", "--output-format", "json"]);
+    if job.streams() {
+        cmd.args([
+            "-p",
+            "--output-format",
+            "stream-json",
+            "--verbose",
+            "--include-partial-messages",
+        ]);
+    } else {
+        cmd.args(["-p", "--output-format", "json"]);
+    }
     if let Some(schema) = job.schema() {
         cmd.arg("--json-schema").arg(schema);
     }
@@ -498,10 +593,22 @@ pub fn ask_output(stdout: &str) -> Result<String> {
 /// outputs close, the whole group is killed and this is an error. The
 /// group is in `children` while it runs; the child dies with aq.
 pub fn run_child(
+    cmd: Command,
+    input: &str,
+    timeout: Duration,
+    children: &Children,
+) -> Result<(ExitStatus, String, String)> {
+    run_child_with(cmd, input, timeout, children, None)
+}
+
+/// `run_child`, with each line of output also given to `on_line` as it
+/// comes.
+pub fn run_child_with(
     mut cmd: Command,
     input: &str,
     timeout: Duration,
     children: &Children,
+    on_line: Option<OnText>,
 ) -> Result<(ExitStatus, String, String)> {
     let deadline = Instant::now() + timeout;
     // SAFETY: getpid is async-signal-safe.
@@ -526,7 +633,7 @@ pub fn run_child(
     let mut child = cmd.spawn().context("starting the command")?;
     let group = child.id() as i32;
     children.add(group);
-    let result = wait_child(&mut child, group, input, deadline, timeout);
+    let result = wait_child(&mut child, group, input, deadline, timeout, on_line);
     children.remove(group);
     result
 }
@@ -537,6 +644,7 @@ fn wait_child(
     input: &str,
     deadline: Instant,
     timeout: Duration,
+    on_line: Option<OnText>,
 ) -> Result<(ExitStatus, String, String)> {
     let late = || anyhow!("took longer than {} s", timeout.as_secs());
     // Every pipe on its own thread, so a full pipe never stalls the others.
@@ -545,8 +653,13 @@ fn wait_child(
     let input = input.to_string();
     std::thread::spawn(move || stdin.write_all(input.as_bytes()));
     let (tx, rx) = mpsc::channel();
-    read_all(child.stdout.take().context("child stdout")?, 0, tx.clone());
-    read_all(child.stderr.take().context("child stderr")?, 1, tx);
+    read_all(
+        child.stdout.take().context("child stdout")?,
+        0,
+        tx.clone(),
+        on_line,
+    );
+    read_all(child.stderr.take().context("child stderr")?, 1, tx, None);
     let status = loop {
         if let Some(status) = child.try_wait().context("waiting for the child")? {
             break status;
@@ -574,12 +687,41 @@ fn wait_child(
     Ok((status, out, err))
 }
 
-fn read_all(mut pipe: impl Read + Send + 'static, i: usize, tx: mpsc::Sender<(usize, String)>) {
+fn read_all(
+    mut pipe: impl Read + Send + 'static,
+    i: usize,
+    tx: mpsc::Sender<(usize, String)>,
+    on_line: Option<OnText>,
+) {
     std::thread::spawn(move || {
         let mut s = String::new();
-        let _ = pipe.read_to_string(&mut s);
+        match on_line {
+            Some(on_line) => {
+                let mut lines = std::io::BufReader::new(pipe);
+                let mut line = String::new();
+                while std::io::BufRead::read_line(&mut lines, &mut line).unwrap_or(0) > 0 {
+                    on_line(line.trim_end());
+                    s.push_str(&line);
+                    line.clear();
+                }
+            }
+            None => {
+                let _ = pipe.read_to_string(&mut s);
+            }
+        }
         let _ = tx.send((i, s));
     });
+}
+
+/// The text a line of `--output-format stream-json` adds to the answer,
+/// if it is a piece of the answer's text.
+fn text_delta(line: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(line).ok()?;
+    let event = v.get("event")?;
+    (v["type"] == "stream_event"
+        && event["type"] == "content_block_delta"
+        && event["delta"]["type"] == "text_delta")
+        .then(|| event["delta"]["text"].as_str().map(String::from))?
 }
 
 /// The `structured_output` object of `claude -p --output-format json`
@@ -952,6 +1094,52 @@ mod tests {
     }
 
     #[test]
+    fn a_card_question_streams_on_haiku_and_a_deep_one_forks_the_session() {
+        let delta = r#"{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Tea is"}}}"#;
+        assert_eq!(text_delta(delta).as_deref(), Some("Tea is"));
+        assert_eq!(
+            text_delta(r#"{"type":"stream_event","event":{"type":"message_start"}}"#),
+            None
+        );
+        assert_eq!(text_delta("not json"), None);
+
+        let job = |deep| LlmJob {
+            card: 1,
+            kind: JobKind::CardAsk {
+                entry: 0,
+                session_id: Some("no-such-session".into()),
+                deep,
+            },
+            cwd: "/tmp".into(),
+            prompt: "Is it safe?".into(),
+        };
+        let args: Vec<String> = claude_command(&job(false))
+            .get_args()
+            .map(|a| a.to_string_lossy().into())
+            .collect();
+        for flag in [
+            "stream-json",
+            "--verbose",
+            "--include-partial-messages",
+            "haiku",
+        ] {
+            assert!(args.iter().any(|a| a == flag), "{flag} in {args:?}");
+        }
+        // The session's own model: no Haiku, read-only tools, a fork.
+        let args: Vec<String> = claude_command(&job(true))
+            .get_args()
+            .map(|a| a.to_string_lossy().into())
+            .collect();
+        assert!(!args.iter().any(|a| a == "haiku"), "{args:?}");
+        assert!(args.windows(2).any(|w| w == ["--permission-mode", "plan"]));
+        let cli = AgentCli {
+            children: Arc::new(Children::default()),
+            engine: AgentKind::Claude,
+        };
+        assert_eq!(cli.with_history(&job(true)), job(true));
+    }
+
+    #[test]
     fn ask_output_reads_the_result_text() {
         let ok = r#"{"is_error":false,"result":"kiwi"}"#;
         assert_eq!(ask_output(ok).unwrap(), "kiwi");
@@ -1034,6 +1222,47 @@ mod tests {
         let at = std::time::Instant::now();
         let answer = cli.run(&job).unwrap();
         println!("ANSWER in {:?}: {answer}", at.elapsed());
+    }
+
+    /// Times a question asked on a card, on Haiku with the session's last
+    /// turns: `AQ_ASK_SESSION=<id> AQ_ASK_DIR=<its cwd>`.
+    #[test]
+    #[ignore = "calls the real claude"]
+    fn real_card_question_streams() {
+        let (Ok(id), Ok(dir)) = (std::env::var("AQ_ASK_SESSION"), std::env::var("AQ_ASK_DIR"))
+        else {
+            return;
+        };
+        let cli = AgentCli {
+            children: Arc::new(Children::default()),
+            engine: AgentKind::Claude,
+        };
+        let job = LlmJob {
+            card: 1,
+            kind: JobKind::CardAsk {
+                entry: 0,
+                session_id: Some(id),
+                deep: false,
+            },
+            cwd: dir.into(),
+            prompt: crate::ask::ask_prompt("No card.", "What did you change last, and why?"),
+        };
+        let at = std::time::Instant::now();
+        let first = Arc::new(Mutex::new(None));
+        let seen = first.clone();
+        let answer = cli
+            .run_streaming(
+                &job,
+                Arc::new(move |_: &str| {
+                    seen.lock().unwrap().get_or_insert(at.elapsed());
+                }),
+            )
+            .unwrap();
+        println!(
+            "FIRST TEXT {:?}, ALL {:?}: {answer}",
+            first.lock().unwrap(),
+            at.elapsed()
+        );
     }
 
     /// Needs a real Codex session: `AQ_ASK_SESSION=<id> AQ_ASK_DIR=<its cwd>`.

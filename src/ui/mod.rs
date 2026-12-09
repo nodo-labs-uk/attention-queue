@@ -193,7 +193,12 @@ pub fn draw(frame: &mut Frame, app: &App, hl: &mut Highlighter) {
             input::render(frame, body, &d.input, &title, t);
         }
         Some(Overlay::OwnAnswer(d)) => {
-            input::render(frame, body, &d.input, "Answer in your own words", t);
+            let title = match d.ask {
+                Some(false) => "Ask about this item: Haiku answers, the session does not see it",
+                Some(true) => "Ask about this item: the session's own model answers",
+                None => "Answer in your own words",
+            };
+            input::render(frame, body, &d.input, title, t);
         }
         Some(Overlay::Deny(d)) => {
             let title = format!("Deny: tell {} why", app.current_agent_name());

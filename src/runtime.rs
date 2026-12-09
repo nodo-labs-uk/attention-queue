@@ -1266,6 +1266,38 @@ fn spawn_effect_worker(
                     });
                     None
                 }
+                Job::Llm(job) if job.streams() => {
+                    let (llm, tx) = (llm.clone(), tx.clone());
+                    std::thread::spawn(move || {
+                        let (card, kind) = (job.card, job.kind.clone());
+                        let sender = std::sync::Mutex::new(tx.clone());
+                        // A redraw for every few words is enough.
+                        let last = std::sync::Mutex::new(None::<Instant>);
+                        let on_text: crate::llm::OnText = Arc::new(move |text: &str| {
+                            let mut last = last.lock().unwrap_or_else(|e| e.into_inner());
+                            if last.is_some_and(|t| t.elapsed() < Duration::from_millis(80)) {
+                                return;
+                            }
+                            *last = Some(Instant::now());
+                            let _ = sender.lock().unwrap_or_else(|e| e.into_inner()).send(
+                                Msg::LlmPartial {
+                                    card,
+                                    kind: kind.clone(),
+                                    text: text.to_string(),
+                                },
+                            );
+                        });
+                        let result = llm
+                            .run_streaming(&job, on_text)
+                            .map_err(|e| format!("{e:#}"));
+                        let _ = tx.send(Msg::Llm(crate::llm::LlmEvent {
+                            card: job.card,
+                            kind: job.kind,
+                            result,
+                        }));
+                    });
+                    None
+                }
                 Job::Llm(job) => {
                     let (llm, tx) = (llm.clone(), tx.clone());
                     std::thread::spawn(move || {

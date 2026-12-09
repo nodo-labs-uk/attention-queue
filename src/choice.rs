@@ -67,6 +67,9 @@ impl ChoiceCard {
 pub struct OwnAnswerDraft {
     pub card: u64,
     pub input: TextInput,
+    /// A question about the item on screen, answered in the card; `true`
+    /// asks the session's own model.
+    pub ask: Option<bool>,
 }
 
 /// The questions in the tool's input. Empty when it is not shaped as
@@ -226,6 +229,7 @@ impl App {
                 self.overlay = Some(Overlay::OwnAnswer(OwnAnswerDraft {
                     card: id,
                     input: TextInput::single_line(),
+                    ask: None,
                 }));
                 return Vec::new();
             }
@@ -271,7 +275,16 @@ impl App {
         let Some(Overlay::OwnAnswer(draft)) = self.overlay.take() else {
             return Vec::new();
         };
-        match text.filter(|t| !t.is_empty()) {
+        let text = text.filter(|t| !t.is_empty());
+        // A question about an item is answered in the card, so the session
+        // is not asked and does not ask its own question again.
+        if let Some(text) = &text
+            && let Some(deep) = draft.ask.or_else(|| text.ends_with('?').then_some(false))
+            && self.item_on_screen(draft.card)
+        {
+            return self.ask_about_item(draft.card, text.clone(), deep);
+        }
+        match text {
             Some(text) => match self.answer_and_send(draft.card, text.clone()) {
                 Some(effects) => effects,
                 None => self.answer_choice(draft.card, text),

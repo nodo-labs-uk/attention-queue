@@ -154,7 +154,10 @@ in vibe mode.
   A reply that leaves you two or more things to decide, answer or do
   shows each as a card of its own (Haiku lists them): j/k choose (an
   option, yes/no, done/not yet, or your own words), Enter picks, o own
-  words, h/l the item before or next, v whole reply. The answer to the
+  words, h/l the item before or next, v whole reply. ? asks about the
+  item: Haiku answers in the card and the session never sees it; an
+  answer in your own words that ends in ? is asked the same way. A asks
+  the session's own model instead. The answer to the
   last item sends them all as one message; l past it lists them first.
   Each has a coloured tag: DECISION (your call), QUESTION (only you
   know) or TO DO (an action you do yourself, then say Done).
