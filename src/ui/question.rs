@@ -335,8 +335,13 @@ fn render_text(
     let [head_area, body, more, keys] = crate::permission::areas(area);
     frame.render_widget(Paragraph::new(head), head_area);
     // A column that reads in one sweep, in the middle of the card when the
-    // text is short, as an item card's is; the band at its top.
-    let width = body.width.min(ITEM_WIDTH);
+    // text is short, as an item card's is; the band at its top. A table
+    // takes the card's whole width.
+    let width = if qc.has_table() {
+        body.width
+    } else {
+        body.width.min(ITEM_WIDTH)
+    };
     let [column] = Layout::horizontal([Constraint::Length(width)])
         .flex(Flex::Center)
         .areas(body);

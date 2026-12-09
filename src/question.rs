@@ -79,14 +79,27 @@ impl QuestionCard {
             .collect()
     }
 
+    /// Whether the message has a Markdown table, which reads best as wide
+    /// as the card.
+    pub fn has_table(&self) -> bool {
+        self.text.lines().any(|l| table_line(l).is_some())
+    }
+
     /// The message as rows of at most `width` characters, its Markdown
-    /// read: headings, bold, code, bullets, quotes and rules. Anything
-    /// else (a table, say) is shown as written.
+    /// read: headings, bold, code, bullets, quotes, rules and tables.
     pub fn rows(&self, width: usize) -> Vec<Row> {
         let width = width.max(8);
         let mut rows = Vec::new();
         let mut in_code = false;
+        let mut table: Vec<Vec<String>> = Vec::new();
         for line in visible_lines(&self.text) {
+            if !in_code && let Some(cells) = table_line(&line) {
+                table.push(cells);
+                continue;
+            }
+            if !table.is_empty() {
+                table_rows(&std::mem::take(&mut table), width, &mut rows);
+            }
             let trimmed = line.trim_start();
             if trimmed.starts_with("```") {
                 in_code = !in_code;
@@ -120,7 +133,136 @@ impl QuestionCard {
             let hang = first.len().min(width / 2);
             flow(&first, &inline(body, kind), hang, width, &mut rows);
         }
+        if !table.is_empty() {
+            table_rows(&table, width, &mut rows);
+        }
         rows
+    }
+}
+
+/// The cells of a Markdown table line, one that starts and ends with `|`.
+/// A `|` inside backticks or after a backslash stays in its cell.
+fn table_line(line: &str) -> Option<Vec<String>> {
+    let line = line.trim();
+    let inner = line.strip_prefix('|')?.strip_suffix('|')?;
+    let mut cells = vec![String::new()];
+    let (mut code, mut escaped) = (false, false);
+    for c in inner.chars() {
+        match c {
+            '|' if !code && !escaped => cells.push(String::new()),
+            _ => {
+                if escaped && c == '|' {
+                    cells.last_mut()?.pop();
+                }
+                code ^= c == '`';
+                cells.last_mut()?.push(c);
+            }
+        }
+        escaped = c == '\\';
+    }
+    Some(cells.iter().map(|c| c.trim().to_string()).collect())
+}
+
+/// Whether a table line is the rule under the header, such as `|---|:-:|`.
+fn is_table_rule(cells: &[String]) -> bool {
+    cells
+        .iter()
+        .all(|c| !c.is_empty() && c.chars().all(|ch| matches!(ch, '-' | ':')))
+}
+
+/// A Markdown table as rows of at most `width`: columns lined up between
+/// `│`, the header bold with a rule under it, and a cell too wide for its
+/// column wrapped inside it.
+fn table_rows(lines: &[Vec<String>], width: usize, rows: &mut Vec<Row>) {
+    let header = lines.len() > 1 && is_table_rule(&lines[1]);
+    let body: Vec<Vec<Vec<(Kind, char)>>> = lines
+        .iter()
+        .enumerate()
+        .filter(|&(i, l)| !(header && i == 1) && !is_table_rule(l))
+        .map(|(i, l)| {
+            let kind = if header && i == 0 {
+                Kind::Bold
+            } else {
+                Kind::Plain
+            };
+            l.iter().map(|c| inline(c, kind)).collect()
+        })
+        .collect();
+    let n = body.iter().map(Vec::len).max().unwrap_or(0);
+    if n == 0 {
+        return;
+    }
+    let mut natural = vec![1usize; n];
+    for line in &body {
+        for (c, cell) in line.iter().enumerate() {
+            natural[c] = natural[c].max(cell.len());
+        }
+    }
+    // Columns that fit in a fair share keep their width; the others share
+    // what is left.
+    let room = width.saturating_sub(3 * (n - 1)).max(n);
+    let mut widths = natural.clone();
+    let mut wide: Vec<usize> = (0..n).collect();
+    loop {
+        let left = room
+            - (0..n)
+                .filter(|c| !wide.contains(c))
+                .map(|c| widths[c])
+                .sum::<usize>()
+                .min(room);
+        let share = (left / wide.len().max(1)).max(1);
+        let (fit, rest): (Vec<usize>, Vec<usize>) =
+            wide.iter().partition(|&&c| natural[c] <= share);
+        if fit.is_empty() || rest.is_empty() {
+            if fit.is_empty() {
+                for (k, &c) in rest.iter().enumerate() {
+                    widths[c] = share + usize::from(k < left % rest.len().max(1));
+                }
+            }
+            break;
+        }
+        wide = rest;
+    }
+    let bar = |row: &mut Vec<(Kind, char)>| row.extend(" │ ".chars().map(|c| (Kind::Mark, c)));
+    for (i, line) in body.iter().enumerate() {
+        let cells: Vec<Vec<Vec<(Kind, char)>>> = (0..n)
+            .map(|c| {
+                let mut wrapped = Vec::new();
+                let text = line.get(c).cloned().unwrap_or_default();
+                flow(&[], &text, 0, widths[c], &mut wrapped);
+                wrapped
+                    .iter()
+                    .map(|r| {
+                        r.iter()
+                            .flat_map(|(k, t)| t.chars().map(|ch| (*k, ch)))
+                            .collect()
+                    })
+                    .collect()
+            })
+            .collect();
+        let height = cells.iter().map(Vec::len).max().unwrap_or(1);
+        for r in 0..height {
+            let mut row = Vec::new();
+            for c in 0..n {
+                if c > 0 {
+                    bar(&mut row);
+                }
+                let part = cells[c].get(r).cloned().unwrap_or_default();
+                let pad = widths[c].saturating_sub(part.len());
+                row.extend(part);
+                if c + 1 < n {
+                    row.extend(std::iter::repeat_n((Kind::Plain, ' '), pad));
+                }
+            }
+            while row.last().is_some_and(|&(_, ch)| ch == ' ') {
+                row.pop();
+            }
+            rows.push(pieces(&row));
+        }
+        if header && i == 0 {
+            let rule: Vec<String> = widths.iter().map(|&w| "─".repeat(w)).collect();
+            rows.push(vec![(Kind::Mark, rule.join("─┼─"))]);
+        }
     }
 }
 
@@ -1004,6 +1146,36 @@ mod tests {
         };
         assert_eq!(q.scroll, 1);
         assert_eq!(q.rows(80).len(), 51);
+    }
+
+    #[test]
+    fn a_table_lines_up_in_columns_and_wraps_inside_its_cells() {
+        let q = super::QuestionCard {
+            text: "Two ways:\n\n| | Anki app | Script |\n|---|---|---|\n\
+                   | Runs all the time | Yes, an Anki process using 200 MB | No |\n\
+                   | Parts | `a|b` | One |\nPick one?"
+                .into(),
+            scroll: 0,
+            flag: Default::default(),
+            items: Default::default(),
+        };
+        assert!(q.has_table());
+        let text = |r: &super::Row| r.iter().map(|(_, t)| t.as_str()).collect::<String>();
+        let lines: Vec<String> = q.rows(40).iter().map(text).collect();
+        assert_eq!(
+            lines,
+            [
+                "Two ways:",
+                "",
+                "               │ Anki app       │ Script",
+                "───────────────┼────────────────┼───────",
+                "Runs all the   │ Yes, an Anki   │ No",
+                "time           │ process using  │",
+                "               │ 200 MB         │",
+                "Parts          │ a|b            │ One",
+                "Pick one?",
+            ]
+        );
     }
 
     #[test]

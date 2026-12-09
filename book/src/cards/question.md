@@ -4,6 +4,8 @@
 
 When a session ends its turn by asking you something, such as approving a draft or choosing between two ways, its last message becomes a question card. If a message of yours is already waiting to go to that session, it answers the question, so no card comes up.
 
+The card reads the message's Markdown: headings, bold, code, lists and quotes show as style, and a table shows as lined-up columns as wide as the card, with long cells wrapped inside their column.
+
 A turn that ends without a question still waits for you, so its last message becomes a "Your move" card with the same keys. Work through the queue and every session that finished gets its next step, with no need to go through the tabs. `Space` leaves one for later. In a vibe project only real questions come up as cards.
 
 ![A session asks to approve a PR draft and a approves it; then Claude's option menu is answered from a card](../media/questions.svg)
