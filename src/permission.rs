@@ -381,15 +381,17 @@ impl PermissionCard {
     }
 }
 
-/// `command` as it reads best on a card: each step of a one-line chain on
-/// a line of its own, after its `&&`, `||` or `;`, and `home` as `~`.
-/// Only for reading: what runs is the command as written.
+/// `command` as it reads best on a card: each step of a chain on a line of
+/// its own, after its `&&`, `||` or `;`, `home` as `~`, and a quoted text of
+/// several lines, such as a commit message, cut to its first line and `…`.
+/// A command with a line break outside quotes, such as a heredoc, is left as
+/// written. Only for reading: what runs is the command as written.
 pub fn readable_command(command: &str, home: &str) -> String {
     let mut text = command.to_string();
     if home.len() > 1 {
         text = text.replace(&format!("{home}/"), "~/");
     }
-    if text.contains('\n') {
+    if text.contains("<<") {
         return text;
     }
     let mut out = String::new();
@@ -400,6 +402,14 @@ pub fn readable_command(command: &str, home: &str) -> String {
         let c = chars[i];
         let next = chars.get(i + 1).copied();
         match c {
+            '\n' if !single && !double => return text,
+            '\n' => {
+                out.push('…');
+                let close = if single { '\'' } else { '"' };
+                while i + 1 < chars.len() && chars[i + 1] != close {
+                    i += usize::from(!single && chars[i + 1] == '\\') + 1;
+                }
+            }
             '\\' if !single => {
                 out.push(c);
                 if let Some(n) = next {
@@ -1502,6 +1512,12 @@ mod tests {
             "echo $(a && b) \"c; d\""
         );
         assert_eq!(readable_command("a &&\nb; c", home), "a &&\nb; c");
+        assert_eq!(readable_command("cat <<E; x\nE", home), "cat <<E; x\nE");
+        // A commit message of several lines shows its first line.
+        assert_eq!(
+            readable_command("git commit -m \"fix: a\n\nb \\\" c\n\" && git push", home),
+            "git commit -m \"fix: a…\" &&\ngit push"
+        );
         let pc = card_of("Bash", json!({"command": "a && b"}));
         assert_eq!(text(&pc), ["a &&", "b"]);
     }
