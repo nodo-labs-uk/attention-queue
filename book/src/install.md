@@ -7,7 +7,8 @@ Paste this into Claude Code:
 ```text
 Set up aq (https://github.com/nodo-labs-uk/attention-queue) for me.
 
-1. Install it: download aq-x86_64-linux.tar.gz from the latest release
+1. Install it: download the build for this machine (aq-x86_64-linux,
+   aq-aarch64-macos or aq-x86_64-macos) from the latest release
    (https://github.com/nodo-labs-uk/attention-queue/releases/latest), or
    clone the repo and run `cargo install --path .`.
    Make sure `aq` is on my PATH and `aq --help` runs.
@@ -27,9 +28,13 @@ Don't change anything else.
 1. Get the binary. Either take it from the [latest release](https://github.com/nodo-labs-uk/attention-queue/releases/latest):
 
    ```sh
-   curl -fsSL https://github.com/nodo-labs-uk/attention-queue/releases/latest/download/aq-x86_64-linux.tar.gz | tar xz
-   install aq-x86_64-linux/aq ~/.local/bin/
+   # aq-x86_64-linux, aq-aarch64-macos (Apple silicon) or aq-x86_64-macos (Intel Mac)
+   f=aq-x86_64-linux
+   curl -fsSL https://github.com/nodo-labs-uk/attention-queue/releases/latest/download/$f.tar.gz | tar xz
+   mkdir -p ~/.local/bin && install $f/aq ~/.local/bin/
    ```
+
+   On a Mac, install tmux with `brew install tmux` first.
 
    or build it from source:
 

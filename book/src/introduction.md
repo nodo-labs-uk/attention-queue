@@ -1,6 +1,6 @@
 # aq
 
-![aq: a session manager and review panel for coding agents](media/banner.svg)
+![aq: attention queue for coding agents. Only what needs you, one key per decision.](media/banner.svg)
 
 aq is an opinionated terminal session manager and review panel for people who run several coding agents in tmux. It works with Claude Code, Codex and Antigravity, which it has hooks for, and with any model that they run. aq manages your attention. Routine work carries on, and only the decisions that need you reach the queue. The queue shows one card at a time, and you answer each card with a single key:
 
@@ -39,7 +39,7 @@ Sessions of the Codex CLI and the Antigravity CLI join the same queue through ho
 
 ## Requirements
 
-- Linux (aq reads `/proc` to find Claude sessions).
+- Linux or macOS.
 - tmux, with aq and your Claude sessions running inside it.
 - Claude Code, with the aq hooks added to its settings. [Codex or Antigravity](agents.md) work in its place or beside it.
 - For PR review and the checks on GitHub actions: `gh`, logged in as you.
