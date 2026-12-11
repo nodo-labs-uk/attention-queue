@@ -1,13 +1,40 @@
+/* Newsreader for headings, Instrument Sans for text, IBM Plex Mono for code
+   and labels. All SIL Open Font Licence, served from fonts/. */
 @font-face {
-  font-family: "JetBrains Mono";
-  src: url("fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2");
+  font-family: "Newsreader";
+  src: url("fonts/newsreader-latin-500-normal.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Newsreader";
+  src: url("fonts/newsreader-latin-400-italic.woff2") format("woff2");
+  font-weight: 400 500;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("fonts/instrument-sans-latin-400-normal.woff2") format("woff2");
   font-weight: 400;
   font-display: swap;
 }
 @font-face {
-  font-family: "JetBrains Mono";
-  src: url("fonts/jetbrains-mono-latin-700-normal.woff2") format("woff2");
-  font-weight: 700;
+  font-family: "Instrument Sans";
+  src: url("fonts/instrument-sans-latin-600-normal.woff2") format("woff2");
+  font-weight: 600 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("fonts/ibm-plex-mono-latin-600-normal.woff2") format("woff2");
+  font-weight: 600 700;
   font-display: swap;
 }
 
@@ -23,8 +50,9 @@
   --accent: light-dark(#8a5a00, #f0c674);
   --blue: light-dark(#3b6a96, #8fb3d4);
 
-  --mono: "JetBrains Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace;
-  --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --serif: "Newsreader", Georgia, serif;
+  --mono: "IBM Plex Mono", Menlo, Consolas, monospace;
+  --sans: "Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --shadow: 0 3px 6px rgb(0 0 0 / 0.08), 0 2px 4px rgb(0 0 0 / 0.06);
   --width: 1120px;
 }
@@ -82,7 +110,7 @@ kbd {
   align-items: center;
   gap: 10px;
   color: var(--text);
-  font: 700 22px/1 var(--mono);
+  font: 500 30px/1 var(--serif);
   text-decoration: none;
 }
 .logo { width: 30px; height: 26px; }
@@ -141,14 +169,14 @@ html[data-choice="dark"] #theme .i-dark { display: block; }
 /* Page */
 main { max-width: var(--width); margin: 0 auto; padding: 0 24px; }
 section { margin: 120px 0; }
-h1, h2 { font-family: var(--mono); line-height: 1.2; text-wrap: balance; }
-h2 { margin: 0 0 12px; font-size: 28px; }
+h1, h2 { font-family: var(--serif); font-weight: 500; line-height: 1.15; letter-spacing: -0.01em; text-wrap: balance; }
+h2 { margin: 0 0 12px; font-size: 36px; }
 .sub { margin: 0; color: var(--muted); }
 
 .hero { margin: 72px 0 56px; text-align: center; }
 .mark { width: 88px; height: 76px; }
-h1 { margin: 28px auto 20px; font-size: 44px; line-height: 1.15; }
-h1 em { font-style: normal; color: var(--accent); }
+h1 { margin: 28px auto 20px; font-size: 56px; line-height: 1.08; }
+h1 em { font-style: italic; color: var(--accent); }
 .lead { max-width: 36em; margin: 0 auto; color: var(--muted); font-size: 19px; }
 .needs { margin: 16px 0 0; color: var(--muted); font-size: 15px; }
 
@@ -293,7 +321,7 @@ h1 em { font-style: normal; color: var(--accent); }
   text-align: left;
   cursor: pointer;
 }
-.list [role="tab"] b { display: block; color: var(--text); font: 700 14px/1.4 var(--mono); }
+.list [role="tab"] b { display: block; color: var(--text); font: 600 16px/1.4 var(--sans); }
 .list [role="tab"] span { display: block; margin-top: 4px; }
 .list [role="tab"]:hover { background: var(--raised); }
 .list [aria-selected="true"] { border-color: var(--line); background: var(--surface); box-shadow: var(--shadow); }
@@ -319,7 +347,7 @@ h1 em { font-style: normal; color: var(--accent); }
   text-decoration: none;
 }
 .links a:hover { border-color: var(--accent); }
-.links b { display: block; color: var(--text); font: 700 15px/1.4 var(--mono); }
+.links b { display: block; color: var(--text); font: 600 16px/1.4 var(--sans); }
 .links span { font-size: 15px; }
 
 footer {
@@ -357,8 +385,8 @@ footer {
   main { padding: 0 16px; }
   section { margin: 80px 0; }
   .hero { margin-top: 48px; }
-  h1 { font-size: 30px; }
-  h2 { font-size: 24px; }
+  h1 { font-size: 38px; }
+  h2 { font-size: 30px; }
   .lead { font-size: 17px; }
   .tabs [role="tab"] { padding: 12px 14px; }
   .scale { grid-template-columns: 1fr; }
