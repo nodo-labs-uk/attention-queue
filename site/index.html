@@ -36,8 +36,8 @@
 <main>
 <section class="hero">
   <svg viewBox="0 0 88 76" aria-hidden="true" class="mark"><rect x="24" y="0" width="64" height="46" rx="8" class="c3"/><rect x="16" y="12" width="64" height="46" rx="8" class="c2"/><rect x="8" y="24" width="64" height="52" rx="9" class="c1"/><circle cx="22" cy="40" r="5" class="dot"/></svg>
-  <h1>Your agents work in parallel.<br>You answer <em>one key</em> at a time.</h1>
-  <p class="lead">aq is the attention queue for coding agents in tmux. Questions, permission prompts and finished turns wait in one queue, and routine work carries on.</p>
+  <h1>Your agents work in parallel.<br>You answer them <em>one key</em> at a time.</h1>
+  <p class="lead">aq is an attention queue for coding agents in tmux. Their questions, permission prompts and finished turns wait in one queue, while routine work carries on.</p>
 
   <figure class="term film">
     <img src="media/philosophy.gif" width="960" height="540" fetchpriority="high" alt="Your brain is serial, your agents are not. Without aq, five agent sessions send diffs, questions and permission prompts at you all at once, and the pressure builds. With aq, they wait in one queue, routine work carries on, and each card reaches you on its own, where one key answers it.">
@@ -63,24 +63,24 @@ cd attention-queue &amp;&amp; cargo install --path .</code></pre>
       <span class="tipwrap"><button type="button" class="icon" data-copy="c-source" aria-label="Copy the build commands"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button><span class="tip" role="status" data-label="Copy"></span></span>
     </div>
   </div>
-  <p class="needs">Linux and tmux, with Claude Code, Codex or Antigravity on any model.</p>
+  <p class="needs">aq runs on Linux in tmux. It works with Claude Code, Codex and Antigravity, on any model.</p>
 </section>
 
 <section class="why" aria-labelledby="why">
   <h2 id="why">Why aq</h2>
   <ul class="keys">
-    <li><b>Only what needs you.</b> Questions and permission prompts from every session wait in one queue. A card that comes in while you are busy waits its turn.</li>
-    <li><b>Permission prompts in one line.</b> Claude Haiku says what the call does and why. <kbd>v</kbd> shows the whole request.</li>
-    <li><b>One key per decision.</b> <kbd>y</kbd> allows, <kbd>a</kbd> approves, and <span class="nw"><kbd>1</kbd>-<kbd>9</kbd></span> sends a saved reply.</li>
-    <li><b>Risky actions held.</b> Merges, pushes to main, force pushes and posted comments wait for your yes in every mode.</li>
+    <li><b>Only what needs you reaches you.</b> Questions and permission prompts from every session wait in one queue, and a card that comes in while you are busy waits its turn.</li>
+    <li><b>A permission prompt fits on one line.</b> Claude Haiku says what the call does and why, and <kbd>v</kbd> shows the whole request.</li>
+    <li><b>One key answers each decision.</b> <kbd>y</kbd> allows, <kbd>a</kbd> approves, and <span class="nw"><kbd>1</kbd>-<kbd>9</kbd></span> sends a saved reply.</li>
+    <li><b>aq holds risky actions for you.</b> Merges, pushes to main, force pushes and posted comments wait for your yes in every mode.</li>
   </ul>
 </section>
 
 <section class="modes-sec" aria-labelledby="modes">
   <h2 id="modes">As involved as you want</h2>
-  <p class="sub">Each project has its own mode. <kbd>M</kbd> switches it.</p>
+  <p class="sub">Each project has its own mode, and <kbd>M</kbd> switches it.</p>
   <ol class="scale">
-    <li><b>vibe</b><span>The default. Only questions, permission prompts and risky actions reach you.</span></li>
+    <li><b>vibe</b><span>The default: only questions, permission prompts and risky actions reach you.</span></li>
     <li><b>review</b><span>Each finished turn comes as a diff to comment on, like a pull request.</span></li>
     <li><b>step</b><span>Each edit waits for your yes before it is applied.</span></li>
     <li><b>quiz</b><span>You explain the change in your own words, so you understand the code.</span></li>
@@ -94,8 +94,8 @@ cd attention-queue &amp;&amp; cargo install --path .</code></pre>
     <div class="list" role="tablist" aria-label="Features" aria-orientation="vertical">
       <button type="button" role="tab" id="f-hero" aria-selected="true"><b>Three sessions, one queue</b><span>Allow a permission prompt with <kbd>y</kbd>, review a turn, answer a question, and hand work to Codex.</span></button>
       <button type="button" role="tab" id="f-review" aria-selected="false" tabindex="-1"><b>Review a turn like a PR</b><span>Comment on lines of the diff. <kbd>s</kbd> sends every comment back as one message.</span></button>
-      <button type="button" role="tab" id="f-items" aria-selected="false" tabindex="-1"><b>Decisions one at a time</b><span>A reply with several questions shows them one by one. Your answers go back together.</span></button>
-      <button type="button" role="tab" id="f-plan" aria-selected="false" tabindex="-1"><b>Plans in a line</b><span>Haiku sums up the key points of a plan. <kbd>y</kbd> approves it.</span></button>
+      <button type="button" role="tab" id="f-items" aria-selected="false" tabindex="-1"><b>Decisions one at a time</b><span>A reply with several questions shows them one by one, and your answers go back together.</span></button>
+      <button type="button" role="tab" id="f-plan" aria-selected="false" tabindex="-1"><b>Plans summed up</b><span>Haiku sums up the key points of a plan, and <kbd>y</kbd> approves it.</span></button>
       <button type="button" role="tab" id="f-sessions" aria-selected="false" tabindex="-1"><b>Every session in one place</b><span>Watch every session live. Message one, switch its model, or ask where it is up to.</span></button>
       <button type="button" role="tab" id="f-handoff" aria-selected="false" tabindex="-1"><b>Hand work to another agent</b><span><kbd>F</kbd> opens the work in Claude Code, Codex or Antigravity, in its own git worktree.</span></button>
       <button type="button" role="tab" id="f-merge" aria-selected="false" tabindex="-1"><b>Review and merge PRs</b><span><kbd>R</kbd> opens any pull request as a review card. Approve it, and aq offers to merge.</span></button>
@@ -113,7 +113,7 @@ cd attention-queue &amp;&amp; cargo install --path .</code></pre>
 </section>
 
 <section class="more" aria-labelledby="more">
-  <h2 id="more">Get involved</h2>
+  <h2 id="more">Docs and source</h2>
   <ul class="links">
     <li><a href="https://nodo-labs-uk.github.io/attention-queue/"><b>The aq book</b><span>Every mode, card and key</span></a></li>
     <li><a href="https://github.com/nodo-labs-uk/attention-queue/issues"><b>Issues</b><span>Report a bug or ask for a feature</span></a></li>
