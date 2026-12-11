@@ -278,11 +278,16 @@ const TURNS: usize = 2;
 /// How much of the end of a session a job that cannot fork it is given.
 const HISTORY_MAX: usize = 24_000;
 
-/// The end of a conversation as text to put before a prompt, for a model
-/// that was not in it.
-pub fn history_text(said: &[Said]) -> String {
+/// A question asked on a card is often about something settled earlier in
+/// the session, so it is given more of it.
+const CARD_TURNS: usize = 8;
+const CARD_HISTORY_MAX: usize = 80_000;
+
+/// The end of a conversation, at most `max` bytes of it, as text to put
+/// before a prompt, for a model that was not in it.
+pub fn history_text(said: &[Said], max: usize) -> String {
     let mut lines: Vec<String> = Vec::new();
-    let mut left = HISTORY_MAX;
+    let mut left = max;
     for s in said.iter().rev() {
         let line = match s {
             Said::User(t) => format!("Developer: {t}"),
@@ -307,7 +312,8 @@ pub fn history_text(said: &[Said]) -> String {
 
 impl AgentCli {
     /// `job` as this engine can run it: a job on a session gets the last
-    /// `TURNS` turns of that session's transcript before its prompt. A fork
+    /// `TURNS` turns of that session's transcript before its prompt, or
+    /// `CARD_TURNS` for a question asked on a card. A fork
     /// loads the whole session, which takes seconds longer and misses the
     /// session's prompt cache.
     fn with_history(&self, job: &LlmJob) -> LlmJob {
@@ -321,12 +327,17 @@ impl AgentCli {
             return job.clone();
         }
         let ask = matches!(job.kind, JobKind::Ask { .. });
+        let (turns, max) = if matches!(job.kind, JobKind::CardAsk { .. }) {
+            (CARD_TURNS, CARD_HISTORY_MAX)
+        } else {
+            (TURNS, HISTORY_MAX)
+        };
         let said =
             crate::transcript::find(id).and_then(|p| crate::transcript::conversation(&p).ok());
         let history = match &said {
             // No transcript to read: the fork, which falls back to a plain call.
             None if ask => return job.clone(),
-            Some(said) => history_text(crate::transcript::last_turns(said, TURNS)),
+            Some(said) => history_text(crate::transcript::last_turns(said, turns), max),
             None => String::new(),
         };
         LlmJob {
@@ -543,7 +554,14 @@ pub fn claude_command(job: &LlmJob) -> Command {
     if job.fast() {
         // Not plan mode: in it Claude Code runs Sonnet in place of Haiku.
         // Low effort and no thinking: thinking took most of a flag check.
-        cmd.args(["--model", "haiku", "--tools", "", "--effort", "low"]);
+        // A question on a card may be answered in the project's files, so
+        // it can read them; the rest have no tools.
+        let tools = if matches!(job.kind, JobKind::CardAsk { .. }) {
+            "Read,Grep,Glob"
+        } else {
+            ""
+        };
+        cmd.args(["--model", "haiku", "--tools", tools, "--effort", "low"]);
         cmd.args([
             "--settings",
             r#"{"disableAllHooks":true,"alwaysThinkingEnabled":false}"#,
@@ -1125,6 +1143,8 @@ mod tests {
         ] {
             assert!(args.iter().any(|a| a == flag), "{flag} in {args:?}");
         }
+        // Haiku may read the project to answer it.
+        assert!(args.windows(2).any(|w| w == ["--tools", "Read,Grep,Glob"]));
         // The session's own model: no Haiku, read-only tools, a fork.
         let args: Vec<String> = claude_command(&job(true))
             .get_args()
@@ -1155,17 +1175,17 @@ mod tests {
             Said::Tool("Bash(cargo test)".into()),
             Said::Claude("Done.".into()),
         ];
-        let text = history_text(&said);
+        let text = history_text(&said, HISTORY_MAX);
         assert!(text.contains(
             "<session>\nDeveloper: fix the test\n\nYou ran: Bash(cargo test)\n\nYou: Done.\n</session>"
         ));
-        assert_eq!(history_text(&[]), "");
+        assert_eq!(history_text(&[], HISTORY_MAX), "");
         // Only the end of a long session is kept, in whole messages.
         let long = [
             Said::User("x".repeat(HISTORY_MAX)),
             Said::Claude("the last word".into()),
         ];
-        let text = history_text(&long);
+        let text = history_text(&long, HISTORY_MAX);
         assert!(text.contains("You: the last word") && !text.contains("Developer:"));
 
         // A session Claude Code has no transcript of is not forked.

@@ -44,13 +44,13 @@ The colours are those of the Tokyo Night theme; other themes use their own. It t
 | `j` `k` | move between the choices: the options the reply gives, or yes and no on a decision, done and not yet on something for you to do, and last "In my own words…". A question with no options has only that row |
 | `Enter` | pick the choice; on "In my own words…", type your answer |
 | `o` | answer in your own words, whatever the choice. An answer that ends in "?" is asked as a question, as `?` does |
-| `?` | ask about the item. Haiku answers in the card, from the reply and the session's last two turns, and the session never sees the question. The answer appears as it is written, about 3 seconds after you ask |
+| `?` | ask about the item. Haiku answers in the card, from the reply and the session's last eight turns, and it can read the project's files, such as an issue's spec or a plan. The session never sees the question. The answer appears as it is written, a few seconds after you ask, or longer when Haiku reads files |
 | `A` | ask the item's last question again, of the session's own model, which knows the whole session. It takes longer |
 | `y` `n` | yes or no (done or not yet) at once |
 | `h` `l` | the item before or the next one; `←` `→` and `s` do the same |
 | `v` | show the whole reply, with the card's usual keys; `v` again comes back to the list |
 
-A question about an item stays in the card, under the item, so the session is not interrupted and does not ask its own question again. If Haiku cannot tell from the end of the session, it says so; `A` then asks the session's own model.
+A question about an item stays in the card, under the item, so the session is not interrupted and does not ask its own question again. If Haiku cannot tell from the end of the session or the project's files, the card says "Not in the session or the project" in one line, and `A` asks the session's own model.
 
 Your answer to the last item sends every answer to the session as one message, numbered as the items are; a skipped item says "No answer yet." To check them first, move past the last item with `l`: the card lists your answers, and `Enter` sends them. `d`, `x`, `g`, `a`, `c` and `r` work as on any question card.
 

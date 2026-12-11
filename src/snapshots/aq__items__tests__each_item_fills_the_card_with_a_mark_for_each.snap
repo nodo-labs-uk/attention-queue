@@ -1,6 +1,6 @@
 ---
 source: src/items.rs
-assertion_line: 674
+assertion_line: 685
 expression: screen
 ---
 " aq   QUESTION  api · window api                          1 question  F4 settings  F3 keys  F1 help "
@@ -14,7 +14,7 @@ expression: screen
 "                                                                                                    "
 "                                                                                                    "
 "                                                                                                    "
-"               QUESTION   Only you know this: answer it                                             "
+"               QUESTION   only you know                                                             "
 "                                                                                                    "
 "              Which repo did you mean?                                                              "
 "                                                                                                    "
