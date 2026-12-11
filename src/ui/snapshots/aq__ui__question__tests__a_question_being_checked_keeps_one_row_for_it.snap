@@ -1,6 +1,5 @@
 ---
 source: src/ui/question.rs
-assertion_line: 435
 expression: text
 ---
 " aq   QUESTION  socratui · window %1                      1 question  F4 settings  F3 keys  F1 help "
@@ -15,7 +14,6 @@ expression: text
 "                                                                                                    "
 "                                                                                                    "
 "                                                                                                    "
-"                                                                                                    "
 "              PR #5 has changes requested.                                                          "
 "                                                                                                    "
 "              Shall I fix it, then merge?                                                           "
@@ -25,5 +23,6 @@ expression: text
 "                                                                                                    "
 "                                                                                                    "
 "                                                                                                    "
-"    a  approve   d  done   Enter  reply   T  TL;DR   x  stash   r  read fast   c  copy   g  go to   "
+"    a  approve   d  done   Enter  reply   T  TL;DR   x  stash   r  read fast   c  copy              "
+"    g  go to window   B  move to back   b  /btw                                                     "
 "                                                                                                    "

@@ -482,18 +482,32 @@ pub(crate) fn cap(k: &str, label: &str, t: &crate::theme::Theme) -> [Span<'stati
     ]
 }
 
-/// The keys flowed into rows of `width`, a key never split from its label.
-fn rows(app: &App, width: u16) -> Vec<Line<'static>> {
-    let t = app.theme();
-    let mut rows = vec![Line::raw(" ")];
-    for (k, label) in keys_for(app) {
-        let item = cap(k, &label, t);
+/// `keys` as caps flowed into rows of `width`, a key never split from its
+/// label.
+pub(crate) fn flow<'a>(
+    keys: impl IntoIterator<Item = (&'a str, impl AsRef<str>)>,
+    width: u16,
+    t: &crate::theme::Theme,
+) -> Vec<Line<'static>> {
+    let mut rows = vec![Line::default()];
+    for (k, label) in keys {
+        let item = cap(k, label.as_ref(), t);
         let w: usize = item.iter().map(Span::width).sum();
         let row = rows.last_mut().expect("a row");
-        if row.width() + w > width as usize && row.width() > 1 {
-            rows.push(Line::raw(" "));
+        if row.width() + w > width as usize && row.width() > 0 {
+            rows.push(Line::default());
         }
         rows.last_mut().expect("a row").spans.extend(item);
+    }
+    rows
+}
+
+/// The keys that work right now, flowed into rows of `width`, each row
+/// one column in from the edge.
+fn rows(app: &App, width: u16) -> Vec<Line<'static>> {
+    let mut rows = flow(keys_for(app), width.saturating_sub(1), app.theme());
+    for row in &mut rows {
+        row.spans.insert(0, Span::raw(" "));
     }
     rows
 }
