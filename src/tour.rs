@@ -111,7 +111,7 @@ pub const PAGES: &[Page] = &[
     Page {
         title: "Try it: step mode",
         lines: &[
-            "That was review mode, the default. Each project (git",
+            "That was review mode. Each project (git",
             "checkout) has its own mode, and M moves it to the next.",
             "",
             "In step mode every edit waits for you before it is applied.",
@@ -291,11 +291,7 @@ pub const STEPS: &[Step] = &[
         "M",
         "to move web's project on from quiz mode: watch its tab",
     ),
-    step(
-        Act::Sessions,
-        "M",
-        "once more, and it is back in review, the default",
-    ),
+    step(Act::Sessions, "M", "once more, and it is back in review"),
 ];
 
 /// The made-up project the practice cards belong to.
@@ -1010,7 +1006,13 @@ mod tests {
     #[test]
     fn the_hooks_page_adds_the_hooks_after_a_yes() {
         use crate::app::tests::key;
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         a.screen = Some((120, 30));
         a.start_tour_if_new();
         // Only the hooks page takes `a`.
@@ -1064,7 +1066,13 @@ mod tests {
 
     #[test]
     fn the_tour_has_you_press_each_key_on_practice_cards() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         a.screen = Some((120, 30));
         a.start_tour_if_new();
         assert_eq!(a.overlay, Some(Overlay::Tour { page: 0 }));
@@ -1230,7 +1238,13 @@ mod tests {
 
     #[test]
     fn esc_leaves_the_practice_and_takes_its_card_away() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         to_practice(&mut a);
         a.update(key('j'));
         assert_eq!(press(&mut a, KeyCode::Esc), [Effect::SaveConfig]);

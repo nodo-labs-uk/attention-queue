@@ -29,7 +29,8 @@ aq watches your Claude Code, Codex and Antigravity sessions in tmux. Only the pe
 - **aq decides what reaches you.** Routine work carries on without you. Permission prompts, questions, plans and finished turns from every session wait in one queue and come to you one card at a time. A card that arrives while you are on another waits its turn, so nothing takes the screen from under you.
 - **One key moves a session on.** `y` allows a command, `a` approves a turn, `1`-`9` sends a saved reply, and `s` sends your review comments back. You answer from aq, without hunting through tmux windows.
 - **Permission prompts you can read at a glance.** Claude Haiku sums up each request in one line: what the call does and why. `v` shows the whole request when you want it.
-- **You choose how closely to check, per project.** Review each finished turn like a PR, approve each edit before it lands, get quizzed on the change, or check nothing at all.
+- **Need more control? Pick a mode per project.** A project starts in vibe mode: the agent codes, and only its questions and permission prompts reach you. `M` moves it to review mode, where you read each finished turn's diff, comment on its lines as in a PR, and send the comments back with one key. Step mode makes each edit wait for your yes.
+- **Want to really understand the code? Quiz mode asks you about it.** When a session finishes a turn, aq picks parts of its diff and asks you to explain them in your own words. An answer that is not right gets a leading question and another try, so you know the change before you build on it.
 
 aq works with Claude Code, Codex and Antigravity, which all join through hooks, and with any model that they run. Around the queue are smaller tools: `T` sums up a turn, `W` says where a session is up to, and `F` hands the work to another agent.
 
@@ -96,7 +97,7 @@ Then run `aq` in a tmux window. The tour starts on its own.
 | Feature | What you get |
 |---|---|
 | [**Review like a PR**](https://nodo-labs-uk.github.io/attention-queue/cards/review.html) | Comment on lines of a finished turn's diff and send them back as one message. |
-| [**A mode per project**](https://nodo-labs-uk.github.io/attention-queue/modes.html) | Review each turn, approve each edit, get quizzed on the change, or check nothing. |
+| [**A mode per project**](https://nodo-labs-uk.github.io/attention-queue/modes.html) | Check nothing (the default), review each turn, approve each edit, or get quizzed on the change. |
 | [**GitHub PR review**](https://nodo-labs-uk.github.io/attention-queue/cards/pr-review.html) | `R` opens any open PR as a review card. Comments go to the session to fix, or to GitHub as one review. Approve with no comments and aq asks whether to merge it. |
 
 ### Ask without getting in the way

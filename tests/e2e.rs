@@ -162,7 +162,7 @@ impl World {
         std::fs::create_dir(&run).unwrap();
         std::fs::set_permissions(&run, std::fs::Permissions::from_mode(0o700)).unwrap();
         // The tour would take the first keys.
-        let mut toml = String::from("tutorial_done = true\n\n[modes]\n");
+        let mut toml = String::from("tutorial_done = true\ndefault_mode = \"review\"\n\n[modes]\n");
         if step {
             toml.push_str(&format!("{:?} = \"step\"\n", repo.display().to_string()));
         }

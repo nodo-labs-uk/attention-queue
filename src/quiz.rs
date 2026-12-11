@@ -1056,7 +1056,13 @@ pub(crate) mod tests {
     /// An app with agent `%1` (window `api`) in quiz-mode `/a`, which just
     /// finished; returns the quiz job.
     pub(crate) fn generating() -> (App, LlmJob) {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         a.config.set_mode(&Checkout("/a".into()), Mode::Quiz);
         a.update(Msg::Agents(vec![agent("%1", 1, "api", "/a", false)]));
         let effects = crate::app::tests::turn_end(&mut a, vec![agent("%1", 1, "api", "/a", true)]);

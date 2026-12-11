@@ -2104,7 +2104,13 @@ mod tests {
     fn hook_gone_while_loading_keeps_the_decision_for_the_retry() {
         use crate::step::tests::{input, pending};
         use crossterm::event::{KeyCode, KeyEvent};
-        let mut app = App::new(Config::default(), crate::theme::builtin_themes());
+        let mut app = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            crate::theme::builtin_themes(),
+        );
         app.config.set_mode(&Checkout("/a".into()), Mode::Step);
         let (workers, _jobs, _loads) = wedged();
         let mut waiting = HashMap::new();
@@ -2149,7 +2155,13 @@ mod tests {
     #[test]
     fn a_tell_whose_sender_gave_up_is_not_delivered() {
         use crate::app::tests::agent;
-        let mut app = App::new(Config::default(), crate::theme::builtin_themes());
+        let mut app = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            crate::theme::builtin_themes(),
+        );
         app.agents = vec![
             agent("%1", 1, "api", "/w/api", true),
             agent("%2", 2, "web", "/w/web", true),
@@ -2179,7 +2191,13 @@ mod tests {
 
     #[test]
     fn edit_outside_step_mode_is_answered_while_the_workers_are_wedged() {
-        let mut app = App::new(Config::default(), crate::theme::builtin_themes());
+        let mut app = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            crate::theme::builtin_themes(),
+        );
         app.config.set_mode(&Checkout("/w/step".into()), Mode::Step);
         let (workers, _jobs, _loads) = wedged();
         let (mut waiting, mut loading) = (Waiting::new(), Loading::new());
@@ -2188,7 +2206,10 @@ mod tests {
         assert_eq!(hook.try_recv(), Ok(HookReply::NoDecision));
         assert!(waiting.is_empty() && loading.is_empty());
         // No step-mode checkout at all: the same, and nothing is read.
-        app.config = Config::default();
+        app.config = Config {
+            default_mode: crate::model::Mode::Review,
+            ..Config::default()
+        };
         let (ev, mut hook) = ipc_event(2, pre_tool_req("/w/step", "/w/step/a.rs"));
         on_ipc(&mut app, ev, &workers, &mut waiting, &mut loading).unwrap();
         assert_eq!(hook.try_recv(), Ok(HookReply::NoDecision));
@@ -2196,7 +2217,13 @@ mod tests {
 
     #[test]
     fn edit_into_a_step_checkout_waits_for_its_card() {
-        let mut app = App::new(Config::default(), crate::theme::builtin_themes());
+        let mut app = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            crate::theme::builtin_themes(),
+        );
         app.config.set_mode(&Checkout("/w/step".into()), Mode::Step);
         let (workers, _jobs, loads) = wedged();
         let (mut waiting, mut loading) = (Waiting::new(), Loading::new());
@@ -2213,7 +2240,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         git_init(dir.path());
         let checkout = Checkout::new(dir.path());
-        let mut app = App::new(Config::default(), crate::theme::builtin_themes());
+        let mut app = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            crate::theme::builtin_themes(),
+        );
         app.config.set_mode(&checkout, Mode::Step);
         let (tx, mut rx) = unbounded_channel();
         let (jobs, _wedged) = std::sync::mpsc::channel();
@@ -2268,7 +2301,13 @@ mod tests {
 
     #[test]
     fn a_bash_candidate_never_takes_the_step_path() {
-        let mut app = App::new(Config::default(), crate::theme::builtin_themes());
+        let mut app = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            crate::theme::builtin_themes(),
+        );
         app.config.set_mode(&Checkout("/w/step".into()), Mode::Step);
         let (workers, _jobs, loads) = wedged();
         let (mut waiting, mut loading) = (Waiting::new(), Loading::new());
@@ -2287,7 +2326,13 @@ mod tests {
 
     #[test]
     fn a_flag_tool_call_with_no_candidate_is_answered_at_once() {
-        let mut app = App::new(Config::default(), crate::theme::builtin_themes());
+        let mut app = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            crate::theme::builtin_themes(),
+        );
         app.config.set_mode(&Checkout("/w/step".into()), Mode::Step);
         let (workers, _jobs, loads) = wedged();
         let (mut waiting, mut loading) = (Waiting::new(), Loading::new());
@@ -2301,7 +2346,13 @@ mod tests {
     #[test]
     fn a_cleared_flag_gets_no_decision() {
         use crate::flag::rules::Decision;
-        let mut app = App::new(Config::default(), crate::theme::builtin_themes());
+        let mut app = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            crate::theme::builtin_themes(),
+        );
         let (workers, _jobs, _loads) = wedged();
         let (mut waiting, mut loading) = (Waiting::new(), Loading::new());
         let (ev, mut hook) = ipc_event(1, bash_req("/w", "git push origin fix"));
@@ -2316,7 +2367,13 @@ mod tests {
     fn waiting_flag_hooks_are_let_go_unanswered_when_aq_stops() {
         use crate::flag::FlagKind;
         use crate::flag::rules::Decision;
-        let mut app = App::new(Config::default(), crate::theme::builtin_themes());
+        let mut app = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            crate::theme::builtin_themes(),
+        );
         let (workers, _jobs, _loads) = wedged();
         let (mut waiting, mut loading) = (Waiting::new(), Loading::new());
         // One still being checked, one checked and flagged.
@@ -2348,7 +2405,13 @@ mod tests {
     fn a_held_flag_leaves_loading_and_is_let_go_unanswered_when_aq_stops() {
         use crate::flag::FlagKind;
         use crate::flag::rules::Decision;
-        let mut app = App::new(Config::default(), crate::theme::builtin_themes());
+        let mut app = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            crate::theme::builtin_themes(),
+        );
         let (workers, _jobs, _loads) = wedged();
         let (mut waiting, mut loading) = (Waiting::new(), Loading::new());
         let (ev, mut flagged) = ipc_event(1, bash_req("/w", "gh pr merge 5"));
@@ -2400,7 +2463,13 @@ mod tests {
     fn a_held_flag_whose_hook_goes_is_reported() {
         use crate::flag::FlagKind;
         use crate::flag::rules::Decision;
-        let mut app = App::new(Config::default(), crate::theme::builtin_themes());
+        let mut app = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            crate::theme::builtin_themes(),
+        );
         let (workers, _jobs, _loads) = wedged();
         let (mut waiting, mut loading) = (Waiting::new(), Loading::new());
         let (ev, hook) = ipc_event(1, bash_req("/w", "git push --force"));
@@ -2427,7 +2496,13 @@ mod tests {
     #[test]
     fn a_dead_worker_is_fatal_and_permission_hooks_get_no_decision() {
         use crossterm::event::{KeyCode, KeyEvent};
-        let mut app = App::new(Config::default(), crate::theme::builtin_themes());
+        let mut app = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            crate::theme::builtin_themes(),
+        );
         app.config.set_mode(&Checkout("/w/step".into()), Mode::Step);
         let (workers, jobs, _loads) = wedged();
         drop(jobs);
@@ -2462,7 +2537,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         git_init(dir.path());
         std::fs::create_dir(dir.path().join("sub")).unwrap();
-        let mut app = App::new(Config::default(), crate::theme::builtin_themes());
+        let mut app = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            crate::theme::builtin_themes(),
+        );
         let (tx, mut rx) = unbounded_channel();
         let (jobs, _wedged) = std::sync::mpsc::channel();
         let workers = Workers {
@@ -2535,7 +2616,10 @@ mod tests {
     fn may_be_step_sees_links_and_new_files() {
         let dir = tempfile::tempdir().unwrap();
         let real = dir.path().canonicalize().unwrap();
-        let mut config = Config::default();
+        let mut config = Config {
+            default_mode: crate::model::Mode::Review,
+            ..Config::default()
+        };
         config.set_mode(&Checkout(real.clone()), Mode::Step);
         let input = |f: &Path| serde_json::json!({"file_path": f});
         let other = tempfile::tempdir().unwrap();
@@ -2615,7 +2699,10 @@ mod tests {
             tool_input: serde_json::json!({"file_path": "a.rs", "old_string": "two", "new_string": "2"}),
         };
         let checkout = Checkout::new(dir.path());
-        let mut config = Config::default();
+        let mut config = Config {
+            default_mode: crate::model::Mode::Review,
+            ..Config::default()
+        };
         let e = load_edit(req(), &config, &mut Checkouts::default());
         assert_eq!(e.checkout.as_ref(), Some(&checkout));
         assert_eq!(e.path, dir.path().join("src/a.rs"));
@@ -2639,7 +2726,17 @@ mod tests {
         };
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let _ = tx.send(load_edit(req, &Config::default(), &mut Checkouts::default()).preview);
+            let _ = tx.send(
+                load_edit(
+                    req,
+                    &Config {
+                        default_mode: crate::model::Mode::Review,
+                        ..Config::default()
+                    },
+                    &mut Checkouts::default(),
+                )
+                .preview,
+            );
         });
         rx.recv_timeout(Duration::from_secs(5))
             .expect("reading the file blocked")

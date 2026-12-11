@@ -636,7 +636,13 @@ mod tests {
     use std::time::Instant;
 
     fn app() -> App {
-        App::new(Config::default(), builtin_themes())
+        App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        )
     }
 
     fn press(a: &mut App, code: KeyCode) -> Vec<Effect> {
