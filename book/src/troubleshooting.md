@@ -24,7 +24,7 @@ The socket's folder can be opened by other users. Make it private (`chmod 700`),
 
 ## A message waits and is never sent
 
-A message is sent once its session is idle at its prompt with an empty input box. If you have half-typed something in the session's own window, the message waits until the box is empty. `Esc Esc` on the session's tab drops a queued message.
+A message is sent once its session is idle at its prompt with an empty input box. If you have half-typed something in the session's own window, the message waits until the box is empty. `Esc Esc` on the session's tab drops a queued message. `s` pushes it into the box while the session works, and `I` stops the session and sends it.
 
 ## A system broadcast garbles the screen
 

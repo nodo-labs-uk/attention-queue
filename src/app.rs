@@ -1081,6 +1081,8 @@ impl App {
             // Said on the status line: not Claude Code's session.
             KeyCode::Char('C' | 'm' | 'P') => {}
             KeyCode::Esc => return self.on_empty_esc(current),
+            KeyCode::Char('s') => return self.push_queued(current),
+            KeyCode::Char('I') => return self.stop_and_send(current),
             KeyCode::Char('x') => self.overlay = Some(Overlay::CloseAgent(current)),
             KeyCode::Enter | KeyCode::Char('i') => {
                 let suggestion = self.agent(&current).and_then(|a| a.suggestion.clone());
@@ -1136,6 +1138,56 @@ impl App {
         } else {
             Vec::new()
         }
+    }
+
+    /// s: the message queued for a working agent goes into its input box
+    /// now, and the agent queues it itself to read at its next step. Not
+    /// while its box holds your typing or is covered, or a question of its
+    /// own is open, since the paste would land there.
+    fn push_queued(&mut self, agent: AgentId) -> Vec<Effect> {
+        let name = self.window_name(&agent);
+        if !self.prompts.contains_key(&agent) {
+            self.set_status(format!("No message queued for {name}"));
+            return Vec::new();
+        }
+        let asked = self.queued_status(&agent) == QUEUED_ASKED;
+        let empty_box = self
+            .agent(&agent)
+            .is_some_and(|a| a.input == InputBox::Empty);
+        if asked || !empty_box {
+            let why = if asked {
+                format!("{name} is asking something: answer it, then this is sent")
+            } else if self.prompt_has_text(&agent) {
+                format!("{name} has text typed in its box: clear it there first")
+            } else {
+                format!("{name}'s input box is not on its screen, so nothing can go in yet")
+            };
+            self.set_status(why);
+            return Vec::new();
+        }
+        let text = self.prompts.remove(&agent).expect("queued");
+        self.set_status(format!("Pushed the queued message to {name}"));
+        vec![Effect::Send {
+            agent,
+            text,
+            card: None,
+        }]
+    }
+
+    /// I: stops the agent's turn, as Esc Esc does, but keeps the message
+    /// queued for it, so it is sent once the agent is back at its prompt.
+    fn stop_and_send(&mut self, agent: AgentId) -> Vec<Effect> {
+        let name = self.window_name(&agent);
+        if !self.prompts.contains_key(&agent) {
+            self.set_status(format!("No message queued for {name}"));
+            return Vec::new();
+        }
+        if self.agent(&agent).is_some_and(|a| a.waiting) {
+            self.set_status(self.queued_status(&agent));
+            return Vec::new();
+        }
+        self.set_status(format!("Stopping {name}, then sending its queued message"));
+        vec![Effect::Interrupt { pane: agent.pane }]
     }
 
     /// y or Enter closes the agent's pane; n, q or Esc keeps it.
@@ -4617,6 +4669,49 @@ pub(crate) mod tests {
             a.update(esc(t3 + Duration::from_millis(300))),
             [Effect::Interrupt { pane: "%1".into() }]
         );
+    }
+
+    #[test]
+    fn s_pushes_and_capital_i_stops_for_the_queued_message() {
+        let mut a = App::new(Config::default(), builtin_themes());
+        let mut busy = agent("%1", 1, "api", "/w/api", false);
+        busy.input = InputBox::Empty;
+        let id = busy.id.clone();
+        a.agents = vec![busy];
+        let key = |c| Msg::Key(KeyEvent::from(KeyCode::Char(c)), Instant::now());
+        // Nothing queued: both only say so.
+        assert!(a.update(key('s')).is_empty());
+        assert_eq!(a.status_text(), Some("No message queued for api"));
+        assert!(a.update(key('I')).is_empty());
+        // Typed text in its box, or a question open: s waits.
+        a.prompts.insert(id.clone(), "later".into());
+        a.agents[0].input = InputBox::Holding("half".into());
+        assert!(a.update(key('s')).is_empty());
+        assert_eq!(
+            a.status_text(),
+            Some("api has text typed in its box: clear it there first")
+        );
+        a.agents[0].input = InputBox::Unseen;
+        assert!(a.update(key('s')).is_empty());
+        assert!(a.prompt_waiting(&id));
+        // I stops the turn and keeps the message for when it is idle.
+        assert_eq!(
+            a.update(key('I')),
+            [Effect::Interrupt { pane: "%1".into() }]
+        );
+        assert!(a.prompt_waiting(&id));
+        // An empty box while it works: s pastes it in now.
+        a.agents[0].input = InputBox::Empty;
+        assert_eq!(
+            a.update(key('s')),
+            [Effect::Send {
+                agent: id.clone(),
+                text: "later".into(),
+                card: None,
+            }]
+        );
+        assert!(!a.prompt_waiting(&id));
+        assert_eq!(a.status_text(), Some("Pushed the queued message to api"));
     }
 
     #[test]
