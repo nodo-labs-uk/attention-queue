@@ -9,7 +9,7 @@
   <a href="https://github.com/nodo-labs-uk/attention-queue/stargazers"><img src="https://img.shields.io/github/stars/nodo-labs-uk/attention-queue?style=flat&color=f0c674" alt="GitHub stars"></a>
   <a href="https://github.com/nodo-labs-uk/attention-queue/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/nodo-labs-uk/attention-queue/release.yml?label=build" alt="Build status"></a>
   <a href="https://nodo-labs-uk.github.io/attention-queue/"><img src="https://img.shields.io/badge/docs-book-9ece6a" alt="Documentation"></a>
-  <img src="https://img.shields.io/badge/platform-Linux%20%C2%B7%20tmux-bb9af7" alt="Linux and tmux">
+  <img src="https://img.shields.io/badge/platform-Linux%20%C2%B7%20macOS%20%C2%B7%20tmux-bb9af7" alt="Linux, macOS and tmux">
   <img src="https://img.shields.io/badge/made%20with-Rust-e0af68" alt="Made with Rust">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/nodo-labs-uk/attention-queue?color=565f89" alt="MIT licence"></a>
 </p>
@@ -36,13 +36,13 @@ Works with Claude Code, Codex and Antigravity, on any model.
 
 ## Install
 
-You need Linux, tmux and Claude Code, Codex or Antigravity.
+You need Linux or macOS, tmux and Claude Code, Codex or Antigravity.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/nodo-labs-uk/attention-queue/main/install.sh | sh
 ```
 
-The script downloads the latest Linux build, checks it and puts `aq` in `~/.local/bin`. Then it runs `aq setup`, which shows the hooks it would add for each agent you have and asks before it writes. Then run `aq` in a tmux window; a short tour starts on its own. Restart agent sessions that were already running, so they pick up the hooks. When aq is not running, the hooks do nothing and your agents carry on as normal.
+The script downloads the latest build for your machine (Linux, or macOS on Apple silicon or Intel), checks it and puts `aq` in `~/.local/bin`. Then it runs `aq setup`, which shows the hooks it would add for each agent you have and asks before it writes. Then run `aq` in a tmux window; a short tour starts on its own. Restart agent sessions that were already running, so they pick up the hooks. When aq is not running, the hooks do nothing and your agents carry on as normal.
 
 <details>
 <summary>Or let your agent set it up</summary>
@@ -52,7 +52,8 @@ Paste this into Claude Code, Codex or Antigravity:
 ```text
 Set up aq (https://github.com/nodo-labs-uk/attention-queue) for me.
 
-1. Install it: download aq-x86_64-linux.tar.gz from the latest release
+1. Install it: download the build for my machine (aq-x86_64-linux,
+   aq-aarch64-macos or aq-x86_64-macos, as .tar.gz) from the latest release
    (https://github.com/nodo-labs-uk/attention-queue/releases/latest), or
    clone the repo and run `cargo install --path .`.
    Make sure `aq` is on my PATH and `aq --help` runs.

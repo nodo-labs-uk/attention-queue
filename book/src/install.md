@@ -7,7 +7,8 @@ Paste this into Claude Code:
 ```text
 Set up aq (https://github.com/nodo-labs-uk/attention-queue) for me.
 
-1. Install it: download aq-x86_64-linux.tar.gz from the latest release
+1. Install it: download the build for my machine (aq-x86_64-linux,
+   aq-aarch64-macos or aq-x86_64-macos, as .tar.gz) from the latest release
    (https://github.com/nodo-labs-uk/attention-queue/releases/latest), or
    clone the repo and run `cargo install --path .`.
    Make sure `aq` is on my PATH and `aq --help` runs.
@@ -35,7 +36,7 @@ Don't change anything else.
    Or take it from the [latest release](https://github.com/nodo-labs-uk/attention-queue/releases/latest) yourself:
 
    ```sh
-   f=aq-x86_64-linux
+   f=aq-x86_64-linux   # or aq-aarch64-macos, aq-x86_64-macos
    curl -fsSL https://github.com/nodo-labs-uk/attention-queue/releases/latest/download/$f.tar.gz | tar xz
    mkdir -p ~/.local/bin && install $f/aq ~/.local/bin/
    ```
