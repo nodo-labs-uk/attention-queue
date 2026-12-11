@@ -156,9 +156,17 @@ fn render_items(frame: &mut Frame, area: Rect, app: &App, card: &Card, list: &It
                     Span::styled(who, dim),
                 ]));
                 let text = ask.answer.replace(crate::llm::FALLBACK_NOTE, "");
+                // Haiku could not tell: one line, not its reasons.
+                let unknown = !ask.deep && crate::items::UNKNOWN.starts_with(text.trim());
                 match &ask.failed {
                     Some(why) => lines.push(Line::styled(why.clone(), Style::new().fg(t.del))),
-                    None if text.trim().is_empty() => lines.push(Line::styled("Asking…", dim)),
+                    None if unknown && ask.done => lines.push(Line::styled(
+                        "Not in the session or the project. A asks the session's own model",
+                        dim,
+                    )),
+                    None if unknown || text.trim().is_empty() => {
+                        lines.push(Line::styled("Asking…", dim))
+                    }
                     None => {
                         lines.extend(
                             crate::visible::visible_lines(text.trim())
@@ -256,10 +264,10 @@ fn kind_badge(kind: ItemKind, t: &crate::theme::Theme) -> Span<'static> {
 /// What the item asks of you, in a few words.
 fn kind_hint(item: &Item) -> &'static str {
     match item.kind {
-        ItemKind::Decision if item.options.is_empty() => "Your call: yes or no",
-        ItemKind::Decision => "Your call: pick one",
-        ItemKind::Question => "Only you know this: answer it",
-        ItemKind::Action => "Action for you: do it yourself, then say Done",
+        ItemKind::Decision if item.options.is_empty() => "yes or no",
+        ItemKind::Decision => "pick one",
+        ItemKind::Question => "only you know",
+        ItemKind::Action => "do it, then say Done",
     }
 }
 
