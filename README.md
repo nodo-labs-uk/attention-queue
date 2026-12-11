@@ -1,11 +1,12 @@
 <h1 align="center"><img src="docs/media/banner.svg" width="640" alt="aq: attention queue for coding agents. Only what needs you, one key per decision."></h1>
 
-<p align="center"><b>One queue for everything your coding agents need from you.</b></p>
+<p align="center"><b>Your agents run in parallel. Your attention doesn't.</b><br>aq queues what they need from you, and one key answers each.</p>
 
-<p align="center"><img src="docs/media/philosophy.gif" width="800" alt="Your brain is serial, your agents are not. Without aq, five agent sessions send diffs, questions and permission prompts at you all at once, and the pressure builds. With aq, they wait in one queue, routine work carries on, and each card reaches you on its own, where one key answers it."></p>
+<p align="center"><img src="docs/media/philosophy.gif" width="800" alt="Without aq, five agent sessions send diffs, questions and permission prompts at you all at once, and the pressure builds. With aq, they wait in one queue, routine work carries on, and each card reaches you on its own, where one key answers it."></p>
 
 <p align="center">
   <a href="https://github.com/nodo-labs-uk/attention-queue/releases/latest"><img src="https://img.shields.io/github/v/release/nodo-labs-uk/attention-queue?label=release&color=7aa2f7" alt="Latest release"></a>
+  <a href="https://github.com/nodo-labs-uk/attention-queue/stargazers"><img src="https://img.shields.io/github/stars/nodo-labs-uk/attention-queue?style=flat&color=f0c674" alt="GitHub stars"></a>
   <a href="https://github.com/nodo-labs-uk/attention-queue/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/nodo-labs-uk/attention-queue/release.yml?label=build" alt="Build status"></a>
   <a href="https://nodo-labs-uk.github.io/attention-queue/"><img src="https://img.shields.io/badge/docs-book-9ece6a" alt="Documentation"></a>
   <img src="https://img.shields.io/badge/platform-Linux%20%C2%B7%20tmux-bb9af7" alt="Linux and tmux">

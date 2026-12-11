@@ -123,7 +123,23 @@ nav a {
   text-decoration: none;
 }
 nav a:hover { color: var(--text); }
-.bar > .tipwrap { justify-self: end; }
+.end { justify-self: end; display: flex; align-items: center; gap: 8px; }
+.star {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: 600 14px/1 var(--sans);
+  text-decoration: none;
+}
+.star:hover { border-color: var(--muted); }
+.star svg { width: 16px; height: 16px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.star:hover svg { fill: var(--accent); }
 
 /* Icon buttons. The hover label hangs from the button's right edge, and
    every icon button sits at the right of its row, so it stays on screen. */
@@ -177,7 +193,7 @@ h2 { margin: 0 0 12px; font-size: 36px; }
 .mark { width: 88px; height: 76px; }
 h1 { margin: 28px auto 20px; font-size: 56px; line-height: 1.08; }
 h1 em { font-style: italic; color: var(--accent); }
-.lead { max-width: 36em; margin: 0 auto; color: var(--muted); font-size: 19px; }
+.lead { max-width: 36em; margin: 0 auto; color: var(--muted); font-size: 19px; text-wrap: pretty; }
 .needs { margin: 16px 0 0; color: var(--muted); font-size: 15px; }
 
 /* Install box, after pi.dev's: tabs on top, the command inside. */
@@ -382,6 +398,7 @@ footer {
   .bar { grid-template-columns: auto 1fr auto; margin: 8px 8px 0; padding: 8px 8px 8px 14px; }
   nav { justify-content: center; gap: 16px; }
   nav a { font-size: 12px; letter-spacing: 0.04em; }
+  .star .wide { display: none; }
   main { padding: 0 16px; }
   section { margin: 80px 0; }
   .hero { margin-top: 48px; }
@@ -393,8 +410,13 @@ footer {
   .links { grid-template-columns: 1fr; }
   footer { padding: 24px 16px; }
 }
+@media (max-width: 380px) {
+  nav { gap: 12px; }
+  .star .label { display: none; }
+}
 @media (pointer: coarse) {
   .icon { width: 44px; height: 44px; }
+  .star { height: 44px; }
   .tabs [role="tab"] { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
