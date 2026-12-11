@@ -3,3 +3,4 @@
 __pycache__/
 /book/book
 /book/src/media
+/.wrangler

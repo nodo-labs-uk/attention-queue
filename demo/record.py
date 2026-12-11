@@ -209,7 +209,9 @@ class World:
         cfg = base / "config" / "aq" / "config.toml"
         body = cfg.read_text() if cfg.exists() else ""
         tour = "false" if tour else "true"
-        cfg.write_text(f'theme = "ghostty"\ntutorial_done = {tour}\n\n[modes]\n' + body)
+        # Review by default, so a finished turn comes up as a review card.
+        cfg.write_text(f'theme = "ghostty"\ntutorial_done = {tour}\ndefault_mode = "review"\n\n'
+                       '[modes]\n' + body)
         (base / "agents.json").write_text(json.dumps(listing))
         self.repos = {a["name"]: base / a["name"] for a in agents}
         env = {
@@ -246,6 +248,7 @@ class World:
         self.shown = None
         # The keys pressed, as (time, label), for the keycap under the frame.
         self.pressed = []
+        self.said_at = 0.0
 
     def tmux(self, *args):
         env = {k: v for k, v in os.environ.items() if k not in ("TMUX", "TMUX_PANE")}
@@ -274,17 +277,28 @@ class World:
         else:
             self.tmux("set-option", "-p", "-u", "-t", pane, "@claude_waiting")
 
-    def keys(self, *keys, gap=0.6):
+    def keys(self, *keys, gap=0.6, does=""):
+        """Presses each key; `does` says what it does, beside the keycap."""
         for k in keys:
-            self.pressed.append((time.time(), key_label(k)))
+            self.pressed.append((time.time(), key_label(k), does))
             self.tmux("send-keys", "-t", self.aq, k)
             time.sleep(gap)
+
+    def say(self, caption, read=2.5):
+        """Puts up a caption and leaves it time to be read before what it
+        describes happens."""
+        self.caption = caption
+        # A key pressed for the step before does not stay up beside it.
+        self.said_at = time.time()
+        time.sleep(read)
 
     def keycast(self, now):
         """The keys just pressed, as the keycap shows them: presses less than
         KEY_RUN apart run together, a repeat counts up, and the run stays up
-        KEY_SHOW after its last press."""
+        KEY_SHOW after its last press. Returns (label, does) or None."""
         if not self.pressed or now - self.pressed[-1][0] > KEY_SHOW:
+            return None
+        if self.pressed[-1][0] < self.said_at:
             return None
         run = [self.pressed[-1]]
         for p in reversed(self.pressed[:-1]):
@@ -292,12 +306,13 @@ class World:
                 break
             run.insert(0, p)
         groups = []
-        for _, label in run:
+        for _, label, _ in run:
             if groups and groups[-1][0] == label:
                 groups[-1][1] += 1
             else:
                 groups.append([label, 1])
-        return "  ".join(l if n == 1 else f"{l} ×{n}" for l, n in groups[-2:])
+        label = "  ".join(l if n == 1 else f"{l} ×{n}" for l, n in groups[-2:])
+        return label, run[-1][2]
 
     def type(self, text, delay=0.035):
         for c in text:
@@ -496,11 +511,13 @@ def row_svg(line):
     return "".join(parts)
 
 
-CAPTION_FS, CAPTION_H = 25, 64
-# The keycap at the right of the bar under the frame.
-KEY_FS, KEY_H, KEY_CW = 30, 46, 18.1
+CAPTION_FS, CAPTION_H, CAPTION_CW = 24, 92, 11.6
+# The keycap at the right of the bar under the frame, with what it does
+# written to its left.
+KEY_FS, KEY_H, KEY_CW = 40, 66, 24.1
+DOES_FS, DOES_CW = 22, 11.5
 # Presses closer than KEY_RUN seconds show together; a run stays KEY_SHOW.
-KEY_RUN, KEY_SHOW = 0.8, 1.6
+KEY_RUN, KEY_SHOW = 0.8, 2.4
 KEY_NAMES = {"Enter": "Enter", "Escape": "Esc", "Space": "Space", "BSpace": "Backspace",
              "Tab": "Tab", "BTab": "Shift-Tab", "Up": "↑", "Down": "↓", "Left": "←",
              "Right": "→", "PPage": "PgUp", "NPage": "PgDn", "Home": "Home", "End": "End"}
@@ -517,15 +534,27 @@ def key_label(k):
     return k
 
 
-def keycap(label, y):
-    """The keycap for `label`, right-aligned in the bar whose top is `y`."""
-    w = len(label) * KEY_CW + 32
+def keycap(key, y):
+    """The keycap for `key`, a (label, does) pair, right-aligned in the bar
+    whose top is `y`, with what the key does to its left."""
+    label, does = key
+    w = len(label) * KEY_CW + 40
     x = COLS * CW - w
     top = y + (CAPTION_H - KEY_H) / 2
-    return (f'<rect x="{x:.0f}" y="{top:.0f}" width="{w:.0f}" height="{KEY_H}" rx="8" '
-            f'fill="#3a3f4b" stroke="#f0c674" stroke-width="2"/>'
-            f'<text class="key" x="{x + w / 2:.0f}" y="{top + 33:.0f}">'
-            f'{html.escape(label, quote=False)}</text>')
+    out = (f'<rect x="{x:.0f}" y="{top:.0f}" width="{w:.0f}" height="{KEY_H}" rx="10" '
+           f'fill="#3a3f4b" stroke="#f0c674" stroke-width="3"/>'
+           f'<text class="key" x="{x + w / 2:.0f}" y="{top + KEY_H / 2 + 14:.0f}">'
+           f'{html.escape(label, quote=False)}</text>')
+    if does:
+        out += (f'<text class="does" x="{x - 16:.0f}" y="{top + KEY_H / 2 + 8:.0f}">'
+                f'{html.escape(does, quote=False)}</text>')
+    return out
+
+
+def key_width(key):
+    """How much of the bar the keycap and its words take, from the right."""
+    label, does = key
+    return len(label) * KEY_CW + 40 + (len(does) * DOES_CW + 16 if does else 0)
 
 
 def to_svg(frames, total, hold=4.0, max_idle=2.5):
@@ -539,8 +568,6 @@ def to_svg(frames, total, hold=4.0, max_idle=2.5):
     barred = any(c or k for *_, c, k in frames)
     w = COLS * CW + 2 * PAD
     h = ROWS * LH + 2 * PAD + (CAPTION_H if barred else 0)
-    # Captions centre in the bar left of where the keycap goes.
-    cap_x = (COLS * CW - 220) / 2
     rows, defs, uses = {}, [], []
     for i, (_, screen, caption, key) in enumerate(frames):
         lines = screen.split("\n")[:ROWS]
@@ -553,7 +580,10 @@ def to_svg(frames, total, hold=4.0, max_idle=2.5):
                 defs.append(f'<g id="{rows[line]}">{row_svg(line)}</g>')
             frame.append(f'<use href="#{rows[line]}" y="{r * LH}"/>')
         if caption:
-            frame.append(f'<text class="cap" x="{cap_x:.0f}" y="{ROWS * LH + PAD + 41}">'
+            # Left-aligned, so the words never run under the keycap.
+            if key and len(caption) * CAPTION_CW + 24 > COLS * CW - key_width(key):
+                print(f"  warning: caption runs under the keycap {key}: {caption}")
+            frame.append(f'<text class="cap" x="4" y="{ROWS * LH + PAD + CAPTION_H / 2 + 8:.0f}">'
                          f'{html.escape(caption, quote=False)}</text>')
         if key:
             frame.append(keycap(key, ROWS * LH + PAD))
@@ -565,15 +595,16 @@ def to_svg(frames, total, hold=4.0, max_idle=2.5):
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{w:.0f}" height="{h:.0f}" viewBox="0 0 {w:.0f} {h:.0f}">
 <style>
 text{{font-family:"JetBrains Mono","DejaVu Sans Mono",Menlo,Consolas,monospace;font-size:{FS}px;white-space:pre}}
-.cap{{font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;font-size:{CAPTION_FS}px;fill:#f2f2f2;text-anchor:middle}}
+.cap{{font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;font-size:{CAPTION_FS}px;fill:#f2f2f2}}
 .key{{font-size:{KEY_FS}px;font-weight:bold;fill:#f0c674;text-anchor:middle}}
+.does{{font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;font-size:{DOES_FS}px;fill:#f0c674;text-anchor:end}}
 .film{{animation:play {duration:.2f}s step-end infinite}}
 @keyframes play{{{"".join(keys)}}}
 </style>
 <defs>{"".join(defs)}</defs>
 <rect width="100%" height="100%" rx="8" fill="{BG}"/>
 {f'<rect y="{ROWS * LH + 2 * PAD}" width="100%" height="{CAPTION_H}" fill="#1d2026"/>' if barred else ''}
-<svg x="{PAD}" y="{PAD}" width="{COLS * CW:.0f}" height="{h - 2 * PAD}">
+<svg x="{PAD}" y="{PAD}" width="{COLS * CW:.0f}" height="{h - PAD}">
 <g class="film">{"".join(uses)}</g>
 </svg>
 </svg>
@@ -665,23 +696,27 @@ def scene_review():
                                   "in a sweep every 1,000 calls, and add a test for it."])])
     w.see("○")
     with Recorder(w) as rec:
-        time.sleep(1.5)
+        w.say("api is changing the rate limiter.", 2)
         w.wait("api", True)
         w.see("limiter.py")
-        time.sleep(2)
-        w.keys("v", gap=1.5)
-        w.keys(*["j"] * int(os.environ.get("DEMO_J", "13")), gap=0.25)
+        w.say("It finishes its turn. Its diff comes to you as a card.", 3.5)
+        w.keys("v", gap=1.5, does="view the diff")
+        w.say("Find a line that needs a change.", 1)
+        w.keys(*["j"] * int(os.environ.get("DEMO_J", "13")), gap=0.25, does="move down")
         time.sleep(0.6)
-        w.keys("c")
+        w.say("Comment on it, as in a pull request.", 1)
+        w.keys("c", does="comment")
         w.type("Buckets are never removed, so one per key ever seen stays in memory forever.")
         time.sleep(0.8)
-        w.keys("C-s")
+        w.keys("C-s", does="save")
         time.sleep(1.5)
-        w.keys("L")
+        w.say("Read the next file.", 0.8)
+        w.keys("L", does="next file")
         time.sleep(1.5)
-        w.keys("s")
+        w.say("Send your comments back to api as one message.", 1.5)
+        w.keys("s", does="send")
         w.see("Good catch")
-        time.sleep(1)
+        w.say("api reads your comment and gets on with the fix.", 3.5)
     return w, rec
 
 
@@ -691,7 +726,7 @@ def scene_step():
     w.see("○")
     repo = w.repos["api"]
     with Recorder(w) as rec:
-        time.sleep(1)
+        w.say("Step mode: each edit waits for your yes.", 2)
         payload = {
             "session_id": SESSION_ID, "transcript_path": str(w.base / "none.jsonl"),
             "cwd": str(repo), "permission_mode": "acceptEdits", "hook_event_name": "PreToolUse",
@@ -702,8 +737,8 @@ def scene_step():
         }
         first = w.hook("pre-tool", payload)
         w.see("threading")
-        time.sleep(2.5)
-        w.keys("y")
+        w.say("api wants to add an import to limiter.py.", 3)
+        w.keys("y", does="allow")
         first.wait()
         (repo / "limiter.py").write_text(LIMITER_OLD.replace("import time\n",
                                                              "import threading\nimport time\n"))
@@ -713,14 +748,14 @@ def scene_step():
             "new_string": "        now = time.monotonic()\n"})
         second = w.hook("pre-tool", payload)
         w.see("monotonic")
-        time.sleep(2.5)
-        w.keys("n")
-        time.sleep(0.5)
+        w.say("The next edit changes how the time is read.", 3)
+        w.keys("n", does="reject")
+        w.say("Say why, and api tries another way.", 0.5)
         w.type("Keep time.time() for now: the tests freeze it with freezegun.")
         time.sleep(0.6)
-        w.keys("Enter")
+        w.keys("Enter", does="send")
         second.wait()
-        time.sleep(2)
+        w.say("The edit is refused, with your reason.", 3)
     return w, rec
 
 
@@ -728,25 +763,25 @@ def scene_quiz():
     w = World([api_agent()], modes={"api": "quiz"})
     w.see("○")
     with Recorder(w) as rec:
-        time.sleep(1)
+        w.say("Quiz mode: api finishes its turn.", 1)
         w.wait("api", True)
         w.see("Your answer")
-        time.sleep(3)
+        w.say("aq asks you to explain the change in your own words.", 3.5)
         # A first try that is off gets a leading question, not the answer.
         w.type("It sets the key's count back to zero, I think.")
         time.sleep(0.8)
-        w.keys("C-s")
+        w.keys("C-s", does="answer")
         w.see("Not yet.")
-        time.sleep(4)
+        w.say("A wrong answer gets a hint, not the answer.", 4)
         w.type("It tops the bucket up for the hour that passed, at rate tokens a second, "
                "but never past burst, so the key gets its full 10 back.")
         time.sleep(0.8)
-        w.keys("C-s")
+        w.keys("C-s", does="answer")
         w.see("Question 2 of 3")
-        time.sleep(2)
+        w.say("Right. On to the next question.", 2)
         # The card behind the box shows the verdict on the last answer.
-        w.keys("Escape")
-        time.sleep(4)
+        w.keys("Escape", does="close")
+        w.say("The card shows how you did.", 4)
     return w, rec
 
 
@@ -760,21 +795,23 @@ def scene_sessions():
     ])
     w.see("each key now gets")
     with Recorder(w) as rec:
-        time.sleep(2)
-        w.keys("l", gap=1.5)
-        w.keys("l", gap=1.5)
-        w.keys("h", "h", gap=1.2)
-        w.keys("Enter")
+        w.say("Nothing waits for you, so aq shows every session live.", 2.5)
+        w.keys("l", gap=1.5, does="next session")
+        w.keys("l", gap=1.5, does="next session")
+        w.keys("h", "h", gap=1.2, does="back")
+        w.say("Write to the session on screen.", 1)
+        w.keys("Enter", does="message")
         w.type("update the README's rate limit section to match")
         time.sleep(0.6)
-        w.keys("Enter")
+        w.keys("Enter", does="send")
         w.see("Updated README.md")
-        time.sleep(2)
-        w.keys("W")
+        w.say("api gets the message and does it.", 2.5)
+        w.say("Ask where a session is up to.", 1)
+        w.keys("W", does="where is it?")
         w.see("Needs you")
-        time.sleep(3.5)
-        w.keys("q")
-        time.sleep(1)
+        w.say("A copy of the session answers. api is not asked.", 4)
+        w.keys("q", does="close")
+        time.sleep(1.5)
     return w, rec
 
 
@@ -806,8 +843,8 @@ def scene_shell():
     (base / ".zshrc").write_text("PS1='%F{blue}%~%f ❯ '\n")
     w.see("sudo systemctl")
     with Recorder(w) as rec:
-        time.sleep(2.5)
-        w.keys("!", gap=0)
+        w.say("api needs you to run a command with sudo.", 3)
+        w.keys("!", gap=0, does="shell")
         aq_files = base / "run" / "aq-shell"
         w.wait_for("aq's zsh files", lambda: (aq_files / ".zshrc").exists())
         # aq's popup is real but tmux draws it outside any pane, so the same
@@ -827,7 +864,7 @@ def scene_shell():
         w.wait_for("the typed command", lambda: "restart api" in w.tmux("capture-pane", "-p", "-t", pane))
         w.overlay = (pane, " shell in api · exit or Ctrl-D closes it · Claude's last command is "
                            "typed in, Enter runs it ")
-        time.sleep(5)
+        w.say("A shell opens in api's folder, with the command typed in.", 5)
     return w, rec
 
 
@@ -835,43 +872,50 @@ def scene_tour():
     w = World([dict(name="api", talk=API_TALK, waiting=True)], tour=True)
     w.see("Welcome to aq")
     with Recorder(w) as rec:
-        time.sleep(2.5)
+        w.say("The first time aq runs, a short tour starts.", 2.5)
         # The pages up to "Try it", then each practice card, key by key.
         for _ in range(4):
-            w.keys("Right", gap=2.2)
+            w.keys("Right", gap=2.2, does="next page")
         w.see("try it")
-        for k in ("j", "L", "v", "F1", "Escape", "c"):
-            w.keys(k, gap=1.6)
+        w.say("Then you try each kind of card on a practice project.", 1.5)
+        for k, does in (("j", "down"), ("L", "next file"), ("v", "view"), ("F1", "help"),
+                        ("Escape", "close"), ("c", "comment")):
+            w.keys(k, gap=1.6, does=does)
         w.type("Should this strip tabs too?")
         time.sleep(0.8)
-        for k in ("C-s", "d", "s", "a"):
-            w.keys(k, gap=2)
+        for k, does in (("C-s", "save"), ("d", "done"), ("s", "send"), ("a", "approve")):
+            w.keys(k, gap=2, does=does)
         w.see("Try it: step mode")
-        time.sleep(2.5)
-        for k in ("M", "y", "n"):
-            w.keys(k, gap=2.2)
+        w.say("Step mode: each edit waits for your yes.", 2.5)
+        for k, does in (("M", "mode"), ("y", "allow"), ("n", "reject")):
+            w.keys(k, gap=2.2, does=does)
         w.type("Return the greeting, as before")
-        w.keys("Enter", gap=1)
+        w.keys("Enter", gap=1, does="send")
         w.see("Try it: quiz mode")
-        time.sleep(2.5)
-        for k in ("M", "i"):
-            w.keys(k, gap=2.2)
+        w.say("Quiz mode: explain the change in your own words.", 2.5)
+        for k, does in (("M", "mode"), ("i", "answer")):
+            w.keys(k, gap=2.2, does=does)
         w.type("'Hello, ' with no name: the check lets spaces through")
-        w.keys("C-s", gap=3.5)
-        w.keys("c", gap=1)
+        w.keys("C-s", gap=3.5, does="answer")
+        w.keys("c", gap=1, does="close")
         w.see("Modes, in short")
-        time.sleep(2.5)
-        w.keys("Right", gap=3)
-        w.keys("Right", "l", "Enter", gap=2)
+        w.say("Last, the sessions view.", 2.5)
+        w.keys("Right", gap=3, does="next page")
+        w.keys("Right", "l", gap=2, does="next")
+        w.keys("Enter", gap=2, does="message")
         w.type("Do the chart colours as well")
-        w.keys("Enter", gap=2)
-        w.keys("W", gap=3.5)
-        w.keys("Escape", "g", "N", "Tab", gap=1.8)
+        w.keys("Enter", gap=2, does="send")
+        w.keys("W", gap=3.5, does="where is it?")
+        w.keys("Escape", gap=1.8, does="close")
+        w.keys("g", gap=1.8, does="go to window")
+        w.keys("N", gap=1.8, does="new session")
+        w.keys("Tab", gap=1.8)
         w.type("Fix the flaky login test")
-        w.keys("Enter", "M", gap=2.2)
-        w.keys("M", gap=1)
+        w.keys("Enter", gap=2.2, does="start")
+        w.keys("M", gap=2.2, does="mode")
+        w.keys("M", gap=1, does="mode")
         w.see("That's it")
-        time.sleep(3)
+        w.say("That's the tour. F1 shows every key at any time.", 3)
     return w, rec
 
 
@@ -905,14 +949,14 @@ def scene_questions():
     write_transcript(w, "api", "open a PR for the limiter change", said)
     w.see("○")
     with Recorder(w) as rec:
-        time.sleep(1.5)
+        w.say("api is writing a pull request.", 1.5)
         # The turn ends on a request to approve: its message becomes a card.
         w.wait("api", True)
         w.see("Claude is asking")
-        time.sleep(4.5)
-        w.keys("a", gap=2.5)
+        w.say("Its turn ends on a question, so the question comes as a card.", 4.5)
+        w.keys("a", gap=2.5, does="approve")
         w.wait("api", False)
-        time.sleep(1)
+        w.say("api opens the PR, then asks what to do next.", 1)
         # Claude's own option menu, caught by the hook before it shows.
         hook = w.hook("pre-tool", {
             "session_id": SESSION_ID, "transcript_path": "", "cwd": str(w.repos["api"]),
@@ -926,11 +970,11 @@ def scene_questions():
                       "description": "Nothing checks that an 11th quick call is refused"},
                      {"label": "Nothing", "description": "Wait for the review"}]}]}})
         w.see("What should I do")
-        time.sleep(4)
-        w.keys("j", gap=1.2)
-        w.keys("Enter", gap=1)
+        w.say("Claude Code's own menu of options comes as a card too.", 4)
+        w.keys("j", gap=1.2, does="down")
+        w.keys("Enter", gap=1, does="pick")
         hook.wait(timeout=10)
-        time.sleep(2.5)
+        w.say("Your pick goes back to api.", 3)
     return w, rec
 
 
@@ -952,21 +996,24 @@ def scene_items():
     write_transcript(w, "api", "finish the limiter and get it ready for review", said)
     w.see("○")
     with Recorder(w) as rec:
-        time.sleep(1.5)
+        w.say("api finishes the limiter, and its reply asks three things.", 1.5)
         # The turn ends on three things for you: Haiku lists them, and each
         # becomes a card of its own.
         w.wait("api", True)
         w.see("Decision 1 of 3", timeout=30)
-        time.sleep(3)
-        w.keys("j", gap=1.2)
-        w.keys("Enter", gap=2.5)
+        w.say("Each one becomes a card. The first is a choice.", 3.5)
+        w.keys("j", gap=1.2, does="down")
+        w.keys("Enter", gap=1.5, does="pick")
+        w.say("The second needs your own words.", 1.5)
         # A question with no options: only your own words answer it.
-        w.keys("Enter", gap=1.2)
+        w.keys("Enter", gap=1.2, does="reply")
         w.type("Rate limit per key with a token bucket")
         time.sleep(0.8)
-        w.keys("Enter", gap=2.5)
+        w.keys("Enter", gap=1.5, does="send")
+        w.say("The third is a task for you. Do it, then say so.", 2.5)
         # Done: the last answer sends all three as one message.
-        w.keys("y", gap=3)
+        w.keys("y", gap=1.5, does="done")
+        w.say("All three answers go back to api as one message.", 3)
     return w, rec
 
 
@@ -1021,7 +1068,7 @@ def scene_plan():
     talk = w.base / "api.talk"
     w.see("○")
     with Recorder(w) as rec:
-        time.sleep(1.5)
+        w.say("api has planned the change and asks to start.", 1.5)
         # Claude Code asks aq through its hook, and draws its own menu too.
         approval = w.hook("permission", {
             "session_id": SESSION_ID, "transcript_path": "", "cwd": str(w.repos["api"]),
@@ -1030,12 +1077,12 @@ def scene_plan():
         Path(f"{talk}.menu").write_text(PLAN_MENU)
         os.kill(int(Path(f"{talk}.pid").read_text()), signal.SIGUSR1)
         w.see("Key points:")
-        time.sleep(5)
+        w.say("Claude Haiku sums up the plan in a few key points.", 5)
         # y approves the plan and picks yes in Claude Code's menu.
-        w.keys("y")
+        w.keys("y", does="approve")
         approval.wait(timeout=10)
         w.see("Auto mode on")
-        time.sleep(3.5)
+        w.say("y also picks yes in Claude Code's own menu. api starts.", 4)
     return w, rec
 
 
@@ -1047,11 +1094,11 @@ def scene_zen():
     ])
     w.see("each key now gets")
     with Recorder(w) as rec:
-        time.sleep(2.5)
-        w.keys("z", gap=3)
-        w.keys("l", gap=2.5)
-        w.keys("l", gap=2.5)
-        w.keys("z", gap=2.5)
+        w.say("Hide everything but the sessions themselves.", 2.5)
+        w.keys("z", gap=3, does="zen")
+        w.keys("l", gap=2.5, does="next session")
+        w.keys("l", gap=2.5, does="next session")
+        w.keys("z", gap=2.5, does="back")
     return w, rec
 
 
@@ -1069,11 +1116,10 @@ def scene_hero():
                      "make it a token bucket per key", "Done: a token bucket per key.")
     w.see("○")
     with Recorder(w) as rec:
-        w.caption = "Three agents at work in tmux. aq watches them all."
-        time.sleep(3)
-        w.keys("l", gap=1.4)
-        w.keys("l", gap=1.4)
-        w.keys("l", gap=1.4)
+        w.say("Three agents work in tmux. aq runs beside them.", 3)
+        w.keys("l", gap=1.4, does="next session")
+        w.keys("l", gap=1.4, does="next session")
+        w.keys("l", gap=1.4, does="next session")
         permission = w.hook("permission", {
             "session_id": session["web"], "transcript_path": "", "cwd": str(w.repos["web"]),
             "hook_event_name": "PermissionRequest", "tool_name": "Bash",
@@ -1081,31 +1127,25 @@ def scene_hero():
                            "description": "Apply the pending migration to the dev database"},
             "permission_suggestions": []})
         w.see("Apply the pending migration")
-        w.caption = "web wants to run a command. It comes to you as a card."
-        time.sleep(3.5)
+        w.say("1. web asks to run a command. It comes to you as a card.", 4)
         # The api session finishes while the card is up: its review waits behind it.
         w.wait("api", True)
-        w.caption = "api finishes meanwhile. The bar counts what waits."
-        time.sleep(3.5)
-        w.caption = "y allows the command. The next card comes up."
-        time.sleep(1.5)
-        w.keys("y")
+        w.say("api finishes meanwhile. Its card waits its turn: see the top bar.", 4)
+        w.say("One key answers the card.", 1.2)
+        w.keys("y", does="allow")
         permission.wait(timeout=10)
         w.see("limiter.py")
-        w.caption = "api's finished turn, as a diff to review."
-        time.sleep(3)
-        w.keys("v", gap=1)
-        w.keys(*["j"] * 13, gap=0.2)
-        w.caption = "c comments on a line, as in a pull request."
-        time.sleep(1)
-        w.keys("c")
+        w.say("2. The next card: api's finished turn, as a diff.", 3.5)
+        w.keys("v", gap=1, does="view the diff")
+        w.keys(*["j"] * 13, gap=0.2, does="move down")
+        w.say("Comment on a line, as in a pull request.", 1)
+        w.keys("c", does="comment")
         w.type("Buckets are never removed, so one per key ever seen stays in memory forever.",
                delay=0.025)
         time.sleep(0.6)
-        w.keys("C-s")
-        w.caption = "s sends the comments back to api as one message."
-        time.sleep(2.5)
-        w.keys("s")
+        w.keys("C-s", does="save")
+        w.say("Send the comment back to api.", 1.5)
+        w.keys("s", does="send")
         time.sleep(2)
         w.wait("api", False)
         question = w.hook("pre-tool", {
@@ -1118,29 +1158,23 @@ def scene_hero():
                      {"label": "Under Reference", "description": "With the file format specs"},
                      {"label": "Its own section", "description": "Linked from the front page"}]}]}})
         w.see("Where should the export page go")
-        w.caption = "docs asks a question. A number key answers it."
-        time.sleep(3.5)
-        w.keys("2")
+        w.say("3. docs asks a question. Pick an answer by its number.", 4)
+        w.keys("2", does="option 2")
         question.wait(timeout=10)
-        w.caption = "Nothing waits: back to the sessions. api is on your comment."
-        time.sleep(3.5)
-        w.caption = "W says where api is up to. api itself is not asked."
-        time.sleep(1.5)
-        w.keys("W")
+        w.say("Nothing waits now, so aq shows the sessions.", 3.5)
+        w.say("Ask where api is up to, without asking api.", 1.2)
+        w.keys("W", does="where is it?")
         w.see("Needs you")
         time.sleep(4.5)
-        w.keys("q", gap=1)
-        w.caption = "F hands api's work to another agent, such as Codex."
-        time.sleep(1.5)
-        w.keys("F")
+        w.keys("q", gap=1, does="close")
+        w.say("Hand api's work to another agent.", 1.2)
+        w.keys("F", does="hand over")
         w.see("Codex")
         time.sleep(2.5)
-        w.keys("x")
+        w.keys("x", does="Codex")
         w.see("Opened api-codex")
-        w.caption = "Codex picks it up in a git worktree of its own."
-        time.sleep(3)
-        w.caption = "Claude Code, Codex and Antigravity: one queue for all."
-        time.sleep(3)
+        w.say("Codex takes over in a git worktree of its own.", 3.5)
+        w.say("Claude Code, Codex and Antigravity: one queue for all.", 3.5)
     return w, rec
 
 
@@ -1151,28 +1185,30 @@ def scene_new():
     ])
     w.see("each key now gets")
     with Recorder(w) as rec:
-        time.sleep(2)
+        w.say("Start a new session in this project, in its own worktree.", 2)
         # In this project, in a worktree of its own.
-        w.keys("N", gap=1.5)
+        w.keys("N", gap=1.5, does="new session")
         w.type("Add a test that an 11th quick call is refused")
         time.sleep(0.8)
+        w.say("Pick the agent: Codex, Antigravity or Claude Code.", 0.8)
         # Ctrl-T picks the agent: Codex, Antigravity, then back to Claude Code.
-        w.keys("C-t", gap=1.2)
-        w.keys("C-t", gap=1.2)
-        w.keys("C-t", gap=1.2)
+        w.keys("C-t", gap=1.2, does="agent")
+        w.keys("C-t", gap=1.2, does="agent")
+        w.keys("C-t", gap=1.2, does="agent")
         w.keys("Tab", gap=1.8)
-        w.keys("Enter", gap=2.5)
+        w.keys("Enter", gap=2.5, does="start")
+        w.say("Or start one in another folder, even a new one.", 1.2)
         # In another folder, one that is not there yet.
-        w.keys("N", gap=1.2)
-        w.keys("C-o", gap=2.5)
+        w.keys("N", gap=1.2, does="new session")
+        w.keys("C-o", gap=2.5, does="other folder")
         w.keys("Down", gap=0.8)
         w.keys("Down", gap=1.2)
         w.type("cli")
         time.sleep(2.5)
-        w.keys("Enter", gap=1.8)
+        w.keys("Enter", gap=1.8, does="use it")
         w.type("Start a small CLI client for the API")
         time.sleep(0.8)
-        w.keys("Enter", gap=3)
+        w.keys("Enter", gap=3, does="start")
     return w, rec
 
 
@@ -1180,19 +1216,20 @@ def scene_settings():
     w = World([dict(name="api", talk=API_TALK, waiting=True)])
     w.see("each key now gets")
     with Recorder(w) as rec:
-        time.sleep(2)
-        w.keys("F4", gap=2.5)
+        w.say("Every setting is one screen away.", 2)
+        w.keys("F4", gap=2.5, does="settings")
+        w.say("A setting changes as you pick it, such as the theme.", 0.5)
         # The theme changes as it is chosen.
-        w.keys("l", gap=1.5)
-        w.keys("l", gap=1.5)
-        w.keys("h", "h", gap=1.2)
+        w.keys("l", gap=1.5, does="next")
+        w.keys("l", gap=1.5, does="next")
+        w.keys("h", "h", gap=1.2, does="back")
         for _ in range(7):
-            w.keys("j", gap=0.5)
+            w.keys("j", gap=0.5, does="down")
         w.see("Merge PRs by")
-        time.sleep(1.2)
-        w.keys("l", gap=1.5)
-        w.keys("h", gap=2)
-        w.keys("Escape", gap=2)
+        w.say("Or how aq merges pull requests.", 1.2)
+        w.keys("l", gap=1.5, does="next")
+        w.keys("h", gap=2, does="back")
+        w.keys("Escape", gap=2, does="close")
     return w, rec
 
 
@@ -1209,19 +1246,19 @@ def scene_merge():
     git(repo, "commit", "-qam", "Rate limit per key with a token bucket")
     w.see("○")
     with Recorder(w) as rec:
-        time.sleep(2)
-        w.keys("R")
+        w.say("api has opened pull request #12.", 2)
+        w.keys("R", does="pull requests")
         w.see("#12")
-        time.sleep(2)
-        w.keys("Enter")
+        w.say("aq lists the open pull requests.", 2)
+        w.keys("Enter", does="open")
         w.see("limiter.py")
-        time.sleep(3)
-        w.keys("a")
+        w.say("The PR opens as a review card, like a finished turn.", 3.5)
+        w.keys("a", does="approve")
         w.see("Ready to merge")
-        time.sleep(3)
-        w.keys("y")
+        w.say("Approved with no comments, so aq offers to merge it.", 3.5)
+        w.keys("y", does="merge")
         w.see("Merged PR #12")
-        time.sleep(3)
+        w.say("Merged. Merges always wait for your yes.", 3.5)
     return w, rec
 
 
@@ -1233,15 +1270,15 @@ def scene_fork():
     ])
     w.see("each key now gets")
     with Recorder(w) as rec:
-        time.sleep(2)
-        w.keys("T")
+        w.say("Catch up on a session without reading its whole turn.", 2)
+        w.keys("T", does="sum up")
         w.see("Decide whether a burst")
-        time.sleep(5)
-        w.keys("q", gap=1.5)
-        w.keys("W")
+        w.say("A copy of the session sums up its last turn.", 5)
+        w.keys("q", gap=1.5, does="close")
+        w.keys("W", does="where is it?")
         w.see("Needs you")
-        time.sleep(5)
-        w.keys("q", gap=2)
+        w.say("api itself is not asked, so its context stays clean.", 5)
+        w.keys("q", gap=2, does="close")
     return w, rec
 
 
@@ -1253,14 +1290,14 @@ def scene_handoff():
                      "make it a token bucket per key", said)
     w.see("each key now gets")
     with Recorder(w) as rec:
-        time.sleep(2)
-        w.keys("F")
+        w.say("Hand api's work to another agent.", 2)
+        w.keys("F", does="hand over")
         w.see("Codex")
-        time.sleep(3)
-        w.keys("x")
+        w.say("Pick the agent. It gets api's latest turns.", 3)
+        w.keys("x", does="Codex")
         # aq stays on screen; the status line names Codex's new window.
         w.see("Opened api-codex")
-        time.sleep(5)
+        w.say("Codex starts in a new window and git worktree. api runs on.", 5)
     return w, rec
 
 
@@ -1284,8 +1321,8 @@ def main():
     for name in names:
         try:
             w, rec = SCENES[name]()
-            # The hero's captions need time to be read.
-            svg = to_svg(rec.frames, rec.end, max_idle=6 if name == "hero" else 2.5)
+            # Captions need time to be read, so pauses are cut at 6 s only.
+            svg = to_svg(rec.frames, rec.end, max_idle=6)
         finally:
             for w in list(WORLDS):
                 w.close()
