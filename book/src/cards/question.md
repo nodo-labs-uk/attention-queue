@@ -50,7 +50,7 @@ The colours are those of the Tokyo Night theme; other themes use their own. It t
 | `h` `l` | the item before or the next one; `←` `→` and `s` do the same |
 | `v` | show the whole reply, with the card's usual keys; `v` again comes back to the list |
 
-A question about an item stays in the card, under the item, so the session is not interrupted and does not ask its own question again. If Haiku cannot tell from the end of the session or the project's files, the card says "Not in the session or the project" in one line, and `A` asks the session's own model.
+A question about an item stays in the card, under the item, so the session is not interrupted and does not ask its own question again. Haiku answers from the session, the project's files and its own technical knowledge, not only from what the card says. If the answer depends on something it cannot know, it gives the answer for each case. If it cannot answer at all, the card says "Not in the session or the project" in one line, and `A` asks the session's own model.
 
 Your answer to the last item sends every answer to the session as one message, numbered as the items are; a skipped item says "No answer yet." To check them first, move past the last item with `l`: the card lists your answers, and `Enter` sends them. `d`, `x`, `g`, `a`, `c` and `r` work as on any question card.
 
