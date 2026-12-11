@@ -1,6 +1,6 @@
 [package]
 name = "aq"
-version = "0.1.19"
+version = "0.1.20"
 description = "An opinionated TUI session manager and review panel for coding agents: Claude Code, Codex and Antigravity, any model, one key per decision"
 license = "MIT"
 repository = "https://github.com/nodo-labs-uk/attention-queue"
