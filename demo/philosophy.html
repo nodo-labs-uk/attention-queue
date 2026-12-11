@@ -8,7 +8,6 @@
 <title>aq: one decision at a time</title>
 <style>
   /* The website's fonts, from site/fonts: serve the repo's root to load them. */
-  @font-face { font-family: "Newsreader"; src: url("../site/fonts/newsreader-latin-500-normal.woff2"); font-weight: 500; }
   @font-face { font-family: "IBM Plex Mono"; src: url("../site/fonts/ibm-plex-mono-latin-400-normal.woff2"); font-weight: 400; }
   @font-face { font-family: "IBM Plex Mono"; src: url("../site/fonts/ibm-plex-mono-latin-600-normal.woff2"); font-weight: 600 700; }
   html, body { margin: 0; background: #282c34; }
@@ -23,7 +22,6 @@
 "use strict";
 const W = 960, H = 540, LOOP = 14, FPS = 15;
 const FONT = "'IBM Plex Mono','DejaVu Sans Mono',Menlo,Consolas,monospace";
-const SERIF = "Newsreader,Georgia,serif";
 // The banner's colours.
 const C = {
   bg: "#282c34", panel: "#21252b", line: "#3e4451", text: "#ffffff", dim: "#9099a6",
@@ -130,9 +128,9 @@ function flush() {
 
 // ---------- Words, on the 2D canvas above ----------
 const ctx = document.getElementById("words").getContext("2d");
-function text(s, x, y, color, size = 13, align = "left", weight = "normal", alpha = 1, family = FONT) {
+function text(s, x, y, color, size = 13, align = "left", weight = "normal", alpha = 1) {
   ctx.globalAlpha = alpha;
-  ctx.font = `${weight} ${size}px ${family}`;
+  ctx.font = `${weight} ${size}px ${FONT}`;
   ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = "middle";
   ctx.fillText(s, x, y);
   ctx.globalAlpha = 1;
@@ -165,15 +163,15 @@ const cards = ORDER.map((kind, i) => ({
 }));
 
 // Without aq: work streams at you from every session at once.
-const L = { x0: 20, x1: 470, chipX: 85, you: { x: 385, y: 278 } };
+const L = { x0: 20, x1: 470, chipX: 85, you: { x: 385, y: 262 } };
 // With aq: cards go into aq's lane, routine ones carry on, and the
 // front card comes to you, is answered with one key and is done.
-const R = { x0: 490, x1: 940, chipX: 555, gate: 668, head: 796, you: { x: 880, y: 278 } };
+const R = { x0: 490, x1: 940, chipX: 555, gate: 668, head: 796, you: { x: 880, y: 262 } };
 // Lane slots, how many show, and how long one card holds you.
 const SLOT = 32, SHOWN = 4, SERVE = 1.4;
 // Where the key that answers the front card shows, above you.
-const KEY = { x: 880, y: 196, size: 34 };
-const chipY = (s) => 150 + s * 64;
+const KEY = { x: 880, y: 164, size: 34 };
+const chipY = (s) => 110 + s * 76;
 {
   let free = 0;
   for (const c of cards) {
@@ -257,12 +255,11 @@ function renderAt(t) {
   ctx.clearRect(0, 0, W, H);
 
   // Panels.
-  for (const p of [L, R]) rect((p.x0 + p.x1) / 2, 290, p.x1 - p.x0, 390, rgb(C.panel), 10);
-  text("Your brain is serial. Your agents are not.", W / 2, 46, C.text, 32, "center", "500", 1, SERIF);
-  text("Without aq", L.x0 + 20, 115 - 6, C.red, 15, "left", "bold");
-  text("everything at once", L.x1 - 20, 115 - 6, C.dim, 12, "right");
-  text("With aq", R.x0 + 20, 115 - 6, C.green, 15, "left", "bold");
-  text("one at a time", R.x1 - 20, 115 - 6, C.dim, 12, "right");
+  for (const p of [L, R]) rect((p.x0 + p.x1) / 2, 255, p.x1 - p.x0, 470, rgb(C.panel), 10);
+  text("Without aq", L.x0 + 20, 48, C.red, 15, "left", "bold");
+  text("everything at once", L.x1 - 20, 48, C.dim, 12, "right");
+  text("With aq", R.x0 + 20, 48, C.green, 15, "left", "bold");
+  text("one at a time", R.x1 - 20, 48, C.dim, 12, "right");
 
   // ----- Without aq -----
   for (let s = 0; s < SESSIONS.length; s++) {
@@ -359,8 +356,8 @@ function renderAt(t) {
   const legend = [["diff", "diff to review"], ["ask", "question"], ["perm", "permission"], ["routine", "routine"]];
   let lx = 210;
   for (const [kind, label] of legend) {
-    card(lx, 512, kind); glyph(lx, 512, kind);
-    text(label, lx + 22, 512, C.dim, 12);
+    card(lx, 515, kind); glyph(lx, 512, kind);
+    text(label, lx + 22, 515, C.dim, 12);
     lx += 44 + label.length * 7.5;
   }
   flush();
@@ -382,7 +379,7 @@ async function record() {
   await fetch("/done", { method: "POST" });
 }
 // A canvas does not ask for a font until it draws, so load them first.
-Promise.all([`500 32px ${SERIF}`, `13px ${FONT}`, `bold 13px ${FONT}`]
+Promise.all([`13px ${FONT}`, `bold 13px ${FONT}`]
   .map((f) => document.fonts.load(f))).then(() => {
   if (capture) { record(); return; }
   const t0 = performance.now();
