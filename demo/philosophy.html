@@ -155,23 +155,8 @@ const KINDS = {
 };
 const ORDER = ["diff", "ask", "routine", "perm", "diff", "routine", "ask", "diff",
   "perm", "routine", "ask", "diff", "routine", "perm", "ask", "diff"];
-// What each card says once it reaches you, and the one key that answers
-// it. A permission card shows Haiku's one-line summary of the request.
-const SAYS = {
-  diff: [
-    ["finished a turn: 2 files, +24 −11", "a", "approve"],
-    ["finished a turn: 1 file, +8 −3", "c", "comment"],
-  ],
-  ask: [
-    ["Open the PR now, or add a test?", "1", "open the PR"],
-    ["Keep the old endpoint for a release?", "2", "keep it"],
-  ],
-  perm: [
-    ["Haiku: applies the migration to dev", "y", "allow"],
-    ["Haiku: clears the cache and rebuilds", "y", "allow"],
-    ["Haiku: pushes the branch to origin", "y", "allow"],
-  ],
-};
+// The keys that answer each kind of card.
+const KEYS = { diff: ["a", "c"], ask: ["1", "2"], perm: ["y"] };
 const TRAVEL = 0.7;
 const cards = ORDER.map((kind, i) => ({
   kind, i,
@@ -186,8 +171,8 @@ const L = { x0: 20, x1: 470, chipX: 85, you: { x: 385, y: 278 } };
 const R = { x0: 490, x1: 940, chipX: 555, gate: 668, head: 796, you: { x: 880, y: 278 } };
 // Lane slots, how many show, and how long one card holds you.
 const SLOT = 32, SHOWN = 4, SERVE = 1.4;
-// The box a card opens into when it reaches you.
-const OPEN = { x: 785, y: 176, w: 300, h: 60 };
+// Where the key that answers the front card shows, above you.
+const KEY = { x: 880, y: 196, size: 34 };
 const chipY = (s) => 150 + s * 64;
 {
   let free = 0;
@@ -201,8 +186,8 @@ const chipY = (s) => 150 + s * 64;
   const seen = { diff: 0, ask: 0, perm: 0 };
   for (const c of cards) {
     if (c.kind === "routine") continue;
-    const list = SAYS[c.kind];
-    [c.says, c.key, c.does] = list[seen[c.kind]++ % list.length];
+    const keys = KEYS[c.kind];
+    c.key = keys[seen[c.kind]++ % keys.length];
   }
 }
 const served = cards.filter((c) => c.kind !== "routine");
@@ -265,17 +250,6 @@ function keycap(x, y, k, alpha, size = 26, pressed = false) {
   box(x, y, size, size, rgb(pressed ? C.yellow : C.text, alpha), onPanel(face, alpha), 5);
   text(k, x, y + 1, pressed ? C.bg : C.text, size * 0.55, "center", "bold", alpha);
 }
-// The front card, opened where you can read it: what it says, and the
-// key that answers it.
-function opened(c, alpha, k) {
-  const { x, y, w, h } = OPEN, left = x - w / 2 + 14;
-  box(x, y, w, h, rgb(KINDS[c.kind].color, alpha), onPanel(C.bg, alpha), 8, 2);
-  text(c.says, left, y - 12, C.text, 12, "left", "normal", alpha);
-  const pressed = k > 0.62;
-  keycap(left + 11, y + 14, c.key, alpha, 22, pressed);
-  text(c.does, left + 32, y + 14, pressed ? C.yellow : C.dim, 13, "left", pressed ? "bold" : "normal", alpha);
-}
-
 function renderAt(t) {
   t = ((t % LOOP) + LOOP) % LOOP;
   // The last half second fades everything out, so the loop joins up.
@@ -359,16 +333,15 @@ function renderAt(t) {
       continue;
     }
     if (t < c.end) {
-      // The front card rises and opens where you can read it; one key
-      // answers it, and it is done.
+      // The front card goes to you, and one key answers it.
       const k = (t - c.start) / SERVE;
-      if (k < 0.2) {
-        const e = ease(k / 0.2);
-        const x = lerp(R.head, OPEN.x, e), y = lerp(laneY, OPEN.y, e);
-        card(x, y, c.kind, fade); glyph(x, y, c.kind, fade);
+      if (k < 0.25) {
+        const e = ease(k / 0.25);
+        const x = lerp(R.head, R.you.x, e), y = lerp(laneY, R.you.y, e);
+        card(x, y, c.kind, (1 - e) * fade); glyph(x, y, c.kind, (1 - e) * fade);
       }
       const shown = ease((k - 0.15) / 0.1) * (1 - ease((k - 0.86) / 0.12));
-      if (shown > 0) opened(c, shown * fade, k);
+      if (shown > 0) keycap(KEY.x, KEY.y, c.key, shown * fade, KEY.size, k > 0.62);
     }
   }
   // Each decision: one calm green pulse.
