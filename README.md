@@ -26,13 +26,13 @@ aq watches your Claude Code, Codex and Antigravity sessions in tmux. Only the pe
 
 ## Why aq
 
-- **aq decides what reaches you.** Routine work carries on without you. Permission prompts, questions, plans and finished turns from every session wait in one queue and come to you one card at a time. A card that arrives while you are on another waits its turn, so nothing takes the screen from under you.
-- **One key moves a session on.** `y` allows a command, `a` approves a turn, `1`-`9` sends a saved reply, and `s` sends your review comments back. You answer from aq, without hunting through tmux windows.
-- **Permission prompts you can read at a glance.** Claude Haiku sums up each request in one line: what the call does and why. `v` shows the whole request when you want it.
-- **Need more control? Pick a mode per project.** A project starts in vibe mode: the agent codes, and only its questions and permission prompts reach you. `M` moves it to review mode, where you read each finished turn's diff, comment on its lines as in a PR, and send the comments back with one key. Step mode makes each edit wait for your yes.
-- **Want to really understand the code? Quiz mode asks you about it.** When a session finishes a turn, aq picks parts of its diff and asks you to explain them in your own words. An answer that is not right gets a leading question and another try, so you know the change before you build on it.
+- **Only what needs you.** Questions and permission prompts from every session wait in one queue. Routine work carries on.
+- **One key per decision.** `y` allows, `a` approves, `1`-`9` sends a saved reply.
+- **Permission prompts in one line.** Claude Haiku says what the call does and why.
+- **Need more control?** Review mode shows each finished turn as a diff to comment on, like a PR. Step mode holds each edit for your yes.
+- **Want to really understand the code?** Quiz mode asks you to explain the change in your own words.
 
-aq works with Claude Code, Codex and Antigravity, which all join through hooks, and with any model that they run. Around the queue are smaller tools: `T` sums up a turn, `W` says where a session is up to, and `F` hands the work to another agent.
+Works with Claude Code, Codex and Antigravity, on any model.
 
 [![Play the one-minute demo: three sessions at work, where a permission prompt is allowed, a finished turn is reviewed and the comment sent back, a question is answered, W says where a session is up to, and F hands a session to Codex in its own worktree, all from aq](docs/media/hero-poster.svg)](docs/media/hero.svg)
 
