@@ -83,16 +83,18 @@ if args[:1] == ["agents"]:
     sys.exit("fake-claude: aq reads the agent list from AQ_AGENTS_JSON in the demo")
 schema = args[args.index("--json-schema") + 1] if "--json-schema" in args else ""
 prompt = sys.stdin.read()
-if '"items"' in schema and "Three things need you" not in prompt:
+# The quiz's schema has "items" too, as JSON Schema's word for an array's entries.
+quiz = '"questions"' in schema
+if '"items"' in schema and not quiz and "Three things need you" not in prompt:
     # Only the items scene's reply has items to list: the rest answer at
     # once, so their cards never show that they are being listed.
     print(json.dumps({"is_error": False, "structured_output": {"items": []}}))
     sys.exit()
 time.sleep(2)
-if '"items"' in schema:
-    out = {"is_error": False, "structured_output": ITEMS}
-elif '"questions"' in schema:
+if quiz:
     out = {"is_error": False, "structured_output": QUIZ}
+elif '"items"' in schema:
+    out = {"is_error": False, "structured_output": ITEMS}
 elif '"verdict"' in schema:
     # The first try gets a leading question; the next is right.
     first = "Earlier tries" not in prompt

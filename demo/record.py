@@ -244,6 +244,8 @@ class World:
         self.caption = None
         # The pane recorded instead of aq's, once aq has switched to it.
         self.shown = None
+        # The keys pressed, as (time, label), for the keycap under the frame.
+        self.pressed = []
 
     def tmux(self, *args):
         env = {k: v for k, v in os.environ.items() if k not in ("TMUX", "TMUX_PANE")}
@@ -274,8 +276,28 @@ class World:
 
     def keys(self, *keys, gap=0.6):
         for k in keys:
+            self.pressed.append((time.time(), key_label(k)))
             self.tmux("send-keys", "-t", self.aq, k)
             time.sleep(gap)
+
+    def keycast(self, now):
+        """The keys just pressed, as the keycap shows them: presses less than
+        KEY_RUN apart run together, a repeat counts up, and the run stays up
+        KEY_SHOW after its last press."""
+        if not self.pressed or now - self.pressed[-1][0] > KEY_SHOW:
+            return None
+        run = [self.pressed[-1]]
+        for p in reversed(self.pressed[:-1]):
+            if run[0][0] - p[0] > KEY_RUN:
+                break
+            run.insert(0, p)
+        groups = []
+        for _, label in run:
+            if groups and groups[-1][0] == label:
+                groups[-1][1] += 1
+            else:
+                groups.append([label, 1])
+        return "  ".join(l if n == 1 else f"{l} ×{n}" for l, n in groups[-2:])
 
     def type(self, text, delay=0.035):
         for c in text:
@@ -316,8 +338,9 @@ class Recorder:
                 popup = self.world.tmux("capture-pane", "-p", "-e", "-t", pane)
                 s = composite(s, popup, title)
             caption = self.world.caption
-            if not self.frames or self.frames[-1][1:] != (s, caption):
-                self.frames.append((time.time() - start, s, caption))
+            key = self.world.keycast(time.time())
+            if not self.frames or self.frames[-1][1:] != (s, caption, key):
+                self.frames.append((time.time() - start, s, caption, key))
             time.sleep(0.1)
         self.end = time.time() - start
 
@@ -474,6 +497,36 @@ def row_svg(line):
 
 
 CAPTION_FS, CAPTION_H = 25, 64
+# The keycap at the right of the bar under the frame.
+KEY_FS, KEY_H, KEY_CW = 30, 46, 18.1
+# Presses closer than KEY_RUN seconds show together; a run stays KEY_SHOW.
+KEY_RUN, KEY_SHOW = 0.8, 1.6
+KEY_NAMES = {"Enter": "Enter", "Escape": "Esc", "Space": "Space", "BSpace": "Backspace",
+             "Tab": "Tab", "BTab": "Shift-Tab", "Up": "↑", "Down": "↓", "Left": "←",
+             "Right": "→", "PPage": "PgUp", "NPage": "PgDn", "Home": "Home", "End": "End"}
+
+
+def key_label(k):
+    """A tmux key name as a person would write it: C-t is Ctrl-T."""
+    if k in KEY_NAMES:
+        return KEY_NAMES[k]
+    if k.startswith("C-"):
+        return "Ctrl-" + key_label(k[2:]).upper()
+    if k.startswith("M-"):
+        return "Alt-" + key_label(k[2:])
+    return k
+
+
+def keycap(label, y):
+    """The keycap for `label`, right-aligned in the bar whose top is `y`.
+    Plain rect and text, no group: hero_poster.py cuts frames out by <g>."""
+    w = len(label) * KEY_CW + 32
+    x = COLS * CW - w
+    top = y + (CAPTION_H - KEY_H) / 2
+    return (f'<rect x="{x:.0f}" y="{top:.0f}" width="{w:.0f}" height="{KEY_H}" rx="8" '
+            f'fill="#3a3f4b" stroke="#f0c674" stroke-width="2"/>'
+            f'<text class="key" x="{x + w / 2:.0f}" y="{top + 33:.0f}">'
+            f'{html.escape(label, quote=False)}</text>')
 
 
 def to_svg(frames, total, hold=4.0, max_idle=2.5):
@@ -484,11 +537,13 @@ def to_svg(frames, total, hold=4.0, max_idle=2.5):
         prev = at
         times.append(t)
     duration = times[-1] + hold
-    captioned = any(c for *_, c in frames)
+    barred = any(c or k for *_, c, k in frames)
     w = COLS * CW + 2 * PAD
-    h = ROWS * LH + 2 * PAD + (CAPTION_H if captioned else 0)
+    h = ROWS * LH + 2 * PAD + (CAPTION_H if barred else 0)
+    # Captions centre in the bar left of where the keycap goes.
+    cap_x = (COLS * CW - 220) / 2
     rows, defs, uses = {}, [], []
-    for i, (_, screen, caption) in enumerate(frames):
+    for i, (_, screen, caption, key) in enumerate(frames):
         lines = screen.split("\n")[:ROWS]
         frame = []
         for r, line in enumerate(lines):
@@ -499,8 +554,10 @@ def to_svg(frames, total, hold=4.0, max_idle=2.5):
                 defs.append(f'<g id="{rows[line]}">{row_svg(line)}</g>')
             frame.append(f'<use href="#{rows[line]}" y="{r * LH}"/>')
         if caption:
-            frame.append(f'<text class="cap" x="{COLS * CW / 2:.0f}" y="{ROWS * LH + PAD + 41}">'
+            frame.append(f'<text class="cap" x="{cap_x:.0f}" y="{ROWS * LH + PAD + 41}">'
                          f'{html.escape(caption, quote=False)}</text>')
+        if key:
+            frame.append(keycap(key, ROWS * LH + PAD))
         uses.append(f'<g transform="translate(0 {i * h})">{"".join(frame)}</g>')
     keys = []
     for i, t in enumerate(times):
@@ -510,12 +567,13 @@ def to_svg(frames, total, hold=4.0, max_idle=2.5):
 <style>
 text{{font-family:"JetBrains Mono","DejaVu Sans Mono",Menlo,Consolas,monospace;font-size:{FS}px;white-space:pre}}
 .cap{{font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;font-size:{CAPTION_FS}px;fill:#f2f2f2;text-anchor:middle}}
+.key{{font-size:{KEY_FS}px;font-weight:bold;fill:#f0c674;text-anchor:middle}}
 .film{{animation:play {duration:.2f}s step-end infinite}}
 @keyframes play{{{"".join(keys)}}}
 </style>
 <defs>{"".join(defs)}</defs>
 <rect width="100%" height="100%" rx="8" fill="{BG}"/>
-{f'<rect y="{ROWS * LH + 2 * PAD}" width="100%" height="{CAPTION_H}" fill="#1d2026"/>' if captioned else ''}
+{f'<rect y="{ROWS * LH + 2 * PAD}" width="100%" height="{CAPTION_H}" fill="#1d2026"/>' if barred else ''}
 <svg x="{PAD}" y="{PAD}" width="{COLS * CW:.0f}" height="{h - 2 * PAD}">
 <g class="film">{"".join(uses)}</g>
 </svg>
@@ -1234,7 +1292,7 @@ def main():
                 w.close()
         (OUT / f"{name}.svg").write_text(svg)
         if dump := os.environ.get("DEMO_DUMP"):
-            plain = [run("sed", "s/\x1b\\[[0-9;]*m//g", inp=f) for _, f, _ in rec.frames]
+            plain = [run("sed", "s/\x1b\\[[0-9;]*m//g", inp=f) for _, f, *_ in rec.frames]
             Path(dump, f"{name}.txt").write_text("\n=====\n".join(plain))
         print(f"{name}: {len(rec.frames)} frames, {len(svg) // 1024} KB")
 
