@@ -17,7 +17,8 @@
   <a href="#why-aq">Why aq</a> ·
   <a href="#install">Install</a> ·
   <a href="#features">Features</a> ·
-  <a href="https://nodo-labs-uk.github.io/attention-queue/">Documentation</a>
+  <a href="https://nodo-labs-uk.github.io/attention-queue/">Documentation</a> ·
+  <a href="https://aq.nodolabs.co.uk">Website</a>
 </p>
 
 ## Why aq
@@ -37,13 +38,10 @@ Works with Claude Code, Codex and Antigravity, on any model.
 You need Linux, tmux and Claude Code, Codex or Antigravity.
 
 ```sh
-f=aq-x86_64-linux
-curl -fsSL https://github.com/nodo-labs-uk/attention-queue/releases/latest/download/$f.tar.gz | tar xz
-mkdir -p ~/.local/bin && install $f/aq ~/.local/bin/
-aq setup
+curl -fsSL https://raw.githubusercontent.com/nodo-labs-uk/attention-queue/main/install.sh | sh
 ```
 
-`aq setup` shows the hooks it would add for each agent you have and asks before it writes. Then run `aq` in a tmux window; a short tour starts on its own. Restart agent sessions that were already running, so they pick up the hooks. When aq is not running, the hooks do nothing and your agents carry on as normal.
+The script downloads the latest Linux build, checks it and puts `aq` in `~/.local/bin`. Then it runs `aq setup`, which shows the hooks it would add for each agent you have and asks before it writes. Then run `aq` in a tmux window; a short tour starts on its own. Restart agent sessions that were already running, so they pick up the hooks. When aq is not running, the hooks do nothing and your agents carry on as normal.
 
 <details>
 <summary>Or let your agent set it up</summary>
@@ -122,6 +120,6 @@ The [aq book](https://nodo-labs-uk.github.io/attention-queue/) covers the rest:
 
 ## Development and licence
 
-`cargo test` runs everything, including end-to-end tests against a private tmux server. `demo/record.py` re-records the videos with fake sessions, so it needs no login and costs nothing. Pushing a `v*` tag builds a release.
+`cargo test` runs everything, including end-to-end tests against a private tmux server. `demo/record.py` re-records the videos with fake sessions, so it needs no login and costs nothing. Pushing a `v*` tag builds a release. `site/deploy.sh` publishes the website, with the videos, to Cloudflare Pages.
 
 [MIT](LICENSE). aq was built with [Claude Code](https://claude.com/claude-code). Issues and PRs are welcome.

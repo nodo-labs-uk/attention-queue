@@ -24,7 +24,15 @@ Don't change anything else.
 
 ## By hand
 
-1. Get the binary. Either take it from the [latest release](https://github.com/nodo-labs-uk/attention-queue/releases/latest):
+1. Get the binary. The install script picks the build for your machine, checks its checksum, puts `aq` in `~/.local/bin` and then runs `aq setup` (step 2):
+
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/nodo-labs-uk/attention-queue/main/install.sh | sh
+   ```
+
+   `AQ_INSTALL_DIR` sets another folder, and `AQ_NO_SETUP=1` skips `aq setup`. You can read the script first at [install.sh](https://raw.githubusercontent.com/nodo-labs-uk/attention-queue/main/install.sh).
+
+   Or take it from the [latest release](https://github.com/nodo-labs-uk/attention-queue/releases/latest) yourself:
 
    ```sh
    f=aq-x86_64-linux
