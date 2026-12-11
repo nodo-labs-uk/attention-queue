@@ -2,7 +2,7 @@
 
 <p align="center"><b>One queue for everything your coding agents need from you.</b></p>
 
-<p align="center"><img src="docs/media/hero.svg" width="860" alt="Three sessions at work in tmux: a permission prompt is allowed with y, a finished turn is reviewed and a comment sent back, a question is answered with a number key, W says where a session is up to, and F hands a session to Codex in its own worktree, all from aq"></p>
+<p align="center"><img src="docs/media/philosophy.gif" width="800" alt="Your brain is serial, your agents are not. Without aq, five agent sessions throw diffs, questions and permission prompts at you all at once and they pile up. With aq, they wait in one queue, routine work carries on, and each card reaches you on its own. It opens to show what it says, such as Claude Haiku's one-line summary of a permission prompt, and one key answers it."></p>
 
 <p align="center">
   <a href="https://github.com/nodo-labs-uk/attention-queue/releases/latest"><img src="https://img.shields.io/github/v/release/nodo-labs-uk/attention-queue?label=release&color=7aa2f7" alt="Latest release"></a>
@@ -31,7 +31,7 @@
 
 Works with Claude Code, Codex and Antigravity, on any model.
 
-<p align="center"><img src="docs/media/philosophy.gif" width="760" alt="Your brain is serial, your agents are not. Without aq, five agent sessions throw diffs, questions and permission prompts at you all at once and they pile up. With aq, they wait in one queue, routine work carries on, and each card reaches you on its own. It opens to show what it says, such as Claude Haiku's one-line summary of a permission prompt, and one key answers it."></p>
+<p align="center"><img src="docs/media/hero.svg" width="860" alt="Three sessions at work in tmux: a permission prompt is allowed with y, a finished turn is reviewed and a comment sent back, a question is answered with a number key, W says where a session is up to, and F hands a session to Codex in its own worktree, all from aq"></p>
 
 ## Install
 

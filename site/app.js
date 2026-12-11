@@ -27,32 +27,40 @@ themeButton.addEventListener("click", () => {
   setTheme(order[(order.indexOf(now) + 1) % order.length]);
 });
 
-// Install tabs: selection follows focus, arrow keys move between tabs.
-const tablist = document.querySelector('[role="tablist"]');
-const tabs = [...tablist.querySelectorAll('[role="tab"]')];
+// Tab lists (install methods, features): click or arrow keys select.
 const panelFor = (tab) => document.querySelector(`[role="tabpanel"][aria-labelledby="${tab.id}"]`);
 
-function select(chosen, focus) {
-  for (const tab of tabs) {
-    const on = tab === chosen;
-    tab.setAttribute("aria-selected", on);
-    tab.tabIndex = on ? 0 : -1;
-    panelFor(tab).hidden = on ? false : "until-found";
-  }
-  if (focus) chosen.focus();
-}
+for (const tablist of document.querySelectorAll('[role="tablist"]')) {
+  const tabs = [...tablist.querySelectorAll('[role="tab"]')];
 
-tabs.forEach((tab) => tab.addEventListener("click", () => select(tab)));
-tablist.addEventListener("keydown", (e) => {
-  const i = tabs.indexOf(document.activeElement);
-  const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
-  if (next === undefined) return;
-  e.preventDefault();
-  select(tabs[(next + tabs.length) % tabs.length], true);
-});
-document.querySelectorAll('[role="tabpanel"]').forEach((panel) =>
-  panel.addEventListener("beforematch", () =>
-    select(tabs.find((t) => t.id === panel.getAttribute("aria-labelledby")))));
+  const select = (chosen, focus) => {
+    for (const tab of tabs) {
+      const on = tab === chosen;
+      tab.setAttribute("aria-selected", on);
+      tab.tabIndex = on ? 0 : -1;
+      panelFor(tab).hidden = on ? false : "until-found";
+    }
+    if (focus) {
+      chosen.focus();
+      chosen.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  };
+
+  tabs.forEach((tab) => tab.addEventListener("click", () => select(tab)));
+  tablist.addEventListener("keydown", (e) => {
+    const i = tabs.indexOf(document.activeElement);
+    const next = {
+      ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1,
+      Home: 0, End: tabs.length - 1,
+    }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    select(tabs[(next + tabs.length) % tabs.length], true);
+  });
+  for (const tab of tabs) {
+    panelFor(tab).addEventListener("beforematch", () => select(tab));
+  }
+}
 
 // Copy buttons: the tip says whether it worked, then clears.
 const timers = new WeakMap();
