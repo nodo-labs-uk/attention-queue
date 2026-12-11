@@ -1,5 +1,6 @@
 # Builds aq when a version tag is pushed (git tag v0.1.0 && git push --tags)
-# and attaches the binary to a GitHub release. Linux only: aq reads /proc.
+# and attaches the binaries to a GitHub release: Linux x86_64, and macOS on
+# Apple silicon and Intel.
 name: release
 
 on:
@@ -34,3 +35,33 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" aq-*.tar.gz aq-*.tar.gz.sha256 \
             --title "aq $GITHUB_REF_NAME" --generate-notes
+
+  # Added to the release the Linux job made, so a macOS failure never holds
+  # up the Linux binary.
+  macos:
+    needs: linux-x86_64
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Test
+        run: |
+          brew install tmux
+          cargo test
+      - name: Build
+        run: |
+          rustup target add x86_64-apple-darwin
+          cargo build --release --locked --target aarch64-apple-darwin
+          cargo build --release --locked --target x86_64-apple-darwin
+      - name: Package
+        run: |
+          for arch in aarch64 x86_64; do
+            name="aq-$arch-macos"
+            mkdir "$name"
+            cp "target/$arch-apple-darwin/release/aq" README.md LICENSE contrib/settings-hooks.json "$name/"
+            tar czf "$name.tar.gz" "$name"
+            shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
+          done
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" aq-*-macos.tar.gz aq-*-macos.tar.gz.sha256

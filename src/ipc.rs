@@ -146,7 +146,8 @@ fn owned_dir(dir: &Path) -> Result<std::fs::Metadata> {
 }
 
 /// The uid of the process at the other end of a Unix socket (SO_PEERCRED).
-pub fn peer_uid(stream: &std::os::unix::net::UnixStream) -> std::io::Result<u32> {
+#[cfg(target_os = "linux")]
+pub fn peer_uid(stream: &impl AsRawFd) -> std::io::Result<u32> {
     let mut cred = libc::ucred {
         pid: 0,
         uid: 0,
@@ -170,6 +171,21 @@ pub fn peer_uid(stream: &std::os::unix::net::UnixStream) -> std::io::Result<u32>
     Ok(cred.uid)
 }
 
+/// The uid of the process at the other end of a Unix socket (getpeereid).
+/// macOS keeps it after the other end closes. tokio's `peer_cred` also asks
+/// for the pid, which macOS drops then, so a hook that sends and closes at once
+/// would be turned away.
+#[cfg(target_os = "macos")]
+pub fn peer_uid(stream: &impl AsRawFd) -> std::io::Result<u32> {
+    let (mut uid, mut gid) = (0, 0);
+    // SAFETY: the fd is a live socket owned by `stream`, and `uid` and
+    // `gid` are valid for writes.
+    if unsafe { libc::getpeereid(stream.as_raw_fd(), &mut uid, &mut gid) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(uid)
+}
+
 /// Accepts hooks until the receiver of `tx` goes away.
 pub async fn accept_loop(listener: UnixListener, tx: mpsc::Sender<IpcEvent>) {
     let uid = crate::config::current_uid();
@@ -182,9 +198,8 @@ pub async fn accept_loop(listener: UnixListener, tx: mpsc::Sender<IpcEvent>) {
         match accepted {
             Ok((stream, _)) => {
                 // Only our own user's hooks may talk to us.
-                match stream.peer_cred() {
-                    Ok(cred) if cred.uid() == uid => {}
-                    _ => continue,
+                if peer_uid(&stream).ok() != Some(uid) {
+                    continue;
                 }
                 next_id += 1;
                 tokio::spawn(handle(stream, next_id, tx.clone()));

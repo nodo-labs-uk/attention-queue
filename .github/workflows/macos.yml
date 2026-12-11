@@ -1,0 +1,17 @@
+# Runs the tests on macOS for each pull request, since the machine aq is
+# built on day to day runs Linux.
+name: macos
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Test
+        run: |
+          brew install tmux
+          cargo test
