@@ -629,14 +629,17 @@ pub fn run_child_with(
     on_line: Option<OnText>,
 ) -> Result<(ExitStatus, String, String)> {
     let deadline = Instant::now() + timeout;
-    // SAFETY: getpid is async-signal-safe.
-    let parent = unsafe { libc::getpid() };
     cmd.process_group(0)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    // SAFETY: only async-signal-safe calls between fork and exec.
+    // On Linux the child dies with aq. macOS has no such call: a child left
+    // behind by a crash runs until its command ends.
+    // SAFETY: getpid is async-signal-safe, and only async-signal-safe calls
+    // run between fork and exec.
+    #[cfg(target_os = "linux")]
     unsafe {
+        let parent = libc::getpid();
         cmd.pre_exec(move || {
             if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) != 0 {
                 return Err(std::io::Error::last_os_error());
@@ -1405,11 +1408,13 @@ mod tests {
     /// Dead or a zombie.
     fn gone(pid: i32) -> bool {
         for _ in 0..50 {
-            let state = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok();
-            let alive = state.is_some_and(|s| {
-                s.rsplit_once(") ")
-                    .is_some_and(|(_, rest)| !rest.starts_with('Z'))
-            });
+            // `ps` works on Linux and macOS alike: no line once it is gone.
+            let out = std::process::Command::new("ps")
+                .args(["-o", "stat=", "-p", &pid.to_string()])
+                .output()
+                .unwrap();
+            let state = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            let alive = !state.is_empty() && !state.starts_with('Z');
             if !alive {
                 return true;
             }

@@ -146,6 +146,7 @@ fn owned_dir(dir: &Path) -> Result<std::fs::Metadata> {
 }
 
 /// The uid of the process at the other end of a Unix socket (SO_PEERCRED).
+#[cfg(target_os = "linux")]
 pub fn peer_uid(stream: &std::os::unix::net::UnixStream) -> std::io::Result<u32> {
     let mut cred = libc::ucred {
         pid: 0,
@@ -168,6 +169,18 @@ pub fn peer_uid(stream: &std::os::unix::net::UnixStream) -> std::io::Result<u32>
         return Err(std::io::Error::last_os_error());
     }
     Ok(cred.uid)
+}
+
+/// The uid of the process at the other end of a Unix socket (getpeereid).
+#[cfg(target_os = "macos")]
+pub fn peer_uid(stream: &std::os::unix::net::UnixStream) -> std::io::Result<u32> {
+    let (mut uid, mut gid) = (0, 0);
+    // SAFETY: the fd is a live socket owned by `stream`, and `uid` and
+    // `gid` are valid for writes.
+    if unsafe { libc::getpeereid(stream.as_raw_fd(), &mut uid, &mut gid) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(uid)
 }
 
 /// Accepts hooks until the receiver of `tx` goes away.

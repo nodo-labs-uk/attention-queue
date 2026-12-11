@@ -220,11 +220,9 @@ fn unlisted<'a>(
 /// which npm starts through node, from the pane's command line.
 fn agent_in(pane: &Pane) -> Option<AgentKind> {
     let started_as = |program: &str| {
-        std::fs::read(format!("/proc/{}/cmdline", pane.pane_pid)).is_ok_and(|line| {
-            line.split(|b| *b == 0).any(|arg| {
-                Path::new(&*String::from_utf8_lossy(arg)).file_name() == Some(program.as_ref())
-            })
-        })
+        super::procs::args_of(pane.pane_pid)
+            .iter()
+            .any(|arg| Path::new(arg).file_name() == Some(program.as_ref()))
     };
     match pane.command.as_str() {
         "claude" => Some(AgentKind::Claude),
@@ -2286,14 +2284,14 @@ mod tests {
         tmux(&["new-session", "-d", "-s", "inner"]);
         let log = dir.path().join("outer.log");
         let attach = format!("tmux -L {socket} -f /dev/null attach -t outer");
-        let mut outer = Command::new("script")
-            .env_remove("TMUX")
-            .env("TERM", "xterm-256color")
-            .args(["-qfc", &attach])
-            .arg(&log)
-            .stdout(std::process::Stdio::null())
-            .spawn()
-            .unwrap();
+        let mut outer = Command::new("script");
+        outer.env_remove("TMUX").env("TERM", "xterm-256color");
+        // util-linux's script and the BSD one on macOS take different flags.
+        #[cfg(target_os = "linux")]
+        outer.args(["-qfc", &attach]).arg(&log);
+        #[cfg(target_os = "macos")]
+        outer.arg("-qF").arg(&log).args(["sh", "-c", &attach]);
+        let mut outer = outer.stdout(std::process::Stdio::null()).spawn().unwrap();
         let clients = |session: &str| {
             let out = tmux(&["list-clients", "-F", "#{client_name} #{session_name}"]);
             String::from_utf8_lossy(&out.stdout)
