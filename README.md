@@ -1,9 +1,9 @@
-<h1 align="center"><img src="docs/media/banner.svg" width="640" alt="aq: a session manager and review panel for coding agents"></h1>
+<h1 align="center"><img src="docs/media/banner.svg" width="640" alt="aq: attention queue for coding agents. Only what needs you, one key per decision."></h1>
 
 <p align="center"><b>One queue for everything your coding agents need from you.</b><br>
 aq watches your Claude Code, Codex and Antigravity sessions in tmux. Only the permission prompts, questions and decisions reach you, one card at a time, and each takes one key.</p>
 
-<p align="center"><img src="docs/media/philosophy.gif" width="800" alt="Your brain is serial, your agents are not. Without aq, five agent sessions throw diffs, questions and permission prompts at you all at once and they pile up. With aq, they wait in one queue, routine work carries on, and each card reaches you on its own and is answered with one key."></p>
+<p align="center"><img src="docs/media/philosophy.gif" width="800" alt="Your brain is serial, your agents are not. Without aq, five agent sessions throw diffs, questions and permission prompts at you all at once and they pile up. With aq, they wait in one queue, routine work carries on, and each card reaches you on its own. It opens to show what it says, such as Claude Haiku's one-line summary of a permission prompt, and one key answers it."></p>
 
 <p align="center">
   <a href="https://github.com/nodo-labs-uk/attention-queue/releases/latest"><img src="https://img.shields.io/github/v/release/nodo-labs-uk/attention-queue?label=release&color=7aa2f7" alt="Latest release"></a>
