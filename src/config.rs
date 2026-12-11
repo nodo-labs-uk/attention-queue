@@ -11,6 +11,8 @@ use crate::model::{AgentKind, Checkout, Mode};
 pub struct Config {
     pub theme: String,
     pub modes: BTreeMap<PathBuf, Mode>,
+    /// The mode of a project with none of its own in `modes`.
+    pub default_mode: Mode,
     /// The tour has been finished or skipped once, so it no longer opens
     /// by itself.
     pub tutorial_done: bool,
@@ -106,6 +108,7 @@ impl Default for Config {
         Config {
             theme: "tokyo-night".to_string(),
             modes: BTreeMap::new(),
+            default_mode: Mode::Vibe,
             tutorial_done: false,
             hide_files: false,
             show_keys: false,
@@ -145,7 +148,10 @@ impl Config {
     }
 
     pub fn mode_for(&self, checkout: &Checkout) -> Mode {
-        self.modes.get(&checkout.0).copied().unwrap_or_default()
+        self.modes
+            .get(&checkout.0)
+            .copied()
+            .unwrap_or(self.default_mode)
     }
 
     pub fn set_mode(&mut self, checkout: &Checkout, mode: Mode) {
@@ -245,7 +251,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let cfg = Config::load(&dir.path().join("nope.toml")).unwrap();
         assert_eq!(cfg.theme, "tokyo-night");
-        assert_eq!(cfg.mode_for(&Checkout::new("/anything")), Mode::Review);
+        assert_eq!(cfg.mode_for(&Checkout::new("/anything")), Mode::Vibe);
     }
 
     #[test]

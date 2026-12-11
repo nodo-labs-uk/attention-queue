@@ -512,7 +512,13 @@ mod tests {
         please run gh auth refresh -s project on the dev box, since I cannot log in for you.";
 
     fn app() -> App {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         a.agents = vec![agent("%1", 1, "api", "/w/api", true)];
         a
     }

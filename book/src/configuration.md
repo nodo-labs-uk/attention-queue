@@ -12,6 +12,7 @@ You rarely need to edit these by hand: aq writes them as you use it.
 |---|---|---|
 | `theme` | the theme's name | `F4` |
 | `modes` | each project's mode | `M` |
+| `default_mode` | `"vibe"`, `"review"`, `"step"` or `"quiz"`: the mode of a project you have not set one for; vibe unless set | by hand |
 | `hide_files` | whether review cards hide the file list | `f`, `F4` |
 | `show_keys` | whether the keys row shows | `F3`, `F4` |
 | `read_wpm` | the fast reader's speed | `↑` `↓` in the reader, `F4` |

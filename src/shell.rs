@@ -387,7 +387,13 @@ mod tests {
     use crate::theme::builtin_themes;
 
     fn shell_app() -> App {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         a.config.set_mode(&Checkout("/a".into()), Mode::Step);
         a.agents = vec![agent("%1", 1, "api", "/a", true)];
         a

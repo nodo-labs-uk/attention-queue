@@ -358,7 +358,13 @@ mod tests {
     }
 
     fn asked(input: Value) -> (App, Vec<Effect>) {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         a.agents = vec![agent("%1", 1, "api", "/w/api", false)];
         let effects = a.update(Msg::Ipc {
             req_id: 7,
@@ -396,7 +402,13 @@ mod tests {
 
     #[test]
     fn a_menu_from_a_session_not_yet_known_finds_its_window_by_pane() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         let mut new = agent("%1", 1, "api", "/w/api", false);
         // aq has not read this session's id from its window yet.
         new.session_id = String::new();

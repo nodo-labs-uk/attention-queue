@@ -146,14 +146,14 @@ fn tab_label(app: &App, a: &Agent) -> String {
     if project != name {
         label.push_str(&format!(" {project}"));
     }
-    // Review is the default; any other mode is worth knowing at a glance,
-    // vibe most of all, since it never makes a card.
+    // Only a mode other than the default is worth a word on the tab.
     let mode = a.checkout.as_ref().map(|c| app.config.mode_for(c));
-    if let Some(m @ (Mode::Step | Mode::Quiz | Mode::Vibe)) = mode {
+    if let Some(m) = mode.filter(|m| *m != app.config.default_mode) {
         label.push_str(match m {
+            Mode::Review => " · review",
             Mode::Step => " · step",
             Mode::Quiz => " · quiz",
-            _ => " · vibe",
+            Mode::Vibe => " · vibe",
         });
     }
     // Auto is how sessions usually run: only another mode is shown.

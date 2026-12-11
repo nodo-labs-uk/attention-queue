@@ -271,7 +271,13 @@ mod tests {
     use std::time::{Instant, SystemTime};
 
     fn app() -> App {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         let mut other = agent("%3", 1, "web", "/x/web", true);
         other.session = "other".into();
         a.agents = vec![

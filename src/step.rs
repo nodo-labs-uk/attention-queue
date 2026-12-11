@@ -852,7 +852,13 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn step_app() -> App {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         a.config.set_mode(&Checkout("/a".into()), Mode::Step);
         a
     }

@@ -3398,7 +3398,13 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn app() -> App {
-        App::new(Config::default(), builtin_themes())
+        App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        )
     }
 
     pub(crate) fn key(c: char) -> Msg {
@@ -3502,7 +3508,10 @@ pub(crate) mod tests {
     fn starts_on_configured_theme() {
         let cfg = Config {
             theme: "gruvbox-dark".into(),
-            ..Config::default()
+            ..Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            }
         };
         assert_eq!(App::new(cfg, builtin_themes()).theme().name, "gruvbox-dark");
     }
@@ -4001,7 +4010,13 @@ pub(crate) mod tests {
 
     #[test]
     fn a_turn_gets_a_card_for_each_checkout_it_worked_in() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         a.config.set_mode(&Checkout("/c".into()), Mode::Vibe);
         a.update(Msg::Agents(vec![agent("%1", 1, "api", "/a", false)]));
         for c in ["/b", "/a", "/c", "/b"] {
@@ -4034,7 +4049,13 @@ pub(crate) mod tests {
 
     #[test]
     fn vibe_mode_makes_no_card_and_m_without_a_card_leaves_it() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         let ck = Checkout("/a".into());
         a.config.set_mode(&ck, Mode::Vibe);
         a.update(Msg::Agents(vec![agent("%1", 1, "api", "/a", false)]));
@@ -4131,7 +4152,13 @@ pub(crate) mod tests {
 
     #[test]
     fn the_message_box_shows_claudes_suggestion_and_tab_or_ctrl_f_fills_it_in() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         a.agents = vec![agent("%1", 1, "api", "/w/api", true)];
         a.agents[0].suggestion = Some("commit this".into());
         let enter = || Msg::Key(KeyEvent::from(KeyCode::Enter), Instant::now());
@@ -4163,7 +4190,13 @@ pub(crate) mod tests {
 
     #[test]
     fn a_broadcast_over_a_session_has_it_redrawn_once() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         let screen = |a: &mut App, text: &str| {
             a.update(Msg::PaneCaptured {
                 pane: "%1".into(),
@@ -4183,7 +4216,13 @@ pub(crate) mod tests {
 
     #[test]
     fn c_opens_the_session_with_mcp_typed_when_its_box_is_empty() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         let mut api = agent("%1", 3, "api", "/w/api", true);
         api.input = InputBox::Empty;
         a.agents = vec![api];
@@ -4204,7 +4243,13 @@ pub(crate) mod tests {
 
     #[test]
     fn c_copies_from_the_picked_sessions_last_reply() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         a.agents = vec![agent("%1", 1, "api", "/w/api", true)];
         let said = |a: &mut App, text: &str| {
             let effects = a.update(key('c'));
@@ -4238,7 +4283,13 @@ pub(crate) mod tests {
 
     #[test]
     fn r_reads_the_picked_sessions_last_reply_fast() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         a.agents = vec![agent("%1", 1, "api", "/w/api", true)];
         let effects = a.update(key('r'));
         assert!(
@@ -4271,7 +4322,13 @@ pub(crate) mod tests {
 
     #[test]
     fn tab_goes_to_the_last_session_messaged_whatever_was_picked_since() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         a.agents = vec![
             agent("%1", 1, "api", "/w/api", true),
             agent("%2", 2, "docs", "/w/docs", false),
@@ -4327,7 +4384,13 @@ pub(crate) mod tests {
 
     #[test]
     fn empty_screen_picks_any_agent_and_goes_to_it() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         a.agents = vec![
             agent("%3", 3, "web", "/w/web", true),
             agent("%1", 1, "api", "/w/api", true),
@@ -4384,7 +4447,13 @@ pub(crate) mod tests {
 
     #[test]
     fn i_messages_the_picked_agent_now_or_once_it_is_idle() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         a.agents = vec![
             agent("%1", 1, "api", "/w/api", true),
             agent("%2", 2, "web", "/w/web", false),
@@ -4432,7 +4501,13 @@ pub(crate) mod tests {
 
     #[test]
     fn ctrl_p_brings_back_text_from_a_box_that_closed() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         a.agents = vec![agent("%1", 1, "api", "/w/api", false)];
         let esc = || Msg::Key(KeyEvent::from(KeyCode::Esc), Instant::now());
         let text = |a: &App| a.message_box().map(TextInput::text);
@@ -4469,7 +4544,13 @@ pub(crate) mod tests {
 
     #[test]
     fn f1_opens_help_that_pages_like_vim_but_never_over_typing() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         let press =
             |code: KeyCode, mods: KeyModifiers| Msg::Key(KeyEvent::new(code, mods), Instant::now());
         let help = |a: &App| match a.overlay {
@@ -4503,7 +4584,13 @@ pub(crate) mod tests {
 
     #[test]
     fn ctrl_d_on_the_empty_screen_does_not_cycle_the_pick() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         a.agents = vec![
             agent("%1", 1, "api", "/w/api", true),
             agent("%2", 2, "web", "/w/web", true),
@@ -4517,7 +4604,13 @@ pub(crate) mod tests {
 
     #[test]
     fn a_on_the_empty_screen_approves_the_picked_session() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         let idle = agent("%1", 1, "api", "/w/api", true);
         a.agents = vec![idle.clone()];
         assert_eq!(
@@ -4532,7 +4625,13 @@ pub(crate) mod tests {
 
     #[test]
     fn a_paste_goes_into_the_open_box_and_never_acts_as_keys() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         a.agents = vec![agent("%1", 1, "api", "/w/api", true)];
         let paste = |a: &mut App, text: &str| a.update(Msg::Paste(text.into(), Instant::now()));
         // No box: ignored, though it holds keys that would act.
@@ -4566,7 +4665,13 @@ pub(crate) mod tests {
 
     #[test]
     fn a_message_goes_to_an_empty_box_even_when_busy_but_never_onto_typed_text() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         let mut busy = agent("%1", 1, "api", "/w/api", true);
         // Turn over, a background job still running: Claude says busy.
         busy.status = AgentStatus::Busy;
@@ -4599,7 +4704,13 @@ pub(crate) mod tests {
 
     #[test]
     fn a_session_that_has_not_had_a_turn_yet_takes_a_message() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         // Just started: no turn has ended, so nothing marked it waiting.
         let mut fresh = agent("%1", 1, "new", "/w/new", false);
         fresh.status = AgentStatus::Idle;
@@ -4628,7 +4739,13 @@ pub(crate) mod tests {
 
     #[test]
     fn double_esc_stops_the_picked_agent() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         let mut busy = agent("%1", 1, "api", "/w/api", false);
         busy.waiting = false;
         a.agents = vec![busy];
@@ -4673,7 +4790,13 @@ pub(crate) mod tests {
 
     #[test]
     fn s_pushes_and_capital_i_stops_for_the_queued_message() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         let mut busy = agent("%1", 1, "api", "/w/api", false);
         busy.input = InputBox::Empty;
         let id = busy.id.clone();
@@ -4716,7 +4839,13 @@ pub(crate) mod tests {
 
     #[test]
     fn bang_opens_a_shell_where_the_card_or_session_is() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         a.agents = vec![agent("%1", 1, "api", "/w/api", true)];
         let e = a.update(key('!'));
         assert!(
@@ -4746,13 +4875,25 @@ pub(crate) mod tests {
 
     #[test]
     fn e_opens_a_quick_session() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         assert_eq!(a.update(key('E')), vec![Effect::QuickSession]);
     }
 
     #[test]
     fn dragging_selects_and_letting_go_copies() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         let t = Instant::now();
         let mouse = |kind, col, row| Msg::Mouse {
             kind,
@@ -4797,7 +4938,13 @@ pub(crate) mod tests {
 
     #[test]
     fn clicks_in_a_row_select_a_word_then_the_line_and_copy_it() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         let t = Instant::now();
         let click = |a: &mut App, col, ms| {
             let at = t + Duration::from_millis(ms);
@@ -4834,7 +4981,13 @@ pub(crate) mod tests {
 
     #[test]
     fn n_starts_a_session_where_you_are_with_or_without_a_prompt() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         a.agents = vec![agent("%1", 1, "api", "/w/api", true)];
         a.update(key('N'));
         assert!(matches!(&a.overlay, Some(Overlay::NewSession(d)) if d.name == "api"));
@@ -4874,7 +5027,13 @@ pub(crate) mod tests {
 
     #[test]
     fn shift_p_switches_the_picked_sessions_permission_mode() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         a.agents = vec![agent("%1", 1, "api", "/w/api", false)];
         a.update(key('P'));
         assert_eq!(
@@ -4899,7 +5058,13 @@ pub(crate) mod tests {
 
     #[test]
     fn each_tab_shows_its_sessions_permission_mode_and_keeps_it_while_hidden() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         let with = |mode| {
             let mut x = agent("%1", 1, "api", "/w/api", true);
             x.permission_mode = mode;
@@ -4933,7 +5098,13 @@ pub(crate) mod tests {
 
     #[test]
     fn f_hands_the_picked_session_to_the_chosen_agent() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         let mut codex = agent("%2", 2, "web", "/w/web", true);
         codex.kind = AgentKind::Codex;
         codex.group = "shop".into();
@@ -4968,7 +5139,13 @@ pub(crate) mod tests {
 
     #[test]
     fn f_on_a_card_hands_over_the_cards_session() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         a.agents = vec![
             agent("%1", 1, "api", "/w/api", true),
             agent("%2", 2, "web", "/w/web", true),
@@ -4995,7 +5172,13 @@ pub(crate) mod tests {
 
     #[test]
     fn m_switches_the_picked_agents_model() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         a.agents = vec![
             agent("%1", 1, "api", "/w/api", true),
             agent("%2", 2, "web", "/w/web", false),
@@ -5028,7 +5211,13 @@ pub(crate) mod tests {
     }
 
     fn two_groups() -> App {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         let mut db = agent("%3", 1, "db", "/w/db", true);
         db.session = "work".into();
         a.agents = vec![
@@ -5073,7 +5262,13 @@ pub(crate) mod tests {
 
     #[test]
     fn a_workspaces_windows_get_a_row_of_their_own_in_the_same_tmux_session() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         let mut ui = agent("%3", 3, "ui", "/w/billing/ui", true);
         ui.group = "billing".into();
         let mut svc = agent("%4", 4, "svc", "/w/billing/svc", true);
@@ -5114,7 +5309,13 @@ pub(crate) mod tests {
 
     #[test]
     fn x_closes_the_picked_agent_only_after_yes() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         a.agents = vec![agent("%1", 1, "api", "/w/api", true)];
         let esc = || Msg::Key(KeyEvent::from(KeyCode::Esc), Instant::now());
         a.update(key('x'));
@@ -5138,7 +5339,13 @@ pub(crate) mod tests {
 
     #[test]
     fn empty_screen_reads_the_picked_agents_screen() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         a.update(Msg::Agents(vec![
             agent("%1", 1, "api", "/w/api", true),
             agent("%2", 2, "web", "/w/web", true),

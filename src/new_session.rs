@@ -362,7 +362,13 @@ mod tests {
     }
 
     fn app() -> App {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         a.agents = vec![agent("%1", 1, "api", "/w/api", true)];
         a.update(key('N'));
         a
@@ -527,7 +533,13 @@ mod tests {
 
     #[test]
     fn a_folder_claude_asks_to_trust_is_answered_in_aq() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         let asked = || Msg::TrustAsked {
             pane: "%9".into(),
             dir: "/w/new".into(),
@@ -564,7 +576,13 @@ mod tests {
 
     #[test]
     fn several_trust_questions_are_asked_in_turn_or_all_at_once() {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         for (pane, dir) in [("%1", "/w/a"), ("%2", "/w/b"), ("%3", "/w/c")] {
             a.update(Msg::TrustAsked {
                 pane: pane.into(),

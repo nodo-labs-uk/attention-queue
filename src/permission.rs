@@ -957,7 +957,13 @@ mod tests {
     use crate::theme::builtin_themes;
 
     fn app() -> App {
-        let mut a = App::new(Config::default(), builtin_themes());
+        let mut a = App::new(
+            Config {
+                default_mode: crate::model::Mode::Review,
+                ..Config::default()
+            },
+            builtin_themes(),
+        );
         a.agents = vec![agent("%5", 5, "api", "/w/api", false)];
         a.update(Msg::Resize {
             width: 80,
