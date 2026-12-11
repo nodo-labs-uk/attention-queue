@@ -39,7 +39,7 @@ Sessions of the Codex CLI and the Antigravity CLI join the same queue through ho
 
 ## Requirements
 
-- Linux or macOS.
+- Linux.
 - tmux, with aq and your Claude sessions running inside it.
 - Claude Code, with the aq hooks added to its settings. [Codex or Antigravity](agents.md) work in its place or beside it.
 - For PR review and the checks on GitHub actions: `gh`, logged in as you.

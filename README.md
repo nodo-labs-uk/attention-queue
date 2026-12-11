@@ -8,7 +8,7 @@
   <a href="https://github.com/nodo-labs-uk/attention-queue/releases/latest"><img src="https://img.shields.io/github/v/release/nodo-labs-uk/attention-queue?label=release&color=7aa2f7" alt="Latest release"></a>
   <a href="https://github.com/nodo-labs-uk/attention-queue/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/nodo-labs-uk/attention-queue/release.yml?label=build" alt="Build status"></a>
   <a href="https://nodo-labs-uk.github.io/attention-queue/"><img src="https://img.shields.io/badge/docs-book-9ece6a" alt="Documentation"></a>
-  <img src="https://img.shields.io/badge/platform-Linux%20%C2%B7%20macOS%20%C2%B7%20tmux-bb9af7" alt="Linux, macOS and tmux">
+  <img src="https://img.shields.io/badge/platform-Linux%20%C2%B7%20tmux-bb9af7" alt="Linux and tmux">
   <img src="https://img.shields.io/badge/made%20with-Rust-e0af68" alt="Made with Rust">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/nodo-labs-uk/attention-queue?color=565f89" alt="MIT licence"></a>
 </p>
@@ -34,10 +34,9 @@ Works with Claude Code, Codex and Antigravity, on any model.
 
 ## Install
 
-You need Linux or macOS, tmux (`brew install tmux` on a Mac), and Claude Code, Codex or Antigravity.
+You need Linux, tmux and Claude Code, Codex or Antigravity.
 
 ```sh
-# aq-x86_64-linux, aq-aarch64-macos (Apple silicon) or aq-x86_64-macos (Intel Mac)
 f=aq-x86_64-linux
 curl -fsSL https://github.com/nodo-labs-uk/attention-queue/releases/latest/download/$f.tar.gz | tar xz
 mkdir -p ~/.local/bin && install $f/aq ~/.local/bin/
@@ -54,8 +53,7 @@ Paste this into Claude Code, Codex or Antigravity:
 ```text
 Set up aq (https://github.com/nodo-labs-uk/attention-queue) for me.
 
-1. Install it: download the build for this machine (aq-x86_64-linux,
-   aq-aarch64-macos or aq-x86_64-macos) from the latest release
+1. Install it: download aq-x86_64-linux.tar.gz from the latest release
    (https://github.com/nodo-labs-uk/attention-queue/releases/latest), or
    clone the repo and run `cargo install --path .`.
    Make sure `aq` is on my PATH and `aq --help` runs.
