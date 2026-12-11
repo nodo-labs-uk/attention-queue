@@ -7,6 +7,10 @@
 <meta charset="utf-8">
 <title>aq: one decision at a time</title>
 <style>
+  /* The website's fonts, from site/fonts: serve the repo's root to load them. */
+  @font-face { font-family: "Newsreader"; src: url("../site/fonts/newsreader-latin-500-normal.woff2"); font-weight: 500; }
+  @font-face { font-family: "IBM Plex Mono"; src: url("../site/fonts/ibm-plex-mono-latin-400-normal.woff2"); font-weight: 400; }
+  @font-face { font-family: "IBM Plex Mono"; src: url("../site/fonts/ibm-plex-mono-latin-600-normal.woff2"); font-weight: 600 700; }
   html, body { margin: 0; background: #282c34; }
   #stage { position: relative; width: 960px; height: 540px; margin: 0 auto; }
   #stage canvas { position: absolute; inset: 0; }
@@ -18,7 +22,8 @@
 <script>
 "use strict";
 const W = 960, H = 540, LOOP = 14, FPS = 15;
-const FONT = "'JetBrains Mono','DejaVu Sans Mono',Menlo,Consolas,monospace";
+const FONT = "'IBM Plex Mono','DejaVu Sans Mono',Menlo,Consolas,monospace";
+const SERIF = "Newsreader,Georgia,serif";
 // The banner's colours.
 const C = {
   bg: "#282c34", panel: "#21252b", line: "#3e4451", text: "#ffffff", dim: "#9099a6",
@@ -84,6 +89,12 @@ function rect(x, y, w, h, color, r = 4, angle = 0) {
   }
 }
 // An outline: a filled rect with a smaller one of the background inside.
+// `hex` faded by `a` onto the panel, as an opaque colour. A box's fill
+// must be opaque, or its border colour shows through it.
+function onPanel(hex, a) {
+  const p = rgb(C.panel), c = rgb(hex);
+  return [lerp(p[0], c[0], a), lerp(p[1], c[1], a), lerp(p[2], c[2], a), 1];
+}
 function box(x, y, w, h, border, fill, r = 6, t = 1.5) {
   rect(x, y, w, h, border, r);
   rect(x, y, w - 2 * t, h - 2 * t, fill, Math.max(r - t, 0));
@@ -91,6 +102,22 @@ function box(x, y, w, h, border, fill, r = 6, t = 1.5) {
 function line(x1, y1, x2, y2, color, width = 1.5) {
   const dx = x2 - x1, dy = y2 - y1;
   rect((x1 + x2) / 2, (y1 + y2) / 2, Math.hypot(dx, dy), width, color, 0, Math.atan2(dy, dx));
+}
+function disc(x, y, r, color) { rect(x, y, 2 * r, 2 * r, color, r); }
+// A soft glow: faint discs stacked outwards.
+function glow(x, y, r, hex, strength) {
+  if (strength <= 0) return;
+  for (let i = 7; i >= 0; i--) disc(x, y, r * (1 + i * 0.08), rgb(hex, strength * 0.06));
+}
+// A ring, drawn as short segments.
+function ring(x, y, r, hex, alpha, width = 2) {
+  if (alpha <= 0) return;
+  const n = 72;
+  for (let i = 0; i < n; i++) {
+    const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2;
+    line(x + Math.cos(a0) * r, y + Math.sin(a0) * r, x + Math.cos(a1) * r, y + Math.sin(a1) * r,
+      rgb(hex, alpha), width);
+  }
 }
 function flush() {
   gl.viewport(0, 0, W, H);
@@ -103,9 +130,9 @@ function flush() {
 
 // ---------- Words, on the 2D canvas above ----------
 const ctx = document.getElementById("words").getContext("2d");
-function text(s, x, y, color, size = 13, align = "left", weight = "normal", alpha = 1) {
+function text(s, x, y, color, size = 13, align = "left", weight = "normal", alpha = 1, family = FONT) {
   ctx.globalAlpha = alpha;
-  ctx.font = `${weight} ${size}px ${FONT}`;
+  ctx.font = `${weight} ${size}px ${family}`;
   ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = "middle";
   ctx.fillText(s, x, y);
   ctx.globalAlpha = 1;
@@ -152,7 +179,7 @@ const cards = ORDER.map((kind, i) => ({
   born: 0.25 + i * 0.55,
 }));
 
-// Without aq: each card lands somewhere around you and stays.
+// Without aq: work streams at you from every session at once.
 const L = { x0: 20, x1: 470, chipX: 85, you: { x: 385, y: 278 } };
 // With aq: cards go into aq's lane, routine ones carry on, and the
 // front card comes to you, is answered with one key and is done.
@@ -235,15 +262,15 @@ function brain(x, y, color) {
 }
 function keycap(x, y, k, alpha, size = 26, pressed = false) {
   const face = pressed ? C.yellow : C.bg;
-  box(x, y, size, size, rgb(pressed ? C.yellow : C.text, alpha), rgb(face, alpha), 5);
+  box(x, y, size, size, rgb(pressed ? C.yellow : C.text, alpha), onPanel(face, alpha), 5);
   text(k, x, y + 1, pressed ? C.bg : C.text, size * 0.55, "center", "bold", alpha);
 }
 // The front card, opened where you can read it: what it says, and the
 // key that answers it.
 function opened(c, alpha, k) {
   const { x, y, w, h } = OPEN, left = x - w / 2 + 14;
-  box(x, y, w, h, rgb(KINDS[c.kind].color, alpha), rgb(C.bg, alpha), 8, 2);
-  text(c.says, left, y - 12, C.text, 13, "left", "normal", alpha);
+  box(x, y, w, h, rgb(KINDS[c.kind].color, alpha), onPanel(C.bg, alpha), 8, 2);
+  text(c.says, left, y - 12, C.text, 12, "left", "normal", alpha);
   const pressed = k > 0.62;
   keycap(left + 11, y + 14, c.key, alpha, 22, pressed);
   text(c.does, left + 32, y + 14, pressed ? C.yellow : C.dim, 13, "left", pressed ? "bold" : "normal", alpha);
@@ -257,7 +284,7 @@ function renderAt(t) {
 
   // Panels.
   for (const p of [L, R]) rect((p.x0 + p.x1) / 2, 290, p.x1 - p.x0, 390, rgb(C.panel), 10);
-  text("Your brain is serial. Your agents are not.", W / 2, 48, C.text, 24, "center", "bold");
+  text("Your brain is serial. Your agents are not.", W / 2, 46, C.text, 32, "center", "500", 1, SERIF);
   text("Without aq", L.x0 + 20, 115 - 6, C.red, 15, "left", "bold");
   text("everything at once", L.x1 - 20, 115 - 6, C.dim, 12, "right");
   text("With aq", R.x0 + 20, 115 - 6, C.green, 15, "left", "bold");
@@ -268,30 +295,29 @@ function renderAt(t) {
     line(L.chipX + 59, chipY(s), L.you.x - 40, L.you.y, rgb(C.line, 0.8), 1);
     chip(L.chipX, chipY(s), SESSIONS[s]);
   }
-  let waiting = 0;
-  const piled = [];
-  for (const c of cards) {
-    const k = clamp((t - c.born) / TRAVEL);
-    if (t < c.born) continue;
-    const sx = L.chipX + 59, sy = chipY(c.session);
-    const ang = hash(c.i) * Math.PI * 2, rad = 26 + hash(c.i + 9) * 48;
-    const ex = L.you.x - 10 + Math.cos(ang) * rad, ey = L.you.y + Math.sin(ang) * rad * 0.9;
-    const e = ease(k);
-    const x = lerp(sx, ex, e), y = lerp(sy, ey, e) - Math.sin(e * Math.PI) * 30;
-    if (k >= 1) { waiting++; piled.push([x, y, c]); }
-    else { card(x, y, c.kind, fade); glyph(x, y, c.kind, fade); }
+  const waiting = cards.filter((c) => t >= c.born + TRAVEL).length;
+  // The pressure: streams of work from every session, a red glow and
+  // shock rings, all growing with the pile.
+  const p = clamp(waiting / 10);
+  const STREAM = [C.blue, C.yellow, C.red];
+  for (let s = 0; s < SESSIONS.length; s++) {
+    const sx = L.chipX + 59, sy = chipY(s);
+    for (let j = 0; j < 8; j++) {
+      const shown = clamp(1 + 7 * p - j) * clamp(t / 0.6);
+      if (shown <= 0) continue;
+      const u = (t * (0.55 + hash(s) * 0.3) + j / 8 + hash(s + 20)) % 1;
+      const x = lerp(sx, L.you.x - 40, u), y = lerp(sy, L.you.y, u);
+      disc(x, y, 3, rgb(STREAM[Math.floor(hash(s * 8 + j) * 3)], 0.9 * shown * fade * (1 - u * 0.3)));
+    }
+  }
+  glow(L.you.x, L.you.y, 44 + 10 * p, C.red, 1.6 * p * fade);
+  for (let k = 0; k < 3; k++) {
+    const phase = (t * 1.1 + k / 3) % 1;
+    ring(L.you.x, L.you.y, 52 + phase * 30, C.red, (1 - phase) * 0.9 * p * fade, 2.5);
   }
   const shake = Math.min(waiting, 12) * 0.25 * Math.sin(t * 40);
   brain(L.you.x + shake, L.you.y, C.red);
   text("you", L.you.x + shake, L.you.y, C.text, 15, "center", "bold");
-  for (const [x, y, c] of piled) {
-    const wob = Math.sin(t * 9 + c.i) * 0.12;
-    card(x, y, c.kind, fade, wob);
-    glyph(x, y, c.kind, fade);
-  }
-  if (waiting > 0) {
-    text(`${waiting} pulling at you`, L.you.x, L.you.y + 120, C.red, 13, "center", "bold", fade);
-  }
 
   // ----- With aq -----
   // The lane: aq's queue, front card on the right.
@@ -305,7 +331,6 @@ function renderAt(t) {
   }
   // Cards on their way, waiting in the lane, or with you.
   const lane = served.filter((c) => t >= c.atGate && t < c.start);
-  let decided = 0;
   for (const c of cards) {
     if (t < c.born) continue;
     const sx = R.chipX + 59, sy = chipY(c.session);
@@ -344,21 +369,18 @@ function renderAt(t) {
       }
       const shown = ease((k - 0.15) / 0.1) * (1 - ease((k - 0.86) / 0.12));
       if (shown > 0) opened(c, shown * fade, k);
-      continue;
     }
-    decided++;
   }
+  // Each decision: one calm green pulse.
+  let pulse = 0;
+  for (const c of served) {
+    const dt = t - c.end;
+    if (dt >= 0 && dt < 0.9) pulse = Math.max(pulse, 1 - dt / 0.9);
+  }
+  glow(R.you.x, R.you.y, 48, C.green, 1.8 * pulse * fade);
+  ring(R.you.x, R.you.y, 52 + (1 - pulse) * 24, C.green, pulse * 0.9 * fade, 2.5);
   brain(R.you.x, R.you.y, C.green);
   text("you", R.you.x, R.you.y, C.text, 15, "center", "bold");
-  // One tick a decision, under you.
-  for (let d = 0; d < decided; d++) {
-    const x = R.you.x - 30 + (d % 4) * 20, y = R.you.y + 52 + Math.floor(d / 4) * 20;
-    rect(x, y, 16, 16, rgb(C.green, fade), 4);
-    text("✓", x, y + 1, C.bg, 11, "center", "bold", fade);
-  }
-  if (decided > 0) {
-    text(`${decided} decided`, R.you.x, R.you.y + 120, C.green, 13, "center", "bold", fade);
-  }
 
   // The legend under it all.
   const legend = [["diff", "diff to review"], ["ask", "question"], ["perm", "permission"], ["routine", "routine"]];
@@ -386,7 +408,9 @@ async function record() {
   }
   await fetch("/done", { method: "POST" });
 }
-document.fonts.ready.then(() => {
+// A canvas does not ask for a font until it draws, so load them first.
+Promise.all([`500 32px ${SERIF}`, `13px ${FONT}`, `bold 13px ${FONT}`]
+  .map((f) => document.fonts.load(f))).then(() => {
   if (capture) { record(); return; }
   const t0 = performance.now();
   const tick = (now) => { renderAt((now - t0) / 1000); requestAnimationFrame(tick); };

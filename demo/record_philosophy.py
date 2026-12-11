@@ -35,7 +35,8 @@ def main():
 
     class Handler(http.server.SimpleHTTPRequestHandler):
         def __init__(self, *a, **k):
-            super().__init__(*a, directory=str(PAGE.parent), **k)
+            # The repo's root, so the page can load the fonts in site/fonts.
+            super().__init__(*a, directory=str(ROOT), **k)
 
         def do_POST(self):  # orphan-ok: http.server calls it
             body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
@@ -52,7 +53,7 @@ def main():
 
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{server.server_port}/{PAGE.name}?capture"
+    url = f"http://127.0.0.1:{server.server_port}/{PAGE.relative_to(ROOT)}?capture"
     if "--serve" in sys.argv:
         print(f"Open {url}", flush=True)
         browser = None
