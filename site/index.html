@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>aq: attention queue for coding agents</title>
+<meta name="description" content="aq is a terminal app for tmux. Questions, permission prompts and finished turns from Claude Code, Codex and Antigravity wait in one queue, and one key answers each.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/jetbrains-mono-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<script src="theme.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./" aria-label="aq home">
+    <svg viewBox="0 0 88 76" aria-hidden="true" class="logo"><rect x="24" y="0" width="64" height="46" rx="8" class="c3"/><rect x="16" y="12" width="64" height="46" rx="8" class="c2"/><rect x="8" y="24" width="64" height="52" rx="9" class="c1"/><circle cx="22" cy="40" r="5" class="dot"/></svg>
+    <span>aq</span>
+  </a>
+  <nav aria-label="Main">
+    <a href="https://nodo-labs-uk.github.io/attention-queue/">Docs</a>
+    <a href="https://github.com/nodo-labs-uk/attention-queue/releases">Releases</a>
+    <a href="https://github.com/nodo-labs-uk/attention-queue">GitHub</a>
+    <span class="tipwrap">
+      <button type="button" class="icon theme" id="theme" aria-describedby="theme-tip">
+        <svg viewBox="0 0 24 24" aria-hidden="true" class="i-auto"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" class="fill"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true" class="i-light"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true" class="i-dark"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+        <span class="sr" id="theme-name">Theme: auto</span>
+      </button>
+      <span class="tip" id="theme-tip" role="status">Theme: auto</span>
+    </span>
+  </nav>
+</header>
+
+<main>
+<section class="hero">
+  <h1>One queue for everything your coding agents need&nbsp;from&nbsp;you.</h1>
+  <p class="lead">aq is a terminal app for tmux. Questions, permission prompts and finished turns from every session wait in one queue. Routine work carries on, and one key answers each card.</p>
+
+  <div class="install" id="install">
+    <div class="tabs" role="tablist" aria-label="Install method">
+      <button type="button" role="tab" id="t-curl" aria-selected="true">curl</button>
+      <button type="button" role="tab" id="t-cargo" aria-selected="false" tabindex="-1">cargo</button>
+      <button type="button" role="tab" id="t-source" aria-selected="false" tabindex="-1">source</button>
+    </div>
+    <div role="tabpanel" aria-labelledby="t-curl" class="panel">
+      <pre><code id="c-curl">curl -fsSL https://raw.githubusercontent.com/nodo-labs-uk/attention-queue/main/install.sh | sh</code></pre>
+      <span class="tipwrap"><button type="button" class="icon copy" data-copy="c-curl" aria-label="Copy the curl command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button><span class="tip" role="status" data-label="Copy"></span></span>
+    </div>
+    <div role="tabpanel" aria-labelledby="t-cargo" class="panel" hidden="until-found">
+      <pre><code id="c-cargo">cargo install --git https://github.com/nodo-labs-uk/attention-queue</code></pre>
+      <span class="tipwrap"><button type="button" class="icon copy" data-copy="c-cargo" aria-label="Copy the cargo command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button><span class="tip" role="status" data-label="Copy"></span></span>
+    </div>
+    <div role="tabpanel" aria-labelledby="t-source" class="panel" hidden="until-found">
+      <pre><code id="c-source">git clone https://github.com/nodo-labs-uk/attention-queue
+cd attention-queue &amp;&amp; cargo install --path .</code></pre>
+      <span class="tipwrap"><button type="button" class="icon copy" data-copy="c-source" aria-label="Copy the build commands"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button><span class="tip" role="status" data-label="Copy"></span></span>
+    </div>
+    <p class="note">Linux, with tmux. Then run <code>aq setup</code> to add the hooks, and <code>aq</code> in a tmux window. Works with Claude Code, Codex and Antigravity, on any model.</p>
+  </div>
+</section>
+
+<figure class="demo wide">
+  <img src="media/hero.svg" width="1036" height="628" fetchpriority="high" alt="Three sessions at work in tmux: a permission prompt is allowed with y, a finished turn is reviewed and a comment sent back, a question is answered with a number key, W says where a session is up to, and F hands a session to Codex in its own worktree, all from aq">
+</figure>
+
+<section class="why" aria-labelledby="why">
+  <h2 id="why">Why aq</h2>
+  <dl class="points">
+    <div><dt>Only what needs you</dt><dd>Questions and permission prompts from every session wait in one queue. A card that comes in while you are busy waits its turn.</dd></div>
+    <div><dt>One key per decision</dt><dd><kbd>y</kbd> allows, <kbd>a</kbd> approves, <kbd>1</kbd>-<kbd>9</kbd> sends a saved reply.</dd></div>
+    <div><dt>Permission prompts in one line</dt><dd>Claude Haiku says what the call does and why. <kbd>v</kbd> shows the whole request.</dd></div>
+    <div><dt>Risky actions held</dt><dd>Merges, pushes to main, force pushes and posted comments wait for your yes in every mode.</dd></div>
+  </dl>
+  <figure class="demo">
+    <img src="media/philosophy.gif" width="960" height="540" loading="lazy" decoding="async" alt="Your brain is serial, your agents are not. Without aq, five agent sessions throw diffs, questions and permission prompts at you at once and they pile up. With aq, they wait in one queue and each card reaches you on its own.">
+  </figure>
+</section>
+
+<section aria-labelledby="modes">
+  <h2 id="modes">As involved as you want</h2>
+  <p class="sub">Each project has its own mode. <kbd>M</kbd> switches it.</p>
+  <dl class="modes">
+    <div><dt>vibe</dt><dd>The default. Only questions, permission prompts and risky actions reach you.</dd></div>
+    <div><dt>review</dt><dd>Each finished turn comes as a diff to comment on, like a pull request.</dd></div>
+    <div><dt>step</dt><dd>Each edit waits for your yes before it is applied.</dd></div>
+    <div><dt>quiz</dt><dd>You explain the change in your own words, so you understand the code.</dd></div>
+  </dl>
+</section>
+
+<section aria-labelledby="features">
+  <h2 id="features">What it does</h2>
+
+  <article class="feature">
+    <h3>Review a finished turn like a PR</h3>
+    <p>Comment on lines of the diff, and <kbd>s</kbd> sends every comment back to the session as one message.</p>
+    <figure class="demo"><img src="media/review.svg" width="1036" height="628" loading="lazy" alt="A finished turn becomes a review card, and the comment goes back to the session"></figure>
+  </article>
+
+  <article class="feature">
+    <h3>Decisions one at a time</h3>
+    <p>A reply that leaves you several decisions, questions or things to do shows them one at a time. Your answers go back as one message.</p>
+    <figure class="demo"><img src="media/items.svg" width="1036" height="628" loading="lazy" alt="A reply leaves three things to do: each becomes a card of its own, and the last answer sends all three as one message"></figure>
+  </article>
+
+  <article class="feature">
+    <h3>Plans and permissions in a line</h3>
+    <p>Claude Haiku sums up each permission prompt and the key points of a plan. <kbd>y</kbd> allows it.</p>
+    <figure class="demo"><img src="media/plan.svg" width="1036" height="628" loading="lazy" alt="A plan comes up as a card with Haiku's key points; y approves it"></figure>
+  </article>
+
+  <article class="feature">
+    <h3>Every session in one place</h3>
+    <p>With nothing waiting, watch every session live. Message one, switch its model, ask where it is up to, or stop it.</p>
+    <figure class="demo"><img src="media/sessions.svg" width="1036" height="628" loading="lazy" alt="Switching between sessions, messaging one, and asking where it is up to"></figure>
+  </article>
+
+  <article class="feature">
+    <h3>Hand work to another agent</h3>
+    <p><kbd>F</kbd> opens a session's work in Claude Code, Codex or Antigravity, in a new window and its own git worktree. The first session keeps running.</p>
+    <figure class="demo"><img src="media/handoff.svg" width="1036" height="628" loading="lazy" alt="F picks an agent; Codex takes over in a new window and worktree"></figure>
+  </article>
+
+  <article class="feature">
+    <h3>Review and merge PRs</h3>
+    <p><kbd>R</kbd> opens any open pull request as a review card. Approve it with no comments and aq asks whether to merge it.</p>
+    <figure class="demo"><img src="media/merge.svg" width="1036" height="628" loading="lazy" alt="R lists the open PRs and opens one as a review card; a approves it, and y merges it"></figure>
+  </article>
+</section>
+
+<section class="next" aria-labelledby="next">
+  <h2 id="next">Get started</h2>
+  <p>Read the <a href="https://nodo-labs-uk.github.io/attention-queue/">aq book</a> for every mode, card and key, or <a href="https://github.com/nodo-labs-uk/attention-queue/issues">open an issue</a> with what you would like next.</p>
+</section>
+</main>
+
+<footer>
+  <span>aq is open source under the <a href="https://github.com/nodo-labs-uk/attention-queue/blob/main/LICENSE">MIT licence</a>.</span>
+  <span>Made by <a href="https://nodolabs.co.uk">Nodo Labs</a>.</span>
+</footer>
+<script src="app.js" type="module"></script>
+</body>
+</html>
