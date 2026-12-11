@@ -40,7 +40,7 @@ jobs:
   # up the Linux binary.
   macos:
     needs: linux-x86_64
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
       - name: Test
