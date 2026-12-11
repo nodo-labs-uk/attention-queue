@@ -27,8 +27,9 @@ Don't change anything else.
 1. Get the binary. Either take it from the [latest release](https://github.com/nodo-labs-uk/attention-queue/releases/latest):
 
    ```sh
-   curl -fsSL https://github.com/nodo-labs-uk/attention-queue/releases/latest/download/aq-x86_64-linux.tar.gz | tar xz
-   install aq-x86_64-linux/aq ~/.local/bin/
+   f=aq-x86_64-linux
+   curl -fsSL https://github.com/nodo-labs-uk/attention-queue/releases/latest/download/$f.tar.gz | tar xz
+   mkdir -p ~/.local/bin && install $f/aq ~/.local/bin/
    ```
 
    or build it from source:

@@ -3,7 +3,7 @@
 ## No tabs in the sessions view
 
 - aq must run inside tmux, on the same tmux server as your sessions.
-- aq finds sessions by looking for `claude` processes in tmux panes, through `/proc`. It runs on Linux only.
+- aq finds sessions by the command tmux shows for each pane: `claude`, or `codex`.
 
 ## Step mode lets edits through
 

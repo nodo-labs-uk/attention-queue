@@ -518,8 +518,7 @@ def key_label(k):
 
 
 def keycap(label, y):
-    """The keycap for `label`, right-aligned in the bar whose top is `y`.
-    Plain rect and text, no group: hero_poster.py cuts frames out by <g>."""
+    """The keycap for `label`, right-aligned in the bar whose top is `y`."""
     w = len(label) * KEY_CW + 32
     x = COLS * CW - w
     top = y + (CAPTION_H - KEY_H) / 2
