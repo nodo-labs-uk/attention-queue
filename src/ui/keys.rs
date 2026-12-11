@@ -416,6 +416,15 @@ fn keys_here(app: &App) -> Vec<(&str, String)> {
             ("P", "permissions".into()),
             ("M", "mode".into()),
             ("Esc Esc", "stop".into()),
+        ])
+        .chain(
+            app.picked_agent()
+                .filter(|a| app.prompt_waiting(&a.id))
+                .map(|_| [("s", "push queued".into()), ("I", "stop and send".into())])
+                .into_iter()
+                .flatten(),
+        )
+        .chain([
             ("x", "close".into()),
             ("Ctrl-U/D", "scroll back".into()),
             ("N", "new session".into()),

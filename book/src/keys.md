@@ -197,6 +197,8 @@ A menu Claude Code draws itself, such as whether to trust a folder.
 | `C` | the session in a popup, with `/mcp` typed, to manage its MCP servers |
 | `x` | close its pane |
 | `Esc Esc` | stop it |
+| `s` | push its queued message into its box now, while it works |
+| `I` | stop it and send its queued message |
 | `Ctrl-U` `Ctrl-D`, `PgUp` `PgDn`, wheel | scroll its screen back |
 | `Home` | its oldest line |
 | `G` `End` | back to the latest |

@@ -42,6 +42,8 @@ While aq's window is showing, tmux's own status line is hidden, since the tabs l
 | `P` | switch its permission mode: `a` auto, `m` manual, `e` accept edits, `p` plan |
 | `x` | close the session's pane, after a yes (`claude --resume` reopens it) |
 | `Esc Esc` | stop what it is doing, as `Esc` in Claude Code; also drops a message queued for it |
+| `s` | push the message queued for a busy session into its input box now; Claude Code reads it at its next step |
+| `I` | stop what it is doing and send the queued message once it is back at its prompt |
 | `M` | next mode for its project; the only way back from vibe mode |
 
 ## Messages

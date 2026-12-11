@@ -238,6 +238,9 @@ session is the one picked.
   x      close the session's pane, after a yes (claude --resume reopens it)
   Esc Esc  stop what it is doing, as Esc in Claude Code; also drops a
          message queued for it
+  s      push the message queued for a busy session into its box now;
+         Claude Code reads it at its next step
+  I      stop what it is doing and send the queued message once it is idle
   M      next mode for its project; the only way back from vibe mode
   Ctrl-U/Ctrl-D, PgUp/PgDn or the wheel   scroll its screen back
   Home   its oldest line     G or End   back to the latest
