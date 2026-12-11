@@ -1895,7 +1895,9 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let (dir, home) = (root.path().join("aq-shell"), root.path().join("home"));
         std::fs::create_dir(&home).unwrap();
-        std::fs::write(home.join(".zshrc"), "").unwrap();
+        // A short prompt: the default one has the host name, which on a CI
+        // runner is long enough to wrap the command onto a second line.
+        std::fs::write(home.join(".zshrc"), "PROMPT='%# '\n").unwrap();
         // The system's zshrc (Ubuntu's runs compinit, which can stop to ask
         // about folder permissions) stays out too.
         std::fs::write(home.join(".zshenv"), "unsetopt GLOBAL_RCS\n").unwrap();
@@ -2266,6 +2268,11 @@ mod tests {
 
     /// A copy made by a client inside a popup reaches the outer client's
     /// terminal only once it is forwarded.
+    ///
+    /// Linux only: the outer client runs under util-linux's `script`. The
+    /// BSD `script` on macOS attaches no client on a CI runner, and the
+    /// forwarding is tmux's own, the same on both.
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_copy_in_a_popup_is_forwarded_to_the_outer_clipboard() {
         let dir = tempfile::tempdir().unwrap();
@@ -2286,11 +2293,7 @@ mod tests {
         let attach = format!("tmux -L {socket} -f /dev/null attach -t outer");
         let mut outer = Command::new("script");
         outer.env_remove("TMUX").env("TERM", "xterm-256color");
-        // util-linux's script and the BSD one on macOS take different flags.
-        #[cfg(target_os = "linux")]
         outer.args(["-qfc", &attach]).arg(&log);
-        #[cfg(target_os = "macos")]
-        outer.arg("-qF").arg(&log).args(["sh", "-c", &attach]);
         let mut outer = outer.stdout(std::process::Stdio::null()).spawn().unwrap();
         let clients = |session: &str| {
             let out = tmux(&["list-clients", "-F", "#{client_name} #{session_name}"]);
