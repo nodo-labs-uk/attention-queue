@@ -130,7 +130,8 @@ fn render_items(frame: &mut Frame, area: Rect, app: &App, card: &Card, list: &It
             Span::styled(format!("  window {}", window_of(app, card)), dim),
         ]),
     ];
-    let [head_area, body, _, keys] = crate::permission::areas(area);
+    let key_lines = super::keys::flow(item_keys(list), area.width.saturating_sub(2), t);
+    let [head_area, body, _, keys] = crate::permission::areas(area, key_lines.len() as u16);
     frame.render_widget(Paragraph::new(head), head_area);
     let mut lines = Vec::new();
     match list.items.get(list.at) {
@@ -233,11 +234,7 @@ fn render_items(frame: &mut Frame, area: Rect, app: &App, card: &Card, list: &It
         .flex(Flex::Center)
         .areas(column);
     frame.render_widget(para, middle);
-    let mut spans = Vec::new();
-    for (k, label) in item_keys(list) {
-        spans.extend(super::keys::cap(k, &label, t));
-    }
-    frame.render_widget(Paragraph::new(Line::from(spans)), keys);
+    frame.render_widget(Paragraph::new(key_lines), keys);
 }
 
 /// The colour that marks an item's kind everywhere on the card, so a
@@ -340,7 +337,8 @@ fn render_text(
     ];
     // The same layout as a permission card: both are a thing to read and
     // a yes or no.
-    let [head_area, body, more, keys] = crate::permission::areas(area);
+    let key_lines = super::keys::flow(keys_shown.iter().copied(), area.width.saturating_sub(2), t);
+    let [head_area, body, more, keys] = crate::permission::areas(area, key_lines.len() as u16);
     frame.render_widget(Paragraph::new(head), head_area);
     // A column that reads in one sweep, in the middle of the card when the
     // text is short, as an item card's is; the band at its top. A table
@@ -393,11 +391,7 @@ fn render_text(
             more,
         );
     }
-    let mut spans = Vec::new();
-    for &(k, label) in keys_shown {
-        spans.extend(super::keys::cap(k, label, t));
-    }
-    frame.render_widget(Paragraph::new(Line::from(spans)), keys);
+    frame.render_widget(Paragraph::new(key_lines), keys);
 }
 
 #[cfg(test)]

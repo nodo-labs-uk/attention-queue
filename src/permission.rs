@@ -171,13 +171,14 @@ pub fn card_areas(area: Rect, held: bool, gist_max: u16) -> [Rect; 6] {
     [band, inset(caption), inset(body), gist, more, keys]
 }
 
-/// Head, body, "more" marker and key strip of the card inside the card area.
-pub fn areas(area: Rect) -> [Rect; 4] {
+/// Head, body, "more" marker and key strip of the card inside the card
+/// area, with `key_rows` rows for the keys.
+pub fn areas(area: Rect, key_rows: u16) -> [Rect; 4] {
     Layout::vertical([
         Constraint::Length(3),
         Constraint::Fill(1),
         Constraint::Length(1),
-        Constraint::Length(1),
+        Constraint::Length(key_rows),
     ])
     .areas(area.inner(Margin::new(1, 1)))
 }
