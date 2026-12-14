@@ -30,13 +30,13 @@
 - **Need more control?** Review mode shows each finished turn as a diff to comment on, like a PR. Step mode holds each edit for your yes.
 - **Want to really understand the code?** Quiz mode asks you to explain the change in your own words.
 
-Works with Claude Code, Codex and Antigravity, on any model.
+Works with Claude Code, Codex, Antigravity and pi, on any model.
 
 <p align="center"><img src="docs/media/hero.svg" width="860" alt="Three sessions at work in tmux: a permission prompt is allowed with y, a finished turn is reviewed and a comment sent back, a question is answered with a number key, W says where a session is up to, and F hands a session to Codex in its own worktree, all from aq"></p>
 
 ## Install
 
-You need Linux or macOS, tmux and Claude Code, Codex or Antigravity.
+You need Linux or macOS, tmux and Claude Code, Codex, Antigravity or pi.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/nodo-labs-uk/attention-queue/main/install.sh | sh
@@ -47,7 +47,7 @@ The script downloads the latest build for your machine (Linux, or macOS on Apple
 <details>
 <summary>Or let your agent set it up</summary>
 
-Paste this into Claude Code, Codex or Antigravity:
+Paste this into Claude Code, Codex, Antigravity or pi:
 
 ```text
 Set up aq (https://github.com/nodo-labs-uk/attention-queue) for me.
@@ -58,7 +58,7 @@ Set up aq (https://github.com/nodo-labs-uk/attention-queue) for me.
    clone the repo and run `cargo install --path .`.
    Make sure `aq` is on my PATH and `aq --help` runs.
 2. Run `aq setup` and show me what it would add to the settings of each
-   agent I have (Claude Code, Codex, Antigravity). Once I say yes, run
+   agent I have (Claude Code, Codex, Antigravity, pi). Once I say yes, run
    `aq setup --yes`. It keeps each old file as <file>.before-aq.
 3. Check that tmux is installed, and tell me which running agent sessions
    need a restart to pick up the hooks.
@@ -97,7 +97,7 @@ With nothing waiting, watch every session live. Message one, switch its model, a
 
 ### Hand work to another agent
 
-`F` opens a session's work in Claude Code, Codex or Antigravity, in a new window and its own git worktree. The first session keeps running.
+`F` opens a session's work in Claude Code, Codex, Antigravity or pi, in a new window and its own git worktree. The first session keeps running.
 
 ![F picks an agent; Codex takes over in a new window and worktree, and aq stays on screen](docs/media/handoff.svg)
 
@@ -116,7 +116,7 @@ The [aq book](https://nodo-labs-uk.github.io/attention-queue/) covers the rest:
 - [Modes](https://nodo-labs-uk.github.io/attention-queue/modes.html): vibe, review, step and quiz.
 - [Cards](https://nodo-labs-uk.github.io/attention-queue/cards/index.html): each kind of card and its keys.
 - [Every key](https://nodo-labs-uk.github.io/attention-queue/keys.html), also on `F1` in aq.
-- [Codex and Antigravity](https://nodo-labs-uk.github.io/attention-queue/agents.html): what works with each agent.
+- [Codex, Antigravity and pi](https://nodo-labs-uk.github.io/attention-queue/agents.html): what works with each agent.
 - [Files and configuration](https://nodo-labs-uk.github.io/attention-queue/configuration.html), including the optional activity log for timesheets.
 - [Compared with other tools](https://nodo-labs-uk.github.io/attention-queue/comparison.html): Claude Squad, Conductor, Vibe Kanban and tuicr.
 

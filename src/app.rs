@@ -796,10 +796,11 @@ pub const MODELS: [(char, &str); 4] = [
 ];
 
 /// The agents `F` offers to take over a session's work, by key.
-pub const HANDOFF_KEYS: [(char, AgentKind); 3] = [
+pub const HANDOFF_KEYS: [(char, AgentKind); 4] = [
     ('c', AgentKind::Claude),
     ('x', AgentKind::Codex),
     ('a', AgentKind::Antigravity),
+    ('p', AgentKind::Pi),
 ];
 
 /// The keys that pick a permission mode, with the mode's name as

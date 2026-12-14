@@ -1,27 +1,27 @@
-# Codex and Antigravity
+# Codex, Antigravity and pi
 
-aq started as a queue for Claude Code. It also takes sessions of the Codex CLI and the Antigravity CLI: they show in the same tabs and make the same cards, and one aq can hold sessions of all three at once.
+aq started as a queue for Claude Code. It also takes sessions of the Codex CLI, the Antigravity CLI and pi: they show in the same tabs and make the same cards, and one aq can hold sessions of all four at once.
 
-Claude Code lists its own sessions, so aq finds those without any setup. Codex and Antigravity have no such list. Their sessions reach aq through hooks, so they need the hooks below before aq can see them.
+Claude Code lists its own sessions, so aq finds those without any setup. Codex, Antigravity and pi have no such list. Their sessions reach aq through hooks (for pi, an extension), so they need the setup below before aq can see them.
 
 `aq setup` adds the hooks for every agent it finds installed. It shows what it would add and asks first, keeps hooks you already have, and leaves the old file beside the new one as `<file>.before-aq`. The sections below say what it writes, for adding them by hand.
 
 ## What works
 
-| | Claude Code | Codex | Antigravity |
-|---|---|---|---|
-| Sessions in the tabs, live view, go to window | yes | yes | yes |
-| Question and your move cards, replies | yes | yes | yes |
-| Review cards | yes | yes | yes |
-| Step mode | yes | yes, a file of a patch at a time | yes |
-| Flagged actions held | yes | yes | yes |
-| Permission cards | yes | yes | no: it has no hook for them |
-| Its own menus as cards | yes | yes | no |
-| `T`, `W` | from the transcript | from the transcript | from the transcript |
-| Card summaries | from the transcript | from the transcript | from the transcript |
-| Reopened after a reboot | yes | yes | no |
-| `F` to the same agent | a fork of the session | a fork of the session (`codex fork`) | a new session with its latest turns |
-| `b` (`/btw`), `m`, `P`, `C` | yes | no: these are Claude Code's own commands | no |
+| | Claude Code | Codex | Antigravity | pi |
+|---|---|---|---|---|
+| Sessions in the tabs, live view, go to window | yes | yes | yes | yes |
+| Question and your move cards, replies | yes | yes | yes | yes |
+| Review cards | yes | yes | yes | yes |
+| Step mode | yes | yes, a file of a patch at a time | yes | yes |
+| Flagged actions held | yes | yes | yes | yes |
+| Permission cards | yes | yes | no: it has no hook for them | no: pi has no permission prompts |
+| Its own menus as cards | yes | yes | no | no: it has none |
+| `T`, `W` | from the transcript | from the transcript | from the transcript | from the session file |
+| Card summaries | from the transcript | from the transcript | from the transcript | from the session file |
+| Reopened after a reboot | yes | yes | no | yes |
+| `F` to the same agent | a fork of the session | a fork of the session (`codex fork`) | a new session with its latest turns | a fork of the session (`pi --fork`) |
+| `b` (`/btw`), `m`, `P`, `C` | yes | no: these are Claude Code's own commands | no | no |
 
 Antigravity support is written from its hooks reference and from transcripts other people published. It has not been run against a real Antigravity session yet. If something is off, please open an issue with the hook input or the transcript line that aq misread.
 
@@ -53,6 +53,23 @@ Antigravity makes every `PreToolUse` hook give a decision. When aq has nothing t
 
 A session shows in aq once one of its hooks has run. aq cannot read Antigravity's input box, so it sends a message only after a turn has ended.
 
+## pi
+
+pi has no hooks file. It loads extensions written in TypeScript, so `aq setup` writes aq's extension, [`contrib/pi-extension.ts`](https://github.com/nodo-labs-uk/attention-queue/blob/main/contrib/pi-extension.ts), to `~/.pi/agent/extensions/aq.ts`. To add it by hand, copy that file there. Run `/reload` in pi sessions that are already running. When a newer aq changes the extension, `aq setup` offers to replace it.
+
+The extension runs `aq hook ... --agent pi` on these events of pi's:
+
+| pi event | Command | What aq does with it |
+|---|---|---|
+| `session_start`, `before_agent_start`, `agent_settled`, `session_shutdown` on quit | `aq hook start`, `prompt`, `stop`, `end` | Keeps the session's record: its pane, its session file and whether it is in a turn. |
+| `tool_call` on `edit` and `write` | `aq hook pre-tool` | In step mode, holds the edit until you answer its [step card](cards/step.md). |
+| `tool_call` on `bash` | `aq hook pre-tool` | Holds [flagged actions](cards/flagged.md). |
+| `tool_result` on `bash`, `edit` and `write` | `aq hook post-tool` | Notes the files each session touched, for review cards. |
+
+pi runs no permission prompts, so there are no permission cards. A refused or held call is blocked, and pi's model gets the reason as the tool's result. With no aq running, the extension lets every call go on.
+
+A session shows in aq once pi has started with the extension loaded. aq sends a message only after a turn has ended. pi has no `--worktree`, so a new or handed-over pi session starts in the same folder.
+
 ## Summaries without Claude
 
 `T`, `W`, the summary on a permission card and the check of a flagged action are written by a model. aq runs it through the command line of the agent in the `agent` setting of [`config.toml`](configuration.md):
@@ -61,7 +78,7 @@ A session shows in aq once one of its hooks has run. aq cannot read Antigravity'
 agent = "codex"   # or "claude"
 ```
 
-Unset, aq uses Claude Code if `claude` is installed, and Codex if only `codex` is. The same setting picks the agent that `N`, `O` and `E` start.
+Unset, aq uses Claude Code if `claude` is installed, and Codex if only `codex` is. The same setting picks the agent that `N`, `O` and `E` start. `agent = "pi"` starts pi sessions, and summaries still come from Claude Code or Codex, whichever is installed.
 
 | | Claude Code | Codex |
 |---|---|---|

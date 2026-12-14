@@ -236,7 +236,7 @@ pub struct AgentCli {
 /// unless aq cannot run it that way.
 pub fn engine(config: &crate::config::Config) -> AgentKind {
     match config.agent() {
-        AgentKind::Antigravity => [AgentKind::Claude, AgentKind::Codex]
+        AgentKind::Antigravity | AgentKind::Pi => [AgentKind::Claude, AgentKind::Codex]
             .into_iter()
             .find(|a| crate::config::on_path(a.program()))
             .unwrap_or_default(),
@@ -249,7 +249,7 @@ impl Llm for AgentCli {
         let job = self.with_history(job);
         match self.engine {
             AgentKind::Codex => self.codex(&job),
-            AgentKind::Claude | AgentKind::Antigravity => {
+            AgentKind::Claude | AgentKind::Antigravity | AgentKind::Pi => {
                 let cli = ClaudeCli {
                     children: self.children.clone(),
                 };
@@ -264,7 +264,7 @@ impl Llm for AgentCli {
         let job = self.with_history(job);
         match self.engine {
             AgentKind::Codex => self.codex(&job),
-            AgentKind::Claude | AgentKind::Antigravity => ClaudeCli {
+            AgentKind::Claude | AgentKind::Antigravity | AgentKind::Pi => ClaudeCli {
                 children: self.children.clone(),
             }
             .run(&job),

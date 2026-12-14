@@ -1,6 +1,7 @@
 pub mod antigravity;
 pub mod claude;
 pub mod codex;
+pub mod pi;
 pub mod procs;
 pub mod registry;
 pub mod tmux;
@@ -99,8 +100,9 @@ pub fn read_menu_of(kind: AgentKind, screen: &str) -> Option<ScreenMenu> {
     match kind {
         AgentKind::Claude => read_menu(screen),
         AgentKind::Codex => codex_menu(&screen.lines().map(unboxed).collect::<Vec<_>>()),
-        // Not known well enough to answer for you.
-        AgentKind::Antigravity => None,
+        // Not known well enough to answer for you; pi draws no menus of
+        // its own.
+        AgentKind::Antigravity | AgentKind::Pi => None,
     }
 }
 
@@ -248,7 +250,7 @@ pub fn read_input_box_of(kind: AgentKind, screen: &str) -> InputBox {
         AgentKind::Claude => read_input_box(screen),
         AgentKind::Codex => codex_input_box(screen),
         // Unseen: a message is sent once its own hooks say its turn ended.
-        AgentKind::Antigravity => InputBox::Unseen,
+        AgentKind::Antigravity | AgentKind::Pi => InputBox::Unseen,
     }
 }
 

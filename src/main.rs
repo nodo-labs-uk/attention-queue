@@ -32,7 +32,7 @@ enum Command {
         deadline_secs: u64,
     },
     /// Add aq's hooks to the settings of each agent installed (Claude Code,
-    /// Codex, Antigravity). It shows what it would add and asks first
+    /// Codex, Antigravity, pi). It shows what it would add and asks first
     Setup {
         /// Write without asking
         #[arg(long)]

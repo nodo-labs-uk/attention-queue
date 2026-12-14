@@ -16,7 +16,7 @@ This is the same list as aq's help page (`F1`).
 | `b` | ask the session a side question with `/btw`; only the answer shows (on a step card, `b` moves back a word) |
 | `W` | where are we: a short summary of what is done and what is left |
 | `T` | Haiku sums up the latest turn, with what you most need to know or decide first |
-| `F` | hand the session over to another agent: `c` Claude Code, `x` Codex, `a` Antigravity |
+| `F` | hand the session over to another agent: `c` Claude Code, `x` Codex, `a` Antigravity, `p` pi |
 | `!` | this project's shell in a popup; it stays alive when the popup closes |
 | `E` | a quick, throwaway Claude session in a popup |
 | `N` | a new session in this project; `Ctrl-T` in the box picks the agent |

@@ -113,8 +113,9 @@ impl App {
         }
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         if key.code == KeyCode::Tab {
-            if draft.agent == AgentKind::Antigravity {
-                self.set_status("Antigravity cannot start in a worktree of its own");
+            if !draft.agent.makes_worktrees() {
+                let name = draft.agent.product();
+                self.set_status(format!("{name} cannot start in a worktree of its own"));
             } else {
                 draft.worktree = !draft.worktree;
             }
@@ -124,7 +125,7 @@ impl App {
             let all = AgentKind::ALL;
             let at = all.iter().position(|a| *a == draft.agent).unwrap_or(0);
             draft.agent = all[(at + 1) % all.len()];
-            if draft.agent == AgentKind::Antigravity {
+            if !draft.agent.makes_worktrees() {
                 draft.worktree = false;
             }
             return Vec::new();
@@ -467,7 +468,7 @@ mod tests {
     }
 
     #[test]
-    fn ctrl_t_picks_the_agent_and_antigravity_has_no_worktree() {
+    fn ctrl_t_picks_the_agent_and_only_claude_and_codex_have_worktrees() {
         use crate::model::AgentKind;
         let mut a = app();
         let agent = |a: &App| match &a.overlay {
@@ -487,6 +488,10 @@ mod tests {
         press(&mut a, KeyCode::Tab);
         assert_eq!(agent(&a), (AgentKind::Antigravity, false));
         assert!(a.status_text().unwrap().contains("worktree"));
+        a.update(ctrl('t'));
+        press(&mut a, KeyCode::Tab);
+        assert_eq!(agent(&a), (AgentKind::Pi, false));
+        assert!(a.status_text().unwrap().starts_with("Pi cannot"));
         a.update(ctrl('t'));
         a.update(ctrl('t'));
         assert_eq!(

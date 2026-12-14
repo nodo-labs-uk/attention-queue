@@ -2,7 +2,7 @@
 
 aq talks to Claude Code through three hooks. Each one runs `aq hook <event>`, which sends the event to the running aq over a Unix socket and prints aq's answer.
 
-Codex and Antigravity have hooks of their own, set up in their own files: see [Codex and Antigravity](agents.md).
+Codex and Antigravity have hooks of their own, set up in their own files, and pi has an extension: see [Codex, Antigravity and pi](agents.md).
 
 ## The hooks
 

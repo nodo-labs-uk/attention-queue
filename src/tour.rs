@@ -63,7 +63,7 @@ pub const PAGES: &[Page] = &[
         lines: &[
             "aq hears from Claude through three hooks in",
             "~/.claude/settings.json. Codex and Antigravity have hook",
-            "files of their own.",
+            "files of their own, and pi an extension.",
             "",
             "key:a\tadd the hooks for the agents you have: aq shows what",
             "it would write first, and keeps the old file beside the new",

@@ -24,7 +24,7 @@ pub struct Plan {
     /// The hooks to add, a line each, for showing.
     pub adds: Vec<String>,
     /// The whole file with them added.
-    merged: Value,
+    contents: String,
 }
 
 /// The file `agent` reads its hooks from, under `home`.
@@ -33,6 +33,7 @@ pub fn hooks_file(agent: AgentKind, home: &Path) -> PathBuf {
         AgentKind::Claude => ".claude/settings.json",
         AgentKind::Codex => ".codex/hooks.json",
         AgentKind::Antigravity => ".gemini/config/hooks.json",
+        AgentKind::Pi => ".pi/agent/extensions/aq.ts",
     })
 }
 
@@ -58,6 +59,9 @@ pub fn plans(home: &Path, installed: impl Fn(&str) -> bool) -> Vec<Result<Plan>>
 /// The plan for `agent`, whose `file` holds `text` now; `None` when it has
 /// every hook already.
 pub fn plan(agent: AgentKind, file: PathBuf, text: &str) -> Result<Option<Plan>> {
+    if agent == AgentKind::Pi {
+        return Ok(pi_plan(file, text));
+    }
     let mut merged: Value = if text.trim().is_empty() {
         Value::Object(Map::new())
     } else {
@@ -70,13 +74,31 @@ pub fn plan(agent: AgentKind, file: PathBuf, text: &str) -> Result<Option<Plan>>
         AgentKind::Antigravity => add_set(root, &template(ANTIGRAVITY_HOOKS)),
         AgentKind::Claude => add_events(root, &template(CLAUDE_HOOKS), &file)?,
         AgentKind::Codex => add_events(root, &template(CODEX_HOOKS), &file)?,
+        AgentKind::Pi => unreachable!("pi's plan is made above"),
     };
+    let mut contents = serde_json::to_string_pretty(&merged).context("writing the hooks")?;
+    contents.push('\n');
     Ok((!adds.is_empty()).then_some(Plan {
         agent,
         file,
         adds,
-        merged,
+        contents,
     }))
+}
+
+/// Pi's plan: aq's extension is a file of its own, written whole unless
+/// `text`, what the file holds now, is that same extension.
+fn pi_plan(file: PathBuf, text: &str) -> Option<Plan> {
+    let extension = crate::agents::pi::EXTENSION;
+    (text != extension).then(|| Plan {
+        agent: AgentKind::Pi,
+        file,
+        adds: vec![
+            "an extension that runs aq hook start, prompt, stop and end --agent pi".into(),
+            "and aq hook pre-tool and post-tool --agent pi on bash, edit and write".into(),
+        ],
+        contents: extension.to_string(),
+    })
 }
 
 fn template(text: &str) -> Value {
@@ -190,9 +212,7 @@ pub fn write(plan: &Plan) -> Result<()> {
         std::fs::copy(&plan.file, &backup)
             .with_context(|| format!("copying {} to {}", plan.file.display(), backup.display()))?;
     }
-    let mut text = serde_json::to_string_pretty(&plan.merged).context("writing the hooks")?;
-    text.push('\n');
-    crate::config::write_atomic(&plan.file, text.as_bytes())
+    crate::config::write_atomic(&plan.file, plan.contents.as_bytes())
 }
 
 /// What to do after `agent`'s hooks were added, so that they run.
@@ -201,6 +221,7 @@ pub fn next_step(agent: AgentKind) -> &'static str {
         AgentKind::Claude => "Restart the Claude Code sessions that are running.",
         AgentKind::Codex => "Codex asks you to trust the new hooks when it next starts.",
         AgentKind::Antigravity => "Run /hooks in a session to check that they loaded.",
+        AgentKind::Pi => "Run /reload in the pi sessions that are running.",
     }
 }
 
@@ -344,6 +365,10 @@ pub fn offer_push_rules(
 mod tests {
     use super::*;
 
+    fn merged(plan: &Plan) -> Value {
+        serde_json::from_str(&plan.contents).unwrap()
+    }
+
     fn codex(text: &str) -> Option<Plan> {
         plan(AgentKind::Codex, "/h/.codex/hooks.json".into(), text).unwrap()
     }
@@ -356,7 +381,7 @@ mod tests {
             plan.adds
                 .contains(&"SessionStart: aq hook start --agent codex".to_string())
         );
-        assert_eq!(plan.merged, template(CODEX_HOOKS));
+        assert_eq!(merged(&plan), template(CODEX_HOOKS));
     }
 
     #[test]
@@ -364,12 +389,13 @@ mod tests {
         let own = r#"{"model": "x", "hooks": {"PreToolUse": [
             {"hooks": [{"type": "command", "command": "/bin/ta hook codex"}]}]}}"#;
         let plan = codex(own).unwrap();
-        assert_eq!(plan.merged["model"], "x");
-        let pre = plan.merged["hooks"]["PreToolUse"].as_array().unwrap();
+        let merged = merged(&plan);
+        assert_eq!(merged["model"], "x");
+        let pre = merged["hooks"]["PreToolUse"].as_array().unwrap();
         assert_eq!(pre.len(), 2);
         assert_eq!(pre[0]["hooks"][0]["command"], "/bin/ta hook codex");
         // Written back and read again, there is nothing more to add.
-        let again = serde_json::to_string(&plan.merged).unwrap();
+        let again = serde_json::to_string(&merged).unwrap();
         assert_eq!(codex(&again), None);
         // Nor when aq is named by its full path.
         let by_path = again.replace("\"aq hook", "\"/home/a/.cargo/bin/aq hook");
@@ -404,7 +430,10 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(
-            plan.merged["hooks"]["PreToolUse"].as_array().unwrap().len(),
+            merged(&plan)["hooks"]["PreToolUse"]
+                .as_array()
+                .unwrap()
+                .len(),
             2
         );
         assert!(
@@ -421,15 +450,33 @@ mod tests {
         let plan = plan(AgentKind::Antigravity, file.clone(), own)
             .unwrap()
             .unwrap();
-        assert!(plan.merged["lint"].is_object() && plan.merged["aq"].is_object());
+        let merged = merged(&plan);
+        assert!(merged["lint"].is_object() && merged["aq"].is_object());
         assert!(
             plan.adds
                 .contains(&"Stop: aq hook stop --agent antigravity".to_string())
         );
-        let again = plan.merged.to_string();
+        let again = merged.to_string();
         assert_eq!(
             super::plan(AgentKind::Antigravity, file, &again).unwrap(),
             None
+        );
+    }
+
+    #[test]
+    fn pi_gets_aqs_extension_until_it_has_this_one() {
+        let file = PathBuf::from("/h/.pi/agent/extensions/aq.ts");
+        let plan = plan(AgentKind::Pi, file.clone(), "").unwrap().unwrap();
+        assert_eq!(plan.contents, crate::agents::pi::EXTENSION);
+        assert_eq!(
+            super::plan(AgentKind::Pi, file.clone(), &plan.contents).unwrap(),
+            None
+        );
+        // An older aq's extension is replaced.
+        assert!(
+            super::plan(AgentKind::Pi, file, "// old")
+                .unwrap()
+                .is_some()
         );
     }
 

@@ -53,6 +53,8 @@ pub fn written_by(transcript: &Path) -> AgentKind {
         AgentKind::Codex
     } else if crate::agents::antigravity::is_transcript(transcript) {
         AgentKind::Antigravity
+    } else if crate::agents::pi::is_session_file(transcript) {
+        AgentKind::Pi
     } else {
         AgentKind::Claude
     }
@@ -86,6 +88,7 @@ pub fn conversation(transcript: &Path) -> std::io::Result<Vec<Said>> {
     match written_by(transcript) {
         AgentKind::Codex => return Ok(crate::agents::codex::conversation(&text)),
         AgentKind::Antigravity => return Ok(crate::agents::antigravity::conversation(&text)),
+        AgentKind::Pi => return Ok(crate::agents::pi::conversation(&text)),
         AgentKind::Claude => {}
     }
     let mut out = Vec::new();
@@ -201,11 +204,13 @@ fn last_prompt_in(path: &Path, start: u64, len: u64) -> Option<(Option<String>, 
         AgentKind::Claude => l.contains(r#""type":"user""#),
         AgentKind::Codex => l.contains(r#""role":"user""#),
         AgentKind::Antigravity => true,
+        AgentKind::Pi => l.contains(r#""role":"user""#),
     };
     let is_prompt = |v: &Value| match kind {
         AgentKind::Claude => v["type"] == "user" && !hidden(v) && prompt(v).is_some(),
         AgentKind::Codex => crate::agents::codex::prompt(v).is_some(),
         AgentKind::Antigravity => crate::agents::antigravity::prompt(v).is_some(),
+        AgentKind::Pi => crate::agents::pi::prompt(v).is_some(),
     };
     let at = lines
         .into_iter()
@@ -258,6 +263,7 @@ pub fn description_before(transcript: &Path, tool_use_id: &str) -> Option<String
         AgentKind::Antigravity => {
             return crate::agents::antigravity::last_said(&text).map(cut);
         }
+        AgentKind::Pi => return crate::agents::pi::last_said(&text).map(cut),
         AgentKind::Claude => {}
     }
     let mut last: Option<String> = None;

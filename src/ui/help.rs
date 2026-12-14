@@ -11,8 +11,8 @@ pub const TEXT: &str = "\
 # What aq does
 aq collects what your Claude sessions in tmux need from you and shows it
 one card at a time. The top bar counts what is waiting behind the card.
-Codex and Antigravity sessions join the queue once their hooks are set
-up (the docs' Codex and Antigravity page); /btw, m, P and C stay Claude
+Codex, Antigravity and pi sessions join the queue once their hooks are
+set up (the docs' page on other agents); /btw, m, P and C stay Claude
 Code's own.
 
 # Modes
@@ -38,16 +38,17 @@ finished turn; the card on screen stays as it is.
   W    where are we: a short summary of what is done and what is left
   T    TL;DR: Haiku sums up the latest turn, what matters most first
   F    hand the session over to another agent: c Claude Code, x Codex,
-       a Antigravity; it opens in a new window and this one keeps going
+       a Antigravity, p pi; it opens in a new window and this one keeps
+       going
   N    a new session in this project, in a tmux window of its own
        (with none open, in aq's folder); what you type is its first
        prompt. Ctrl-T in the box picks the agent (Claude Code, Codex,
-       Antigravity), and Tab gives it a git worktree of its own
-       (--worktree; not Antigravity). Ctrl-O there picks another folder:
-       type a path (Tab completes, arrows choose a match), and one that
-       is not there yet is made when the session starts. If Claude asks
-       whether to trust the folder, aq asks you: y trusts it, n closes it,
-       and a trusts every folder waiting
+       Antigravity, pi), and Tab gives it a git worktree of its own
+       (--worktree; Claude Code and Codex only). Ctrl-O there picks
+       another folder: type a path (Tab completes, arrows choose a
+       match), and one that is not there yet is made when the session
+       starts. If Claude asks whether to trust the folder, aq asks you:
+       y trusts it, n closes it, and a trusts every folder waiting
   O    open a workspace: the git repos in a folder, each in a Claude
        session of its own, as windows here sharing a row of tabs.
        Pick the folder, untick repos you don't want, Enter opens the rest;
@@ -229,7 +230,7 @@ session is the one picked.
   m      switch an idle session's model: f fable, o opus, s sonnet, h haiku
          (/model, which also makes it the default for new sessions)
   F      hand it over to another agent: c Claude Code, x Codex,
-         a Antigravity, in a new window; this session keeps going
+         a Antigravity, p pi, in a new window; this session keeps going
   P      switch its permission mode: a auto, m manual, e accept edits,
          p plan (presses Shift+Tab in the session until it shows)
   W      where it is up to: Haiku answers from its last two turns, so
