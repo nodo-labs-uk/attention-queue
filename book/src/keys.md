@@ -24,6 +24,8 @@ This is the same list as aq's help page (`F1`).
 | drag | select text; letting go copies it |
 | double-click, triple-click | copy the word, or the whole line |
 
+A copy goes into tmux's buffer and, through tmux, to your clipboard. If tmux's `copy-command` is set, aq also hands the copy to it, as tmux does with a copy-mode selection. Over SSH, where tmux's own clipboard writes do not always reach your terminal, a `copy-command` that writes the clipboard code to the terminal makes copies reach your own machine.
+
 ## Every card
 
 | Key | What it does |

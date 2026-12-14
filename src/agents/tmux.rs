@@ -1461,14 +1461,33 @@ fn start_command(agent: AgentKind, prompt: Option<&str>, worktree: bool) -> Stri
     command
 }
 
-/// Puts `text` in the tmux buffer and, through `-w`, the clipboard.
+/// Puts `text` in the tmux buffer and, through `-w`, the clipboard. It
+/// also hands `text` to tmux's `copy-command`, if one is set, as tmux does
+/// with a copy-mode selection: where tmux's own clipboard writes do not
+/// reach the terminal, that command is how a copy gets there.
 pub fn copy(text: &str) -> Result<()> {
     let mut cmd = Command::new("tmux");
     cmd.args(["load-buffer", "-w", "-"]);
     let (status, _, err) =
         super::run_for(cmd, text, TMUX_TIMEOUT).context("running tmux load-buffer")?;
     anyhow::ensure!(status.success(), "{}", err.trim());
+    if let Some(command) = copy_command() {
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", &command]);
+        let (status, _, err) =
+            super::run_for(cmd, text, TMUX_TIMEOUT).context("running tmux's copy-command")?;
+        anyhow::ensure!(status.success(), "copy-command: {}", err.trim());
+    }
     Ok(())
+}
+
+/// tmux's `copy-command`, if it is set.
+fn copy_command() -> Option<String> {
+    let mut cmd = Command::new("tmux");
+    cmd.args(["show-options", "-gv", "copy-command"]);
+    let (status, out, _) = super::run_for(cmd, "", TMUX_TIMEOUT).ok()?;
+    let command = out.trim();
+    (status.success() && !command.is_empty()).then(|| command.to_string())
 }
 
 /// `text` for a tmux format, taken as written: a window name can be set by
