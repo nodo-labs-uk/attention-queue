@@ -1230,6 +1230,7 @@ pub fn new_session_in(agent: AgentKind, group: &str, dir: &Path, system: &str) -
                 shell_quote(&format!("developer_instructions={toml}"))
             )
         }
+        AgentKind::Pi => format!("{start} --append-system-prompt {}", shell_quote(system)),
         AgentKind::Antigravity => start,
     };
     let mut cmd = Command::new("tmux");
@@ -1265,6 +1266,7 @@ pub fn resume_in(s: &crate::persist::OpenSession) -> Result<String> {
     let command = match s.agent {
         AgentKind::Claude => format!("claude --resume {id}"),
         AgentKind::Codex => format!("codex resume {id}"),
+        AgentKind::Pi => format!("pi --session {id}"),
         AgentKind::Antigravity => anyhow::bail!("aq cannot resume an Antigravity session"),
     };
     let pane = window_in(&s.tmux_session, Some(&s.window), &s.dir, &command)?;
@@ -1284,7 +1286,7 @@ pub fn handoff_in(from: &crate::persist::OpenSession, to: AgentKind) -> Result<b
         "{} is not installed or is not on PATH",
         to.program()
     );
-    let worktree = to != AgentKind::Antigravity && has_commit(&from.dir);
+    let worktree = to.makes_worktrees() && has_commit(&from.dir);
     let command = handoff_command(from, to, worktree)?;
     let name = format!("{}-{}", from.window, to.program());
     let pane = window_in(&from.tmux_session, Some(&name), &from.dir, &command)?;
@@ -1320,6 +1322,7 @@ fn handoff_command(
             return Ok(format!("claude --resume {id} --fork-session{flag}"));
         }
         (AgentKind::Codex, AgentKind::Codex) => return Ok(format!("codex fork {id}{flag}")),
+        (AgentKind::Pi, AgentKind::Pi) => return Ok(format!("pi --fork {id}")),
         _ => {}
     }
     let path = crate::transcript::find(&from.session_id)

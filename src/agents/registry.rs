@@ -1,5 +1,5 @@
 //! The sessions of agents that have no command to list them (Codex,
-//! Antigravity). Their hooks keep one small file a pane, next to aq's
+//! Antigravity, pi). Their hooks keep one small file a pane, next to aq's
 //! socket, so a session is known even when aq starts after it.
 
 use std::os::unix::fs::DirBuilderExt;

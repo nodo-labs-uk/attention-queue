@@ -43,7 +43,12 @@ pub const SETTINGS: [Setting; 9] = [
 ];
 
 /// The agents the agent row offers; `None` is the one found installed.
-const AGENTS: [Option<AgentKind>; 3] = [None, Some(AgentKind::Claude), Some(AgentKind::Codex)];
+const AGENTS: [Option<AgentKind>; 4] = [
+    None,
+    Some(AgentKind::Claude),
+    Some(AgentKind::Codex),
+    Some(AgentKind::Pi),
+];
 const WPM_PRESETS: [u32; 4] = [250, 350, 500, 750];
 const DAYS_PRESETS: [u32; 4] = [1, 7, 30, 90];
 const TYPED_PRESETS: [u32; 4] = [0, 10, 25, 50];

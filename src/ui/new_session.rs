@@ -36,7 +36,7 @@ pub fn render(frame: &mut Frame, area: Rect, d: &NewSessionDraft, t: &Theme) {
             .map_or("", |a| a.product());
         let next = format!("{next} instead");
         let mut more = vec![("Ctrl-T", next.as_str()), ("Ctrl-O", "other folder")];
-        if d.agent != crate::model::AgentKind::Antigravity {
+        if d.agent.makes_worktrees() {
             more.push(("Tab", tab));
         }
         input::render_with_keys(

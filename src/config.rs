@@ -73,14 +73,14 @@ impl MergeMethod {
 
 impl Config {
     /// The agent to start sessions with and to ask for summaries: the one
-    /// set, else the first installed of Claude Code and Codex, else Claude
-    /// Code, so its absence is what the error names.
+    /// set, else the first installed of Claude Code, Codex and pi, else
+    /// Claude Code, so its absence is what the error names.
     pub fn agent(&self) -> AgentKind {
         // aq shows Antigravity's sessions, but cannot start one or ask its
         // models, so that setting counts as none.
         let set = self.agent.filter(|a| *a != AgentKind::Antigravity);
         set.unwrap_or_else(|| {
-            [AgentKind::Claude, AgentKind::Codex]
+            [AgentKind::Claude, AgentKind::Codex, AgentKind::Pi]
                 .into_iter()
                 .find(|a| on_path(a.program()))
                 .unwrap_or_default()

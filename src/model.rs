@@ -45,10 +45,16 @@ pub enum AgentKind {
     Claude,
     Codex,
     Antigravity,
+    Pi,
 }
 
 impl AgentKind {
-    pub const ALL: [AgentKind; 3] = [AgentKind::Claude, AgentKind::Codex, AgentKind::Antigravity];
+    pub const ALL: [AgentKind; 4] = [
+        AgentKind::Claude,
+        AgentKind::Codex,
+        AgentKind::Antigravity,
+        AgentKind::Pi,
+    ];
 
     /// Its name as shown to the user.
     pub fn name(self) -> &'static str {
@@ -56,6 +62,7 @@ impl AgentKind {
             AgentKind::Claude => "Claude",
             AgentKind::Codex => "Codex",
             AgentKind::Antigravity => "Antigravity",
+            AgentKind::Pi => "Pi",
         }
     }
 
@@ -73,7 +80,13 @@ impl AgentKind {
             AgentKind::Claude => "claude",
             AgentKind::Codex => "codex",
             AgentKind::Antigravity => "agy",
+            AgentKind::Pi => "pi",
         }
+    }
+
+    /// Whether it can start in a git worktree of its own.
+    pub fn makes_worktrees(self) -> bool {
+        matches!(self, AgentKind::Claude | AgentKind::Codex)
     }
 }
 

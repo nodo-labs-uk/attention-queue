@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>aq: attention queue for coding agents</title>
-<meta name="description" content="aq is a terminal app for tmux. Questions, permission prompts and finished turns from Claude Code, Codex and Antigravity wait in one queue, and one key answers each.">
+<meta name="description" content="aq is a terminal app for tmux. Questions, permission prompts and finished turns from Claude Code, Codex, Antigravity and pi wait in one queue, and one key answers each.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/newsreader-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
 <script src="theme.js"></script>
@@ -65,7 +65,7 @@ cd attention-queue &amp;&amp; cargo install --path .</code></pre>
       <span class="tipwrap"><button type="button" class="icon" data-copy="c-source" aria-label="Copy the build commands"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button><span class="tip" role="status" data-label="Copy"></span></span>
     </div>
   </div>
-  <p class="needs">aq runs on Linux and macOS, in tmux. It works with Claude Code, Codex and Antigravity, on any model.</p>
+  <p class="needs">aq runs on Linux and macOS, in tmux. It works with Claude Code, Codex, Antigravity and pi, on any model.</p>
 </section>
 
 <section class="why" aria-labelledby="why">
@@ -99,7 +99,7 @@ cd attention-queue &amp;&amp; cargo install --path .</code></pre>
       <button type="button" role="tab" id="f-items" aria-selected="false" tabindex="-1"><b>Decisions one at a time</b><span>A reply with several questions shows them one by one, and your answers go back together.</span></button>
       <button type="button" role="tab" id="f-plan" aria-selected="false" tabindex="-1"><b>Plans summed up</b><span>Haiku sums up the key points of a plan, and <kbd>y</kbd> approves it.</span></button>
       <button type="button" role="tab" id="f-sessions" aria-selected="false" tabindex="-1"><b>Every session in one place</b><span>Watch every session live. Message one, switch its model, or ask where it is up to.</span></button>
-      <button type="button" role="tab" id="f-handoff" aria-selected="false" tabindex="-1"><b>Hand work to another agent</b><span><kbd>F</kbd> opens the work in Claude Code, Codex or Antigravity, in its own git worktree.</span></button>
+      <button type="button" role="tab" id="f-handoff" aria-selected="false" tabindex="-1"><b>Hand work to another agent</b><span><kbd>F</kbd> opens the work in Claude Code, Codex, Antigravity or pi, in its own git worktree.</span></button>
       <button type="button" role="tab" id="f-merge" aria-selected="false" tabindex="-1"><b>Review and merge PRs</b><span><kbd>R</kbd> opens any pull request as a review card. Approve it, and aq offers to merge.</span></button>
     </div>
     <div class="stage">

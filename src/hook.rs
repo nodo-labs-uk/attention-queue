@@ -132,6 +132,7 @@ pub fn run_agent_hook_with(
     let input: Value = serde_json::from_str(&input).context("parsing hook input")?;
     let input = match agent {
         AgentKind::Antigravity => crate::agents::antigravity::hook_input(&input),
+        AgentKind::Pi => crate::agents::pi::hook_input(&input),
         AgentKind::Claude | AgentKind::Codex => input,
     };
     if let Some(state) = event.session_state() {
@@ -249,7 +250,7 @@ fn note_session(dir: &Path, agent: AgentKind, input: &Value, pane: String, state
 /// there leaves the call to its own rules, as silence does elsewhere.
 fn quiet(agent: AgentKind, event: HookEvent) -> Option<String> {
     match (agent, event) {
-        (AgentKind::Claude, _) => None,
+        (AgentKind::Claude | AgentKind::Pi, _) => None,
         (AgentKind::Codex, HookEvent::Stop) => Some("{}".into()),
         (AgentKind::Codex, _) => None,
         (AgentKind::Antigravity, HookEvent::PreTool) => {
@@ -400,6 +401,14 @@ fn output(
             return Some(json!({"decision": "deny", "reason": waiting}).to_string());
         }
         (AgentKind::Antigravity, ..) => return quiet(agent, event),
+        // aq's own extension reads this: a call is held only by `block`.
+        (AgentKind::Pi, HookEvent::PreTool, Some(HookReply::Deny { reason })) => {
+            return Some(json!({"block": true, "reason": reason}).to_string());
+        }
+        (AgentKind::Pi, HookEvent::PreTool, None) => {
+            return Some(json!({"block": true, "reason": waiting}).to_string());
+        }
+        (AgentKind::Pi, ..) => return quiet(agent, event),
     }
     let specific = match (event, reply) {
         (HookEvent::Start | HookEvent::Prompt | HookEvent::Stop | HookEvent::End, _) => {
@@ -777,5 +786,99 @@ mod tests {
         let v = run(&socket, HookEvent::PreTool, "git push origin main");
         assert_eq!(v["decision"], "deny");
         assert_eq!(v["reason"], FLAG_WAITING_REASON);
+    }
+    #[test]
+    fn pi_is_answered_in_the_words_of_aqs_extension() {
+        let dir = private_dir();
+        let call = |name: &str, input: Value| {
+            json!({
+                "sessionId": "p1",
+                "sessionFile": "/h/.pi/agent/sessions/--w--/x_p1.jsonl",
+                "cwd": "/w",
+                "toolName": name,
+                "toolCallId": "call_1",
+                "input": input,
+            })
+        };
+        let bash = |command: &str| call("bash", json!({"command": command}));
+        // An ordinary command, or no aq, prints nothing: the call goes on.
+        let missing = Path::new("/nonexistent-aq-dir/aq.sock");
+        assert_eq!(
+            run_as(missing, AgentKind::Pi, HookEvent::PreTool, &bash("ls")),
+            None
+        );
+        assert_eq!(
+            run_as(
+                missing,
+                AgentKind::Pi,
+                HookEvent::PreTool,
+                &bash("git push")
+            ),
+            None
+        );
+        // A flagged command is held, and blocked with the reason given.
+        let deny = HookReply::Deny {
+            reason: "not now".into(),
+        };
+        let (socket, asked) = answering(dir.path(), vec![deny, HookReply::Allow]);
+        let out = run_as(
+            &socket,
+            AgentKind::Pi,
+            HookEvent::PreTool,
+            &bash("git push origin main"),
+        );
+        assert_eq!(
+            serde_json::from_str::<Value>(&out.unwrap()).unwrap(),
+            json!({"block": true, "reason": "not now"})
+        );
+        let HookRequest::PreTool {
+            session_id,
+            transcript_path,
+            tool_name,
+            ..
+        } = asked.recv().unwrap()
+        else {
+            panic!("a pre-tool request");
+        };
+        assert_eq!((session_id.as_str(), tool_name.as_str()), ("p1", "Bash"));
+        assert!(transcript_path.ends_with("x_p1.jsonl"));
+        // An edit is asked about with its whole path, and let through.
+        let edit = call(
+            "edit",
+            json!({"path": "a.rs", "edits": [{"oldText": "a", "newText": "b"}]}),
+        );
+        assert_eq!(
+            run_as(&socket, AgentKind::Pi, HookEvent::PreTool, &edit),
+            None
+        );
+        let HookRequest::PreTool { tool_input, .. } = asked.recv().unwrap() else {
+            panic!("a pre-tool request");
+        };
+        assert_eq!(tool_input["file_path"], "/w/a.rs");
+        // With no answer it is blocked, never let through.
+        let closing = private_dir();
+        let socket = closing_listener(closing.path());
+        let out = run_as(
+            &socket,
+            AgentKind::Pi,
+            HookEvent::PreTool,
+            &bash("git push origin main"),
+        );
+        let v: Value = serde_json::from_str(&out.unwrap()).unwrap();
+        assert_eq!(
+            (&v["block"], &v["reason"]),
+            (&json!(true), &json!(FLAG_WAITING_REASON))
+        );
+        // Its session's events are recorded like Codex's.
+        let sessions = registry::dir_beside(&socket);
+        run_as(
+            &socket,
+            AgentKind::Pi,
+            HookEvent::Stop,
+            &json!({"sessionId": "p1", "cwd": "/w", "sessionFile": "/f.jsonl"}),
+        );
+        let record = registry::load(&sessions, "%7").unwrap();
+        assert_eq!((record.agent, record.state), (AgentKind::Pi, State::Idle));
+        assert_eq!(record.transcript.as_deref(), Some(Path::new("/f.jsonl")));
     }
 }
