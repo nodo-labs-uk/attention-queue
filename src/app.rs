@@ -2559,6 +2559,18 @@ impl App {
         use crate::command::Command;
         match command {
             Command::Help => self.overlay = Some(Overlay::Help { scroll: 0 }),
+            // The card's session, or with no card the picked one, as `F`.
+            Command::Model => {
+                let id = match self.queue.current() {
+                    Some(card) => Some(card.agent.clone()),
+                    None => self.picked_agent().map(|a| a.id.clone()),
+                };
+                match id.filter(|id| self.agent(id).is_some()) {
+                    Some(id) if self.runs_claude(&id, "The model menu") => self.open_model(id),
+                    Some(_) => {}
+                    None => self.set_status("No running session to switch"),
+                }
+            }
             Command::New => self.open_new_here(),
             Command::Open => return self.open_workspace_box(),
             Command::Quit => self.quit = true,
@@ -5313,6 +5325,13 @@ pub(crate) mod tests {
         a.update(key('m'));
         assert_eq!(a.overlay, None);
         assert!(a.status_text().unwrap().contains("busy"));
+        // :model opens the same menu.
+        a.update(key('k'));
+        for c in [':', 'm', 'o'] {
+            a.update(key(c));
+        }
+        a.update(Msg::Key(KeyEvent::from(KeyCode::Enter), Instant::now()));
+        assert_eq!(a.overlay, Some(Overlay::Model(a.agents[0].id.clone())));
     }
 
     fn two_groups() -> App {
