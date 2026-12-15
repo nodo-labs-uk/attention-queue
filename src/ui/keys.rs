@@ -173,6 +173,11 @@ fn keys_here(app: &App) -> Vec<(&str, String)> {
         (Some(Overlay::PrSubmit { .. }), _) => {
             vec![("Enter", "post".into()), ("Ctrl-Q", "close".into())]
         }
+        (Some(Overlay::Command(_)), _) => vec![
+            ("Enter", "run".into()),
+            ("Tab", "complete".into()),
+            ("Ctrl-Q", "close".into()),
+        ],
         (Some(Overlay::QuizAnswer(_)), _) => vec![
             ("Ctrl-S", "submit".into()),
             ("Enter Enter", "submit".into()),
