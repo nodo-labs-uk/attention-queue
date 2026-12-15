@@ -21,6 +21,7 @@ This is the same list as aq's help page (`F1`).
 | `E` | a quick, throwaway Claude session in a popup |
 | `N` | a new session in this project; `Ctrl-T` in the box picks the agent |
 | `O` | open a workspace |
+| `:` | run a command by name: `help`, `new`, `open`, `quit`, `settings` or `tour`, each doing what its key does. The first letter is enough (`:q` quits), and `Tab` completes the name |
 | drag | select text; letting go copies it |
 | double-click, triple-click | copy the word, or the whole line |
 

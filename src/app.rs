@@ -573,6 +573,8 @@ pub enum Overlay {
     PermissionMode(AgentId),
     /// `F4`: the settings window.
     Settings(crate::settings::SettingsView),
+    /// `:`: typing a command.
+    Command(TextInput),
     /// `c` with more than one link or code: choosing which to copy.
     Copy(crate::copy::CopyPick),
     /// `R`: picking a PR to review.
@@ -1516,6 +1518,7 @@ impl App {
             },
             Overlay::PrFinder(f) => &f.filter,
             Overlay::PrSubmit { input, .. } => input,
+            Overlay::Command(input) => input,
             _ => return None,
         })
     }
@@ -1537,6 +1540,7 @@ impl App {
             },
             Overlay::PrFinder(f) => &mut f.filter,
             Overlay::PrSubmit { input, .. } => input,
+            Overlay::Command(input) => input,
             _ => return None,
         })
     }
@@ -1545,7 +1549,7 @@ impl App {
     /// a folder or a filter, which `typed` does not keep.
     fn message_box(&self) -> Option<&TextInput> {
         match self.overlay.as_ref()? {
-            Overlay::PrFinder(_) | Overlay::Workspace(_) => None,
+            Overlay::PrFinder(_) | Overlay::Workspace(_) | Overlay::Command(_) => None,
             Overlay::NewSession(d) if d.folder.is_some() => None,
             _ => self.typing_in(),
         }
@@ -2373,6 +2377,7 @@ impl App {
             Some(Overlay::Copy(_)) => return self.on_copy_key(key),
             Some(Overlay::PrFinder(_)) => return self.on_pr_finder_key(key),
             Some(Overlay::PrSubmit { .. }) => return self.on_pr_submit_key(key),
+            Some(Overlay::Command(_)) => return self.on_command_key(key),
             _ => {}
         }
         if let Some(effects) = self.on_merge_pr_key(key) {
@@ -2425,16 +2430,12 @@ impl App {
             KeyCode::Char('F') => self.open_handoff(),
             KeyCode::Char('!') => self.open_shell(),
             KeyCode::Char('E') => self.open_quick_session(),
+            KeyCode::Char(':') if self.overlay.is_none() => {
+                self.overlay = Some(Overlay::Command(TextInput::single_line()));
+                Vec::new()
+            }
             KeyCode::Char('N') => {
-                // With no session to start from, aq's own folder.
-                let here = self.here().map(|(dir, name, _)| (dir, name)).or_else(|| {
-                    let dir = std::env::current_dir().ok()?;
-                    let name = dir.file_name()?.to_string_lossy().into_owned();
-                    Some((dir, name))
-                });
-                if let Some((dir, name)) = here {
-                    self.open_new_session(dir, name);
-                }
+                self.open_new_here();
                 Vec::new()
             }
             KeyCode::Char('O') => self.open_workspace_box(),
@@ -2501,6 +2502,70 @@ impl App {
             },
             _ => Vec::new(),
         }
+    }
+
+    /// `N`, or `:new`: a new session in the project on screen, else in aq's
+    /// own folder.
+    fn open_new_here(&mut self) {
+        let here = self.here().map(|(dir, name, _)| (dir, name)).or_else(|| {
+            let dir = std::env::current_dir().ok()?;
+            let name = dir.file_name()?.to_string_lossy().into_owned();
+            Some((dir, name))
+        });
+        if let Some((dir, name)) = here {
+            self.open_new_session(dir, name);
+        }
+    }
+
+    /// A key in the `:` box: Tab completes the command, Enter runs it.
+    fn on_command_key(&mut self, key: KeyEvent) -> Vec<Effect> {
+        let Some(Overlay::Command(input)) = &mut self.overlay else {
+            return Vec::new();
+        };
+        if key.code == KeyCode::Tab {
+            if let Some(name) = crate::command::completion(&input.text()) {
+                input.set_text(name);
+            }
+            return Vec::new();
+        }
+        match input.handle_key(key) {
+            InputEvent::Editing => Vec::new(),
+            InputEvent::Cancel => {
+                self.overlay = None;
+                Vec::new()
+            }
+            InputEvent::Submit(typed) => {
+                self.overlay = None;
+                match crate::command::parse(&typed) {
+                    Some(command) => self.run_command(command),
+                    None if typed.trim().is_empty() => Vec::new(),
+                    None => {
+                        let names: Vec<&str> =
+                            crate::command::COMMANDS.iter().map(|c| c.0).collect();
+                        self.set_status(format!(
+                            "No command :{}. There are {}",
+                            typed.trim(),
+                            names.join(", ")
+                        ));
+                        Vec::new()
+                    }
+                }
+            }
+        }
+    }
+
+    /// Does what the command's key does.
+    fn run_command(&mut self, command: crate::command::Command) -> Vec<Effect> {
+        use crate::command::Command;
+        match command {
+            Command::Help => self.overlay = Some(Overlay::Help { scroll: 0 }),
+            Command::New => self.open_new_here(),
+            Command::Open => return self.open_workspace_box(),
+            Command::Quit => self.quit = true,
+            Command::Settings => self.open_settings(),
+            Command::Tour => self.open_tour(),
+        }
+        Vec::new()
     }
 
     /// Card `id` was answered outside aq, or its hook timed out. On screen,
@@ -4541,6 +4606,45 @@ pub(crate) mod tests {
         a.update(esc());
         assert_eq!(a.typed, ["second", "a long message"]);
         assert_eq!(a.saved_state().typed, a.typed);
+    }
+
+    #[test]
+    fn colon_runs_a_command_by_its_name_or_the_start_of_it() {
+        let mut a = app();
+        let type_in = |a: &mut App, text: &str| {
+            a.update(key(':'));
+            text.chars().for_each(|c| {
+                a.update(key(c));
+            });
+        };
+        type_in(&mut a, "se");
+        a.update(Msg::Key(KeyEvent::from(KeyCode::Tab), Instant::now()));
+        assert_eq!(
+            a.typing_in().map(TextInput::text).as_deref(),
+            Some("settings")
+        );
+        a.update(Msg::Key(KeyEvent::from(KeyCode::Enter), Instant::now()));
+        assert!(matches!(a.overlay, Some(Overlay::Settings(_))));
+        a.overlay = None;
+        type_in(&mut a, "h");
+        a.update(Msg::Key(KeyEvent::from(KeyCode::Enter), Instant::now()));
+        assert!(matches!(a.overlay, Some(Overlay::Help { .. })));
+        a.overlay = None;
+        // A name it does not know is said, and nothing happens.
+        type_in(&mut a, "zz");
+        a.update(Msg::Key(KeyEvent::from(KeyCode::Enter), Instant::now()));
+        assert_eq!(a.overlay, None);
+        assert!(
+            a.status_text()
+                .is_some_and(|s| s.contains("No command :zz"))
+        );
+        // Esc closes the box without running anything.
+        type_in(&mut a, "q");
+        a.update(Msg::Key(KeyEvent::from(KeyCode::Esc), Instant::now()));
+        assert!(!a.quit && a.overlay.is_none());
+        type_in(&mut a, "q");
+        a.update(Msg::Key(KeyEvent::from(KeyCode::Enter), Instant::now()));
+        assert!(a.quit);
     }
 
     #[test]

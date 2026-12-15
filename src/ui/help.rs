@@ -68,6 +68,8 @@ finished turn; the card on screen stays as it is.
   F1   this help                          Q    quit aq
   F2   the tour again                     F3   show or hide the keys row
   F4   settings: h/l chooses, and it is saved at once
+  :    a command by name: help, new, open, quit, settings or tour.
+       The first letter is enough (:q quits); Tab completes it
 
 # Moving around, vim style
   j/k        line                 Ctrl-d/Ctrl-u  half a page

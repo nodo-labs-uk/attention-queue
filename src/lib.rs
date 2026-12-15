@@ -3,6 +3,7 @@ pub mod agents;
 pub mod app;
 pub mod ask;
 pub mod choice;
+pub mod command;
 pub mod config;
 pub mod copy;
 pub mod edit;

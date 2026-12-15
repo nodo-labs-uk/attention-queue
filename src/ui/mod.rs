@@ -1,6 +1,7 @@
 mod ask;
 mod bar;
 mod choice;
+mod command;
 mod confirm;
 mod copy;
 mod diffview;
@@ -375,6 +376,7 @@ pub fn draw(frame: &mut Frame, app: &App, hl: &mut Highlighter) {
         Some(Overlay::PrSubmit { card, event, input }) => {
             pr::render_submit(frame, body, app, *card, *event, input, t)
         }
+        Some(Overlay::Command(input)) => command::render(frame, body, input, t),
         None => {}
     }
     if let Some(step) = app.practice_step() {
