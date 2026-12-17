@@ -76,12 +76,12 @@ impl Config {
     /// set, else the first installed of Claude Code, Codex and pi, else
     /// Claude Code, so its absence is what the error names.
     pub fn agent(&self) -> AgentKind {
-        // aq shows Antigravity's sessions, but cannot start one or ask its
-        // models, so that setting counts as none.
-        let set = self.agent.filter(|a| *a != AgentKind::Antigravity);
+        // An agent that cannot be the default counts as none.
+        let set = self.agent.filter(|a| a.can_be_default());
         set.unwrap_or_else(|| {
-            [AgentKind::Claude, AgentKind::Codex, AgentKind::Pi]
+            AgentKind::ALL
                 .into_iter()
+                .filter(|a| a.can_be_default())
                 .find(|a| on_path(a.program()))
                 .unwrap_or_default()
         })

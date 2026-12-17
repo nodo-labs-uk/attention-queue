@@ -136,8 +136,7 @@ pub fn run_agent_hook_with(
         AgentKind::Claude | AgentKind::Codex => input,
     };
     if let Some(state) = event.session_state() {
-        // Claude Code lists its own sessions.
-        if agent != AgentKind::Claude
+        if !agent.lists_own_sessions()
             && let Some(pane) = pane()
         {
             let dir = registry::dir_beside(socket);
