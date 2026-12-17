@@ -59,8 +59,10 @@ pub fn plans(home: &Path, installed: impl Fn(&str) -> bool) -> Vec<Result<Plan>>
 /// The plan for `agent`, whose `file` holds `text` now; `None` when it has
 /// every hook already.
 pub fn plan(agent: AgentKind, file: PathBuf, text: &str) -> Result<Option<Plan>> {
-    if agent == AgentKind::Pi {
-        return Ok(pi_plan(file, text));
+    // pi takes an extension; the others a JSON file of hooks.
+    match agent {
+        AgentKind::Pi => return Ok(pi_plan(file, text)),
+        AgentKind::Claude | AgentKind::Codex | AgentKind::Antigravity => {}
     }
     let mut merged: Value = if text.trim().is_empty() {
         Value::Object(Map::new())

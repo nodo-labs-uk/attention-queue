@@ -839,14 +839,6 @@ pub const MODELS: [(char, &str); 4] = [
     ('h', "haiku"),
 ];
 
-/// The agents `F` offers to take over a session's work, by key.
-pub const HANDOFF_KEYS: [(char, AgentKind); 4] = [
-    ('c', AgentKind::Claude),
-    ('x', AgentKind::Codex),
-    ('a', AgentKind::Antigravity),
-    ('p', AgentKind::Pi),
-];
-
 /// The keys that pick a permission mode, with the mode's name as
 /// `PERMISSION_MODES` has it.
 pub const PERMISSION_KEYS: [(char, &str); 4] = [
@@ -1013,13 +1005,13 @@ impl App {
     /// If it does not, the status line says so.
     pub(crate) fn runs_claude(&mut self, id: &AgentId, what: &str) -> bool {
         let kind = self.agent_kind(id);
-        if kind != AgentKind::Claude {
+        if !kind.has_claude_code_ui() {
             self.set_status(format!(
                 "{what} is Claude Code's own: this is a {} session",
                 kind.name()
             ));
         }
-        kind == AgentKind::Claude
+        kind.has_claude_code_ui()
     }
 
     /// The name of the agent the card on show comes from.
@@ -1850,8 +1842,8 @@ impl App {
         let id = id.clone();
         let to = match key.code {
             KeyCode::Char('q') | KeyCode::Esc => None,
-            KeyCode::Char(c) => match HANDOFF_KEYS.iter().find(|(k, _)| *k == c) {
-                Some((_, to)) => Some(*to),
+            KeyCode::Char(c) => match AgentKind::ALL.into_iter().find(|a| a.handoff_key() == c) {
+                Some(to) => Some(to),
                 None => return Vec::new(),
             },
             _ => return Vec::new(),

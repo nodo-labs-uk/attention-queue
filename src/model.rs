@@ -70,7 +70,59 @@ impl AgentKind {
     pub fn product(self) -> &'static str {
         match self {
             AgentKind::Claude => "Claude Code",
-            other => other.name(),
+            AgentKind::Codex => "Codex",
+            AgentKind::Antigravity => "Antigravity",
+            AgentKind::Pi => "Pi",
+        }
+    }
+
+    // What each agent can do. Each is a match naming every agent, with no
+    // catch-all, so a new agent does not compile until each is decided.
+
+    /// The key that picks it in `F`'s menu.
+    pub fn handoff_key(self) -> char {
+        match self {
+            AgentKind::Claude => 'c',
+            AgentKind::Codex => 'x',
+            AgentKind::Antigravity => 'a',
+            AgentKind::Pi => 'p',
+        }
+    }
+
+    /// Whether it can be the agent new sessions start with and whose
+    /// models write aq's summaries. aq cannot ask Antigravity's models.
+    pub fn can_be_default(self) -> bool {
+        match self {
+            AgentKind::Claude | AgentKind::Codex | AgentKind::Pi => true,
+            AgentKind::Antigravity => false,
+        }
+    }
+
+    /// Whether it lists its own sessions (`claude agents`), so aq needs no
+    /// record of them from its hooks.
+    pub fn lists_own_sessions(self) -> bool {
+        match self {
+            AgentKind::Claude => true,
+            AgentKind::Codex | AgentKind::Antigravity | AgentKind::Pi => false,
+        }
+    }
+
+    /// Whether it has Claude Code's own commands and screen: `/btw`,
+    /// `/model`, `/mcp`, permission modes, and the footer and suggestion
+    /// aq reads from its screen.
+    pub fn has_claude_code_ui(self) -> bool {
+        match self {
+            AgentKind::Claude => true,
+            AgentKind::Codex | AgentKind::Antigravity | AgentKind::Pi => false,
+        }
+    }
+
+    /// Whether a new session of it is worth listing from its screen
+    /// before its hooks have run: Codex's run only from its first prompt.
+    pub fn listed_from_screen(self) -> bool {
+        match self {
+            AgentKind::Codex => true,
+            AgentKind::Claude | AgentKind::Antigravity | AgentKind::Pi => false,
         }
     }
 
@@ -86,7 +138,10 @@ impl AgentKind {
 
     /// Whether it can start in a git worktree of its own.
     pub fn makes_worktrees(self) -> bool {
-        matches!(self, AgentKind::Claude | AgentKind::Codex)
+        match self {
+            AgentKind::Claude | AgentKind::Codex => true,
+            AgentKind::Antigravity | AgentKind::Pi => false,
+        }
     }
 }
 
@@ -131,4 +186,41 @@ pub struct Card {
     pub agent: AgentId,
     pub created: SystemTime,
     pub kind: CardKind,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_agent_has_its_own_key_and_is_in_the_docs() {
+        let keys: std::collections::BTreeSet<char> =
+            AgentKind::ALL.iter().map(|a| a.handoff_key()).collect();
+        assert_eq!(
+            keys.len(),
+            AgentKind::ALL.len(),
+            "two agents share an F key"
+        );
+        let readme = include_str!("../README.md").to_lowercase();
+        let works_with = readme
+            .lines()
+            .find(|l| l.starts_with("works with"))
+            .expect("the README's \"Works with\" line");
+        let table = include_str!("../book/src/agents.md")
+            .lines()
+            .find(|l| l.starts_with("| | "))
+            .expect("the book's table of agents")
+            .to_lowercase();
+        for a in AgentKind::ALL {
+            let name = a.product().to_lowercase();
+            assert!(
+                works_with.contains(&name),
+                "the README does not name {name}"
+            );
+            assert!(
+                table.contains(&name),
+                "the book's agents table has no {name}"
+            );
+        }
+    }
 }

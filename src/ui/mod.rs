@@ -270,14 +270,12 @@ pub fn draw(frame: &mut Frame, app: &App, hl: &mut Highlighter) {
         }
         Some(Overlay::Handoff(id)) => {
             let name = app.window_name(id);
-            let keys: Vec<String> = crate::app::HANDOFF_KEYS
-                .iter()
-                .map(|(k, _)| k.to_string())
-                .collect();
+            let all = crate::model::AgentKind::ALL;
+            let keys: Vec<String> = all.iter().map(|a| a.handoff_key().to_string()).collect();
             let hints: Vec<(&str, &str)> = keys
                 .iter()
-                .zip(crate::app::HANDOFF_KEYS)
-                .map(|(k, (_, agent))| (k.as_str(), agent.product()))
+                .zip(all)
+                .map(|(k, agent)| (k.as_str(), agent.product()))
                 .collect();
             confirm::render(
                 frame,

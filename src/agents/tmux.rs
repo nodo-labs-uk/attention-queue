@@ -390,7 +390,7 @@ impl AgentConn for TmuxConn {
             let menu = super::read_menu_of(kind, &screen);
             // A new Codex session at its prompt is listed too, so its
             // first message can come from aq.
-            let at_prompt = kind == AgentKind::Codex
+            let at_prompt = kind.listed_from_screen()
                 && super::read_input_box_of(kind, &screen) != super::InputBox::Unseen;
             if menu.is_some() || at_prompt {
                 let mut found = asking_agent(pane, menu);
@@ -418,12 +418,12 @@ impl AgentConn for TmuxConn {
             };
             let screen = super::plain_screen(&styled);
             a.menu = super::read_menu_of(a.kind, &screen);
-            if a.kind == AgentKind::Claude {
+            if a.kind.has_claude_code_ui() {
                 a.permission_mode = permission_mode_on(&screen);
             }
             if a.waiting || a.status == super::AgentStatus::Idle {
                 a.input = super::read_input_box_of(a.kind, &styled);
-                if a.kind == AgentKind::Claude {
+                if a.kind.has_claude_code_ui() {
                     a.suggestion = super::read_suggestion(&styled);
                 }
             }
@@ -1342,13 +1342,18 @@ fn handoff_command(
     let id = shell_quote(&from.session_id);
     // Last, or what follows would be taken as the worktree's name.
     let flag = if worktree { " --worktree" } else { "" };
-    match (from.agent, to) {
-        (AgentKind::Claude, AgentKind::Claude) => {
-            return Ok(format!("claude --resume {id} --fork-session{flag}"));
+    if from.agent == to {
+        // Antigravity has no fork: it gets the latest turns, as another
+        // agent does.
+        let fork = match to {
+            AgentKind::Claude => Some(format!("claude --resume {id} --fork-session{flag}")),
+            AgentKind::Codex => Some(format!("codex fork {id}{flag}")),
+            AgentKind::Pi => Some(format!("pi --fork {id}")),
+            AgentKind::Antigravity => None,
+        };
+        if let Some(fork) = fork {
+            return Ok(fork);
         }
-        (AgentKind::Codex, AgentKind::Codex) => return Ok(format!("codex fork {id}{flag}")),
-        (AgentKind::Pi, AgentKind::Pi) => return Ok(format!("pi --fork {id}")),
-        _ => {}
     }
     let path = crate::transcript::find(&from.session_id)
         .ok_or_else(|| anyhow::anyhow!("no transcript found for {}", from.window))?;

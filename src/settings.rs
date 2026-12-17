@@ -43,12 +43,16 @@ pub const SETTINGS: [Setting; 9] = [
 ];
 
 /// The agents the agent row offers; `None` is the one found installed.
-const AGENTS: [Option<AgentKind>; 4] = [
-    None,
-    Some(AgentKind::Claude),
-    Some(AgentKind::Codex),
-    Some(AgentKind::Pi),
-];
+fn agents_offered() -> Vec<Option<AgentKind>> {
+    std::iter::once(None)
+        .chain(
+            AgentKind::ALL
+                .into_iter()
+                .filter(|a| a.can_be_default())
+                .map(Some),
+        )
+        .collect()
+}
 const WPM_PRESETS: [u32; 4] = [250, 350, 500, 750];
 const DAYS_PRESETS: [u32; 4] = [1, 7, 30, 90];
 const TYPED_PRESETS: [u32; 4] = [0, 10, 25, 50];
@@ -99,11 +103,11 @@ impl App {
                 self.theme_idx,
             ),
             Setting::Agent => (
-                AGENTS
+                agents_offered()
                     .iter()
                     .map(|a| a.map_or("installed one".into(), |a| a.product().into()))
                     .collect(),
-                AGENTS
+                agents_offered()
                     .iter()
                     .position(|a| *a == self.config.agent)
                     .unwrap_or(0),
@@ -146,7 +150,7 @@ impl App {
                 self.config.theme = self.theme().name.clone();
             }
             Setting::Agent => {
-                self.config.agent = AGENTS[index];
+                self.config.agent = agents_offered().get(index).copied().flatten();
                 self.set_status("The agent changes when aq starts again");
             }
             Setting::ShowKeys => self.config.show_keys = index == 1,
