@@ -1259,21 +1259,46 @@ fn tag_group(pane: &str, group: &str) -> Result<()> {
 /// The window option that names a window's workspace.
 const GROUP_OPTION: &str = "@aq-group";
 
-/// Starts a saved session again with `claude --resume`, in a window of its
-/// old name in its old tmux session, tagged with its old workspace.
-pub fn resume_in(s: &crate::persist::OpenSession) -> Result<String> {
+/// The command that resumes saved session `s`.
+fn resume_command(s: &crate::persist::OpenSession) -> Result<String> {
     let id = shell_quote(&s.session_id);
-    let command = match s.agent {
+    Ok(match s.agent {
         AgentKind::Claude => format!("claude --resume {id}"),
         AgentKind::Codex => format!("codex resume {id}"),
         AgentKind::Pi => format!("pi --session {id}"),
-        AgentKind::Antigravity => anyhow::bail!("aq cannot resume an Antigravity session"),
-    };
+        AgentKind::Antigravity => format!("agy --conversation {id}"),
+    })
+}
+
+/// Starts a saved session again with `claude --resume`, in a window of its
+/// old name in its old tmux session, tagged with its old workspace.
+pub fn resume_in(s: &crate::persist::OpenSession) -> Result<String> {
+    let command = resume_command(s)?;
     let pane = window_in(&s.tmux_session, Some(&s.window), &s.dir, &command)?;
     if !s.group.is_empty() {
         tag_group(&pane, &s.group)?;
     }
     Ok(pane)
+}
+
+/// Restarts session `s`, whose agent is process `pid`, in its own `pane`:
+/// the agent stops and the same conversation resumes, so it starts on the
+/// program, settings and hooks as they are now. The pane keeps its place
+/// and id. An agent started from a shell gets a shell back when it ends.
+pub fn restart_in(pane: &str, pid: u32, s: &crate::persist::OpenSession) -> Result<()> {
+    let mut command = resume_command(s)?;
+    let pane_pid = display(pane, "#{pane_pid}").and_then(|p| p.parse::<u32>().ok());
+    if pane_pid.is_some_and(|p| p != pid) {
+        command.push_str("; exec \"${SHELL:-/bin/sh}\"");
+    }
+    let mut cmd = Command::new("tmux");
+    cmd.args(["respawn-pane", "-k", "-t", pane, "-c"])
+        .arg(format_literal(&s.dir.to_string_lossy()))
+        .arg(command);
+    let (status, _, err) =
+        super::run_for(cmd, "", TMUX_TIMEOUT).context("running tmux respawn-pane")?;
+    anyhow::ensure!(status.success(), "{}", err.trim());
+    Ok(())
 }
 
 /// Opens session `from`'s work in agent `to`, in a new window beside it,

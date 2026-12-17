@@ -572,6 +572,9 @@ fn apply(
                 worktree,
             } => Job::NewSession(agent, dir, prompt, worktree),
             Effect::Reopen(sessions) => Job::Reopen(sessions),
+            Effect::Restart { agent, session } => Job::Restart(agent, session),
+            Effect::CheckVersions { agents, online } => Job::CheckVersions(agents, online),
+            Effect::UpdateAgents(kinds) => Job::UpdateAgents(kinds),
             Effect::ListDirs { typed, base } => Job::ListDirs(typed, base),
             Effect::FindRepos { root } => Job::FindRepos(root),
             Effect::PlanHooks => Job::PlanHooks,
@@ -836,6 +839,9 @@ enum Job {
     Copy(String),
     NewSession(crate::model::AgentKind, PathBuf, Option<String>, bool),
     Reopen(Vec<crate::persist::OpenSession>),
+    Restart(AgentId, crate::persist::OpenSession),
+    CheckVersions(Vec<(AgentId, crate::model::AgentKind)>, bool),
+    UpdateAgents(Vec<crate::model::AgentKind>),
     ListDirs(String, PathBuf),
     FindRepos(PathBuf),
     PlanHooks,
@@ -1167,6 +1173,36 @@ fn spawn_effect_worker(
                             text,
                             at: std::time::SystemTime::now(),
                         })
+                }
+                Job::Restart(agent, session) => {
+                    crate::agents::tmux::restart_in(&agent.pane, agent.pid, &session)
+                        .err()
+                        .map(|e| Msg::RestartFailed {
+                            window: session.window.clone(),
+                            error: format!("{e:#}"),
+                        })
+                }
+                // npm and the updaters can take a while: apart from the
+                // other jobs.
+                Job::CheckVersions(agents, online) => {
+                    let tx = tx.clone();
+                    std::thread::spawn(move || {
+                        let versions = crate::update::check(online);
+                        let stale = crate::update::stale(&agents, &versions);
+                        let _ = tx.send(Msg::Versions {
+                            versions,
+                            stale,
+                            online,
+                        });
+                    });
+                    None
+                }
+                Job::UpdateAgents(kinds) => {
+                    let tx = tx.clone();
+                    std::thread::spawn(move || {
+                        let _ = tx.send(Msg::Updated(crate::update::run(&kinds)));
+                    });
+                    None
                 }
                 Job::Copy(text) => crate::agents::tmux::copy(&text)
                     .err()

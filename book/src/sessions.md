@@ -41,6 +41,7 @@ While aq's window is showing, tmux's own status line is hidden, since the tabs l
 | `F` | hand it over to another agent: `c` Claude Code, `x` Codex, `a` Antigravity, `p` pi |
 | `P` | switch its permission mode: `a` auto, `m` manual, `e` accept edits, `p` plan |
 | `x` | close the session's pane, after a yes (`claude --resume` reopens it) |
+| `X` | restart it, to pick up changes: see [restarting and updating](#restarting-and-updating) |
 | `Esc Esc` | stop what it is doing, as `Esc` in Claude Code; also drops a message queued for it |
 | `s` | push the message queued for a busy session into its input box now; Claude Code reads it at its next step |
 | `I` | stop what it is doing and send the queued message once it is back at its prompt |
@@ -67,6 +68,17 @@ Claude Code's suggested next prompt, when it has one, shows in lighter text in t
 - Another agent starts with the session's latest turns, up to about 12,000 characters, and the path of its whole transcript.
 
 The agent you pick must be on your `PATH`. With its hooks added (`aq setup`), the new session joins the queue like any other.
+
+## Restarting and updating
+
+`X` on the sessions view, or `:restart` anywhere, restarts a session to pick up what changed since it started: a new version of its agent, its settings, hooks, MCP servers or `CLAUDE.md`. On a card, it is the card's session. The agent stops and resumes the same conversation in the same pane, with `claude --resume <id>`, `codex resume <id>`, `agy --conversation <id>` or `pi --session <id>`, so the window and its tab stay where they are and its cards stay in the queue. A session started from a shell gets the shell back when it ends. aq restarts a session only at its prompt: a busy one restarts once its turn ends.
+
+`:update` runs each installed agent's own updater, one after the other: `claude update`, `codex update`, `agy update` and `pi update self`. Then every session that started before its agent's program changed restarts, each at its prompt. If an updater fails, the status line gives its last line of output; run it in a shell (`!`) to see the rest, for example when npm needs `sudo`.
+
+The top bar says when an update is due:
+
+- "Codex 0.178.0 is out: :update" when npm has a newer release than the one installed. aq asks npm at most every 6 hours. Antigravity is not on npm, so aq cannot tell of its releases; it updates itself in the background, and then the next line applies.
+- "2 sessions on an old version: :update" when an agent updated itself, as Claude Code and Antigravity do, and sessions still run the old program. aq looks every 10 minutes, without going online.
 
 ## Scrolling back
 

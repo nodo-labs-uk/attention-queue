@@ -8,12 +8,14 @@ pub enum Command {
     New,
     Open,
     Quit,
+    Restart,
     Settings,
     Tour,
+    Update,
 }
 
 /// Every command: its name, the key that does the same, and what it does.
-pub const COMMANDS: [(&str, Command, &str, &str); 7] = [
+pub const COMMANDS: [(&str, Command, &str, &str); 9] = [
     ("help", Command::Help, "F1", "the help page"),
     (
         "model",
@@ -24,8 +26,20 @@ pub const COMMANDS: [(&str, Command, &str, &str); 7] = [
     ("new", Command::New, "N", "a new session in this project"),
     ("open", Command::Open, "O", "open a workspace"),
     ("quit", Command::Quit, "Q", "quit aq"),
+    (
+        "restart",
+        Command::Restart,
+        "X",
+        "restart the session, to pick up changes",
+    ),
     ("settings", Command::Settings, "F4", "the settings window"),
     ("tour", Command::Tour, "F2", "the tour again"),
+    (
+        "update",
+        Command::Update,
+        "",
+        "update the agents and restart old sessions",
+    ),
 ];
 
 /// The commands whose names start with what is typed, spaces aside.

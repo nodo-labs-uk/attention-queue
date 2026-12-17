@@ -36,7 +36,7 @@ pub fn render(frame: &mut Frame, area: Rect, input: &TextInput, t: &Theme) {
     let name = Style::new().fg(t.fg).add_modifier(Modifier::BOLD);
     let key = Style::new().fg(t.key);
     let dim = Style::new().fg(t.dim);
-    let mut lines = vec![Line::raw("")];
+    let mut lines = Vec::new();
     let mut found = crate::command::matching(&typed).peekable();
     if found.peek().is_none() {
         lines.push(Line::styled(

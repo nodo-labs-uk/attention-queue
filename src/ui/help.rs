@@ -68,8 +68,10 @@ finished turn; the card on screen stays as it is.
   F1   this help                          Q    quit aq
   F2   the tour again                     F3   show or hide the keys row
   F4   settings: h/l chooses, and it is saved at once
-  :    a command by name: help, model, new, open, quit, settings or tour.
-       The first letter is enough (:q quits); Tab completes it
+  :    a command by name: help, model, new, open, quit, restart,
+       settings, tour or update. The first letter is enough (:q quits);
+       Tab completes it. :update runs each agent's own updater, then
+       restarts the sessions left on an old version
 
 # Moving around, vim style
   j/k        line                 Ctrl-d/Ctrl-u  half a page
@@ -239,6 +241,8 @@ session is the one picked.
          the session itself never sees the question
   T      Haiku sums up its latest turn, in the same box as W
   x      close the session's pane, after a yes (claude --resume reopens it)
+  X      restart it in its pane, on the same conversation, to pick up new
+         settings, hooks or version; a busy session restarts after its turn
   Esc Esc  stop what it is doing, as Esc in Claude Code; also drops a
          message queued for it
   s      push the message queued for a busy session into its box now;

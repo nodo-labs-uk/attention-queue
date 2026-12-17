@@ -116,6 +116,19 @@ pub enum Msg {
         at: SystemTime,
     },
     Agents(Vec<Agent>),
+    /// What an `Effect::CheckVersions` found.
+    Versions {
+        versions: Vec<crate::update::KindVersion>,
+        stale: Vec<AgentId>,
+        online: bool,
+    },
+    /// How each updater of an `Effect::UpdateAgents` went.
+    Updated(Vec<(AgentKind, Result<(), String>)>),
+    /// An `Effect::Restart` failed.
+    RestartFailed {
+        window: String,
+        error: String,
+    },
     /// Listing agents failed; the last known list stays.
     AgentsFailed(String),
     /// A `Send` or `SaveConfig` effect failed in the runtime.
@@ -429,6 +442,20 @@ pub enum Effect {
     /// Start each session again in its tmux session and window, with
     /// `claude --resume`.
     Reopen(Vec<crate::persist::OpenSession>),
+    /// Restart session `session`, whose agent is `agent`, in its own pane.
+    Restart {
+        agent: AgentId,
+        session: crate::persist::OpenSession,
+    },
+    /// Read each installed agent's version, and with `online` the newest
+    /// released, and which of `agents` run an older program than the one
+    /// installed.
+    CheckVersions {
+        agents: Vec<(AgentId, AgentKind)>,
+        online: bool,
+    },
+    /// Run the updater of each of these agents.
+    UpdateAgents(Vec<AgentKind>),
     NewSession {
         agent: AgentKind,
         dir: PathBuf,
@@ -681,6 +708,21 @@ pub struct App {
     pub(crate) saved: Option<crate::persist::SavedState>,
     /// The Claude sessions open in tmux, as last seen, for `state.json`.
     pub(crate) open_sessions: Vec<crate::persist::OpenSession>,
+    /// Each installed agent's version, and the newest released once asked.
+    pub(crate) versions: Vec<crate::update::KindVersion>,
+    /// Sessions that run an older program than the one installed.
+    pub(crate) old_sessions: BTreeSet<AgentId>,
+    /// When versions were last checked, and the registry last asked.
+    versions_checked: Option<Instant>,
+    registry_asked: Option<Instant>,
+    /// Sessions, by id, to restart once their turn ends.
+    restart_after_turn: BTreeSet<String>,
+    /// Panes restarted, each with the agent it had, so its cards follow
+    /// the agent that resumes there.
+    restarted: BTreeMap<String, AgentId>,
+    /// `:update` ran: once versions are read again, the sessions running
+    /// an old program restart.
+    restart_stale: bool,
     /// Whether a list of agents has come yet; the first decides whether
     /// last run's sessions are reopened.
     pub(crate) agents_seen: bool,
@@ -818,6 +860,12 @@ pub const PERMISSION_KEYS: [(char, &str); 4] = [
 /// aq is about to be stopped too.
 pub const SHUTDOWN_GRACE: Duration = Duration::from_secs(10);
 
+/// How often aq reads the agents' versions and finds sessions running an
+/// older program than the one installed.
+const VERSIONS_EVERY: Duration = Duration::from_secs(10 * 60);
+/// How often aq asks npm for the newest releases.
+const REGISTRY_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+
 /// How long a status message stays on screen.
 pub const STATUS_FOR: Duration = Duration::from_secs(5);
 
@@ -867,6 +915,13 @@ impl App {
             unclaimed: Default::default(),
             saved: Some(Default::default()),
             open_sessions: Vec::new(),
+            versions: Vec::new(),
+            old_sessions: BTreeSet::new(),
+            versions_checked: None,
+            registry_asked: None,
+            restart_after_turn: BTreeSet::new(),
+            restarted: BTreeMap::new(),
+            restart_stale: false,
             agents_seen: false,
             reopening: false,
             sessions_held: None,
@@ -1057,6 +1112,7 @@ impl App {
             KeyCode::PageDown => return self.scroll_live(false, self.live_page()),
             KeyCode::Home => return self.scroll_live(true, usize::MAX),
             KeyCode::Char('G') | KeyCode::End => self.live_scroll = 0,
+            KeyCode::Char('X') => return self.restart_session(Some(current)),
             KeyCode::Char('g') => {
                 return vec![Effect::GoToWindow { pane: current.pane }];
             }
@@ -1941,6 +1997,7 @@ impl App {
             Msg::Tick(now) => {
                 self.expire_status(now);
                 let mut effects = self.capture_picked();
+                effects.extend(self.check_versions(now));
                 if self.live_scroll > 0 {
                     // New messages keep coming while scrolled back.
                     effects.extend(self.read_conversation());
@@ -1976,6 +2033,16 @@ impl App {
                 self.on_conversation_read()
             }
             Msg::Agents(agents) => self.on_agents(agents),
+            Msg::Versions {
+                versions,
+                stale,
+                online,
+            } => self.on_versions(versions, stale, online),
+            Msg::Updated(results) => self.on_updated(results),
+            Msg::RestartFailed { window, error } => {
+                self.set_status(format!("Could not restart {window}: {error}"));
+                Vec::new()
+            }
             Msg::Paste(text, at) => self.on_paste(&text, at),
             Msg::Wheel { up } => self.on_wheel(up),
             Msg::Mouse { kind, col, row, at } => self.on_mouse(kind, (col, row), at),
@@ -2554,6 +2621,165 @@ impl App {
         }
     }
 
+    /// The session of the card on screen, or with no card the picked one.
+    fn session_here(&self) -> Option<AgentId> {
+        let id = match self.queue.current() {
+            Some(card) => Some(card.agent.clone()),
+            None => self.picked_agent().map(|a| a.id.clone()),
+        };
+        id.filter(|id| self.agent(id).is_some())
+    }
+
+    /// `X` or `:restart`: restarts session `id`, now if it is at its
+    /// prompt, else once its turn ends.
+    fn restart_session(&mut self, id: Option<AgentId>) -> Vec<Effect> {
+        let Some(id) = id else {
+            self.set_status("No running session to restart");
+            return Vec::new();
+        };
+        let name = self.window_name(&id);
+        let effect = self.restart(&id);
+        if effect.is_some() {
+            self.set_status(format!("Restarting {name}"));
+        } else if self
+            .agent(&id)
+            .is_some_and(|a| self.restart_after_turn.contains(&a.session_id))
+        {
+            self.set_status(format!("{name} restarts once its turn ends"));
+        }
+        effect.into_iter().collect()
+    }
+
+    /// Restarts session `id` if it is at its prompt; else it restarts
+    /// once its turn ends.
+    fn restart(&mut self, id: &AgentId) -> Option<Effect> {
+        let a = self.agent(id)?;
+        if !crate::llm::valid_session_id(&a.session_id) {
+            let name = a.window_name.clone();
+            self.set_status(format!("aq does not know {name}'s conversation yet"));
+            return None;
+        }
+        let session = crate::persist::OpenSession {
+            tmux_session: a.session.clone(),
+            group: a.group.clone(),
+            window: a.window_name.clone(),
+            dir: a.cwd.clone(),
+            session_id: a.session_id.clone(),
+            agent: a.kind,
+        };
+        if !self.at_prompt(id) {
+            self.restart_after_turn.insert(session.session_id);
+            return None;
+        }
+        self.restart_after_turn.remove(&session.session_id);
+        self.restarted.insert(id.pane.clone(), id.clone());
+        self.old_sessions.remove(id);
+        Some(Effect::Restart {
+            agent: id.clone(),
+            session,
+        })
+    }
+
+    /// `:update`: runs each installed agent's updater. The sessions left
+    /// on an old program restart once it is done.
+    fn update_agents(&mut self) -> Vec<Effect> {
+        let kinds: Vec<AgentKind> = self.versions.iter().map(|v| v.kind).collect();
+        if kinds.is_empty() {
+            self.set_status("aq has not found an agent it can update yet");
+            return Vec::new();
+        }
+        let names: Vec<&str> = kinds.iter().map(|k| k.product()).collect();
+        self.set_status(format!("Updating {}…", names.join(", ")));
+        vec![Effect::UpdateAgents(kinds)]
+    }
+
+    fn on_updated(&mut self, results: Vec<(AgentKind, Result<(), String>)>) -> Vec<Effect> {
+        let failed: Vec<String> = results
+            .iter()
+            .filter_map(|(k, r)| r.as_ref().err().map(|e| format!("{}: {e}", k.product())))
+            .collect();
+        if failed.is_empty() {
+            self.set_status("Updated; sessions on an old version restart at their prompt");
+        } else {
+            self.set_status(format!("Update failed for {}", failed.join("; ")));
+        }
+        self.restart_stale = true;
+        self.versions_checked = self.now;
+        vec![self.versions_effect(false)]
+    }
+
+    /// Reads the versions again when it is time to, asking npm too when
+    /// that is due.
+    fn check_versions(&mut self, now: Instant) -> Option<Effect> {
+        // The tour's practice sessions are not real.
+        if !self.practice_agents.is_empty()
+            || self
+                .versions_checked
+                .is_some_and(|t| now.duration_since(t) < VERSIONS_EVERY)
+        {
+            return None;
+        }
+        self.versions_checked = Some(now);
+        let online = self
+            .registry_asked
+            .is_none_or(|t| now.duration_since(t) >= REGISTRY_EVERY);
+        if online {
+            self.registry_asked = Some(now);
+        }
+        Some(self.versions_effect(online))
+    }
+
+    fn versions_effect(&self, online: bool) -> Effect {
+        Effect::CheckVersions {
+            agents: self.agents.iter().map(|a| (a.id.clone(), a.kind)).collect(),
+            online,
+        }
+    }
+
+    fn on_versions(
+        &mut self,
+        mut versions: Vec<crate::update::KindVersion>,
+        stale: Vec<AgentId>,
+        online: bool,
+    ) -> Vec<Effect> {
+        // Without asking npm, the newest releases last heard of stay.
+        if !online {
+            for v in &mut versions {
+                v.latest = self
+                    .versions
+                    .iter()
+                    .find(|o| o.kind == v.kind)
+                    .and_then(|o| o.latest.clone());
+            }
+        }
+        self.versions = versions;
+        self.old_sessions = stale.into_iter().collect();
+        if !std::mem::take(&mut self.restart_stale) {
+            return Vec::new();
+        }
+        let ids: Vec<AgentId> = self.old_sessions.iter().cloned().collect();
+        ids.iter().filter_map(|id| self.restart(id)).collect()
+    }
+
+    /// What the top bar says about updates: a newer release, else
+    /// sessions running an older program than the one installed.
+    pub fn update_notice(&self) -> Option<String> {
+        if let Some(v) = self.versions.iter().find(|v| v.outdated()) {
+            return Some(format!(
+                "{} {} is out",
+                v.kind.product(),
+                v.latest.as_deref().unwrap_or_default()
+            ));
+        }
+        let n = self.old_sessions.len();
+        (n > 0).then(|| {
+            format!(
+                "{n} session{} on an old version",
+                if n == 1 { "" } else { "s" }
+            )
+        })
+    }
+
     /// Does what the command's key does.
     fn run_command(&mut self, command: crate::command::Command) -> Vec<Effect> {
         use crate::command::Command;
@@ -2574,8 +2800,13 @@ impl App {
             Command::New => self.open_new_here(),
             Command::Open => return self.open_workspace_box(),
             Command::Quit => self.quit = true,
+            Command::Restart => {
+                let id = self.session_here();
+                return self.restart_session(id);
+            }
             Command::Settings => self.open_settings(),
             Command::Tour => self.open_tour(),
+            Command::Update => return self.update_agents(),
         }
         Vec::new()
     }
@@ -2795,6 +3026,7 @@ impl App {
     }
 
     fn on_agents(&mut self, mut agents: Vec<Agent>) -> Vec<Effect> {
+        self.follow_restarts(&agents);
         // A menu or dialog can hide the footer for a moment: the mode last
         // seen still holds.
         for a in agents.iter_mut().filter(|a| a.permission_mode.is_none()) {
@@ -2852,7 +3084,36 @@ impl App {
         }
         effects.extend(reopen);
         effects.extend(picks);
+        let due: Vec<AgentId> = started
+            .iter()
+            .filter(|a| self.restart_after_turn.contains(&a.session_id))
+            .map(|a| a.id.clone())
+            .collect();
+        effects.extend(due.iter().filter_map(|id| self.restart(id)));
         effects
+    }
+
+    /// A restarted pane's cards, and the pick, go to the agent that
+    /// resumed in it.
+    fn follow_restarts(&mut self, agents: &[Agent]) {
+        for a in agents {
+            if self
+                .restarted
+                .get(&a.id.pane)
+                .is_none_or(|old| *old == a.id)
+            {
+                continue;
+            }
+            let Some(old) = self.restarted.remove(&a.id.pane) else {
+                continue;
+            };
+            for card in self.queue.cards_mut().filter(|c| c.agent == old) {
+                card.agent = a.id.clone();
+            }
+            if self.picked.as_ref() == Some(&old) {
+                self.picked = Some(a.id.clone());
+            }
+        }
     }
 
     /// An agent just went from working to waiting. Review cards and quiz
@@ -5288,6 +5549,132 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn x_restarts_a_session_at_its_prompt_and_a_busy_one_after_its_turn() {
+        let mut a = app();
+        let api = agent("%1", 1, "api", "/w/api", true);
+        let web = agent("%2", 2, "web", "/w/web", false);
+        a.update(Msg::Agents(vec![api.clone(), web.clone()]));
+        // At its prompt: now, in its own pane.
+        a.picked = Some(api.id.clone());
+        let effects = a.update(key('X'));
+        assert!(
+            matches!(&effects[..], [Effect::Restart { agent, session }]
+                if *agent == api.id && session.session_id == "s1"),
+            "{effects:?}"
+        );
+        assert_eq!(a.status_text(), Some("Restarting api"));
+        // Its cards go to the agent that resumes in the pane.
+        let mut c = crate::queue::tests::card(
+            2,
+            "/w/api",
+            CardKind::Review(crate::model::ReviewCard::new(
+                1,
+                "a".into(),
+                "b".into(),
+                Vec::new(),
+                Vec::new(),
+                false,
+            )),
+            0,
+        );
+        c.agent = api.id.clone();
+        a.queue.push(c);
+        let mut resumed = api.clone();
+        resumed.id.pid = 999;
+        a.update(Msg::Agents(vec![resumed.clone(), web.clone()]));
+        assert_eq!(a.queue.iter().next().unwrap().agent, resumed.id);
+        assert_eq!(a.picked, Some(resumed.id.clone()));
+        a.queue = Default::default();
+        // Busy: once its turn ends.
+        a.picked = Some(web.id.clone());
+        for c in [':', 'r', 'e'] {
+            a.update(key(c));
+        }
+        assert!(
+            a.update(Msg::Key(KeyEvent::from(KeyCode::Enter), Instant::now()))
+                .is_empty()
+        );
+        assert_eq!(a.status_text(), Some("web restarts once its turn ends"));
+        let mut done = web.clone();
+        done.waiting = true;
+        done.status = AgentStatus::Idle;
+        let effects = a.update(Msg::Agents(vec![resumed, done]));
+        assert!(
+            effects
+                .iter()
+                .any(|e| matches!(e, Effect::Restart { agent, .. } if *agent == web.id)),
+            "{effects:?}"
+        );
+    }
+
+    #[test]
+    fn the_bar_tells_of_a_new_release_and_update_restarts_old_sessions() {
+        use crate::update::KindVersion;
+        let mut a = app();
+        let api = agent("%1", 1, "api", "/w/api", true);
+        a.update(Msg::Agents(vec![api.clone()]));
+        assert_eq!(a.update_notice(), None);
+        // Nothing found to update yet.
+        for c in [':', 'u'] {
+            a.update(key(c));
+        }
+        assert!(
+            a.update(Msg::Key(KeyEvent::from(KeyCode::Enter), Instant::now()))
+                .is_empty()
+        );
+        let version = |installed: &str, latest: Option<&str>| KindVersion {
+            kind: AgentKind::Claude,
+            installed: Some(installed.into()),
+            latest: latest.map(Into::into),
+            changed_at: None,
+        };
+        a.update(Msg::Versions {
+            versions: vec![version("2.0.0", Some("2.0.1"))],
+            stale: vec![],
+            online: true,
+        });
+        assert_eq!(
+            a.update_notice().as_deref(),
+            Some("Claude Code 2.0.1 is out")
+        );
+        let screen = crate::ui::tests::render(&a, 120, 10);
+        assert!(screen.contains("2.0.1 is out: :update"), "{screen}");
+        for c in [':', 'u'] {
+            a.update(key(c));
+        }
+        assert_eq!(
+            a.update(Msg::Key(KeyEvent::from(KeyCode::Enter), Instant::now())),
+            [Effect::UpdateAgents(vec![AgentKind::Claude])]
+        );
+        // Done: versions are read again, without npm, and the sessions on
+        // the old program restart.
+        let effects = a.update(Msg::Updated(vec![(AgentKind::Claude, Ok(()))]));
+        assert!(matches!(
+            &effects[..],
+            [Effect::CheckVersions { online: false, .. }]
+        ));
+        let effects = a.update(Msg::Versions {
+            versions: vec![version("2.0.1", None)],
+            stale: vec![api.id.clone()],
+            online: false,
+        });
+        assert!(matches!(&effects[..], [Effect::Restart { agent, .. }] if *agent == api.id));
+        // The newest release heard of stays without asking npm again.
+        assert_eq!(a.versions[0].latest.as_deref(), Some("2.0.1"));
+        assert_eq!(a.update_notice(), None);
+        // A session started before its program changed is told of.
+        a.update(Msg::Versions {
+            versions: vec![version("2.0.1", None)],
+            stale: vec![api.id.clone()],
+            online: false,
+        });
+        assert_eq!(
+            a.update_notice().as_deref(),
+            Some("1 session on an old version")
+        );
+    }
+
+    #[test]
     fn m_switches_the_picked_agents_model() {
         let mut a = App::new(
             Config {
@@ -5476,7 +5863,12 @@ pub(crate) mod tests {
         ]));
         let tick = || Msg::Tick(Instant::now());
         let capture = |pane: &str| vec![Effect::CapturePane { pane: pane.into() }];
-        assert_eq!(a.update(tick()), capture("%1"));
+        let first = a.update(tick());
+        assert!(matches!(
+            first.last(),
+            Some(Effect::CheckVersions { online: true, .. })
+        ));
+        assert_eq!(first[..first.len() - 1], capture("%1"));
         // One capture at a time: the next tick and a new pick ask for none.
         assert!(a.update(tick()).is_empty());
         assert!(a.update(key('j')).is_empty());

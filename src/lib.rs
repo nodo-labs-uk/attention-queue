@@ -36,5 +36,6 @@ pub mod theme;
 pub mod tour;
 pub mod transcript;
 pub mod ui;
+pub mod update;
 pub mod visible;
 pub mod workspace;

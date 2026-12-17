@@ -21,7 +21,7 @@ This is the same list as aq's help page (`F1`).
 | `E` | a quick, throwaway Claude session in a popup |
 | `N` | a new session in this project; `Ctrl-T` in the box picks the agent |
 | `O` | open a workspace |
-| `:` | run a command by name: `help`, `model`, `new`, `open`, `quit`, `settings` or `tour`, each doing what its key does. `:model` switches the model of the card's session, or with no card the picked one (Claude Code only). The first letter is enough (`:q` quits), and `Tab` completes the name |
+| `:` | run a command by name: `help`, `model`, `new`, `open`, `quit`, `restart`, `settings`, `tour` or `update`, each doing what its key does. `:restart` and `:update` are described under [restarting and updating](sessions.md#restarting-and-updating). `:model` switches the model of the card's session, or with no card the picked one (Claude Code only). The first letter is enough (`:q` quits), and `Tab` completes the name |
 | drag | select text; letting go copies it |
 | double-click, triple-click | copy the word, or the whole line |
 
@@ -193,6 +193,7 @@ A menu Claude Code draws itself, such as whether to trust a folder.
 | `z` | zen mode: hide the tabs and show the session in the cards' column |
 | `p` | ask it to open a PR |
 | `m` | switch its model |
+| `X` | restart it in its pane, on the same conversation |
 | `F` | hand it over to another agent |
 | `P` | switch its permission mode |
 | `r` | read its last reply fast |
