@@ -191,6 +191,13 @@ pub fn render(frame: &mut Frame, area: Rect, app: &App) {
         session_count(app)
     };
     let key = Style::new().fg(t.key).add_modifier(Modifier::BOLD);
+    if let Some(notice) = app.update_notice() {
+        right.extend([
+            Span::styled(format!("{notice}: "), Style::new().fg(t.hi)),
+            Span::styled(":update", key),
+            Span::raw("  "),
+        ]);
+    }
     if !app.stashed.is_empty() {
         right.extend([
             Span::styled("S", key),

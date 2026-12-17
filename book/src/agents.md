@@ -19,7 +19,10 @@ Claude Code lists its own sessions, so aq finds those without any setup. Codex, 
 | Its own menus as cards | yes | yes | no | no: it has none |
 | `T`, `W` | from the transcript | from the transcript | from the transcript | from the session file |
 | Card summaries | from the transcript | from the transcript | from the transcript | from the session file |
-| Reopened after a reboot | yes | yes | no | yes |
+| Reopened after a reboot | yes | yes | yes (`agy --conversation`) | yes |
+| `X` and `:restart` | yes | yes | yes | yes |
+| `:update` | `claude update` | `codex update` | `agy update` | `pi update self` |
+| A new release told of in the top bar | yes | yes | no: it is not on npm | yes |
 | `F` to the same agent | a fork of the session | a fork of the session (`codex fork`) | a new session with its latest turns | a fork of the session (`pi --fork`) |
 | `b` (`/btw`), `m`, `P`, `C` | yes | no: these are Claude Code's own commands | no | no |
 

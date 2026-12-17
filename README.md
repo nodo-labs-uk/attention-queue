@@ -91,7 +91,7 @@ Claude Haiku sums up each permission prompt, and the key points of a plan. `y` a
 
 ### Every session in one place
 
-With nothing waiting, watch every session live. Message one, switch its model, ask where it is up to, or stop it.
+With nothing waiting, watch every session live. Message one, switch its model, ask where it is up to, or stop it. Restart a session to pick up new settings or a new version, and update every agent with `:update` when the top bar says a release is out.
 
 ![Switching between sessions, messaging one, and asking where it's up to](docs/media/sessions.svg)
 
