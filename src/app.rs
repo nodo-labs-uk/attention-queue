@@ -124,6 +124,12 @@ pub enum Msg {
     },
     /// How each updater of an `Effect::UpdateAgents` went.
     Updated(Vec<(AgentKind, Result<(), String>)>),
+    /// The window of an `Effect::Login` closed: whether you logged in.
+    LoginDone {
+        kind: AgentKind,
+        provider: Option<String>,
+        result: Result<bool, String>,
+    },
     /// An `Effect::Restart` failed.
     RestartFailed {
         window: String,
@@ -442,6 +448,19 @@ pub enum Effect {
     /// Start each session again in its tmux session and window, with
     /// `claude --resume`.
     Reopen(Vec<crate::persist::OpenSession>),
+    /// Run the command that logs in to `kind` (for pi, to `provider`) in a
+    /// popup over aq.
+    Login {
+        kind: AgentKind,
+        provider: Option<String>,
+    },
+    /// Restart session `session`, whose agent is `agent`, in its own pane
+    /// after a login, and have it `carry_on` with its last prompt.
+    RestartLoggedIn {
+        agent: AgentId,
+        session: crate::persist::OpenSession,
+        carry_on: bool,
+    },
     /// Restart session `session`, whose agent is `agent`, in its own pane.
     Restart {
         agent: AgentId,
@@ -675,6 +694,12 @@ pub struct App {
     /// Panes whose menu was let go to the window: it makes no menu card
     /// until it leaves the screen.
     pub(crate) menus_in_window: BTreeSet<String>,
+    /// Panes whose login was left to the window: no login card until the
+    /// error leaves the screen.
+    pub(crate) logins_in_window: BTreeSet<String>,
+    /// Panes restarted after a login, and when: the resumed screen still
+    /// shows the old error for a moment.
+    pub(crate) logins_settling: BTreeMap<String, Instant>,
     /// Panes whose plan was approved on its card, with the agent polls
     /// left to wait for Claude Code's own plan menu: it ignores the hook's
     /// answer and asks again, and aq picks yes in it for you.
@@ -719,7 +744,7 @@ pub struct App {
     restart_after_turn: BTreeSet<String>,
     /// Panes restarted, each with the agent it had, so its cards follow
     /// the agent that resumes there.
-    restarted: BTreeMap<String, AgentId>,
+    pub(crate) restarted: BTreeMap<String, AgentId>,
     /// `:update` ran: once versions are read again, the sessions running
     /// an old program restart.
     restart_stale: bool,
@@ -892,6 +917,8 @@ impl App {
             held: BTreeMap::new(),
             pending_trust: VecDeque::new(),
             menus_in_window: BTreeSet::new(),
+            logins_in_window: BTreeSet::new(),
+            logins_settling: BTreeMap::new(),
             plans_approved: BTreeMap::new(),
             steps: Steps::default(),
             screen: None,
@@ -2031,6 +2058,11 @@ impl App {
                 online,
             } => self.on_versions(versions, stale, online),
             Msg::Updated(results) => self.on_updated(results),
+            Msg::LoginDone {
+                kind,
+                provider,
+                result,
+            } => self.on_login_done(kind, provider, result),
             Msg::RestartFailed { window, error } => {
                 self.set_status(format!("Could not restart {window}: {error}"));
                 Vec::new()
@@ -2469,6 +2501,7 @@ impl App {
                             | CardKind::Permission(_)
                             | CardKind::Choice(_)
                             | CardKind::Menu(_)
+                            | CardKind::Login(_)
                     )
                 ) =>
             {
@@ -2554,6 +2587,7 @@ impl App {
                 Some(CardKind::Question(_)) => self.on_question_key(key),
                 Some(CardKind::Tell(_)) => self.on_tell_key(key),
                 Some(CardKind::Menu(_)) => self.on_menu_key(key),
+                Some(CardKind::Login(_)) => self.on_login_key(key),
                 Some(CardKind::Choice(_)) => self.on_choice_key(key),
                 Some(CardKind::Quiz(_)) => self.on_quiz_key(key),
                 Some(CardKind::Review(_)) => self.on_review_key(key),
@@ -2777,6 +2811,10 @@ impl App {
         use crate::command::Command;
         match command {
             Command::Help => self.overlay = Some(Overlay::Help { scroll: 0 }),
+            Command::Login => {
+                let id = self.session_here();
+                return self.log_in(id);
+            }
             // The card's session, or with no card the picked one, as `F`.
             Command::Model => {
                 let id = match self.queue.current() {
@@ -3030,6 +3068,7 @@ impl App {
         }
         self.note_typed_in(&agents);
         let picks = self.note_menus(&agents);
+        self.note_logins(&agents);
         let reopen = self.note_open_sessions(&agents);
         let mut started: Vec<Agent> = became_waiting(&self.agents, &agents)
             .into_iter()
@@ -3724,6 +3763,7 @@ pub(crate) mod tests {
             suggestion: None,
             last_prompt: None,
             menu: None,
+            login: None,
             input: InputBox::Unseen,
         }
     }

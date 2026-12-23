@@ -197,6 +197,7 @@ fn join(
             suggestion: None,
             last_prompt: None,
             menu: None,
+            login: None,
         });
     }
     agents
@@ -227,6 +228,7 @@ fn agent_in(pane: &Pane) -> Option<AgentKind> {
     match pane.command.as_str() {
         "claude" => Some(AgentKind::Claude),
         "codex" => Some(AgentKind::Codex),
+        "agy" => Some(AgentKind::Antigravity),
         "node" if started_as("codex") => Some(AgentKind::Codex),
         _ => None,
     }
@@ -290,6 +292,7 @@ fn asking_agent(pane: &Pane, menu: Option<super::ScreenMenu>) -> Agent {
         suggestion: None,
         last_prompt: None,
         menu,
+        login: None,
     }
 }
 
@@ -392,7 +395,9 @@ impl AgentConn for TmuxConn {
             // first message can come from aq.
             let at_prompt = kind.listed_from_screen()
                 && super::read_input_box_of(kind, &screen) != super::InputBox::Unseen;
-            if menu.is_some() || at_prompt {
+            // Logged out, an agent asks for that before any hook runs.
+            let logged_out = crate::login::read_login(kind, &screen).is_some();
+            if menu.is_some() || at_prompt || logged_out {
                 let mut found = asking_agent(pane, menu);
                 found.kind = kind;
                 if at_prompt {
@@ -418,6 +423,7 @@ impl AgentConn for TmuxConn {
             };
             let screen = super::plain_screen(&styled);
             a.menu = super::read_menu_of(a.kind, &screen);
+            a.login = crate::login::read_login(a.kind, &screen);
             if a.kind.has_claude_code_ui() {
                 a.permission_mode = permission_mode_on(&screen);
             }
@@ -1187,7 +1193,7 @@ fn write_zsh_files(dir: &Path, typed: &str) -> Result<()> {
 }
 
 /// `s` in single quotes for `sh`.
-fn shell_quote(s: &str) -> String {
+pub(crate) fn shell_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', r"'\''"))
 }
 
@@ -1286,14 +1292,68 @@ pub fn resume_in(s: &crate::persist::OpenSession) -> Result<String> {
 /// program, settings and hooks as they are now. The pane keeps its place
 /// and id. An agent started from a shell gets a shell back when it ends.
 pub fn restart_in(pane: &str, pid: u32, s: &crate::persist::OpenSession) -> Result<()> {
-    let mut command = resume_command(s)?;
+    respawn(pane, pid, &s.dir, resume_command(s)?)
+}
+
+/// `restart_in` after a login. With `carry_on`, the session is told to go
+/// on with its last prompt. One with no conversation yet starts anew.
+pub fn restart_logged_in(
+    pane: &str,
+    pid: u32,
+    s: &crate::persist::OpenSession,
+    carry_on: bool,
+) -> Result<()> {
+    let command = if crate::transcript::find(&s.session_id).is_none() {
+        start_command(s.agent, None, false)
+    } else if carry_on {
+        with_prompt(s.agent, resume_command(s)?, crate::login::CARRY_ON)
+    } else {
+        resume_command(s)?
+    };
+    respawn(pane, pid, &s.dir, command)
+}
+
+/// Runs the command that logs in to `kind` in a popup over aq. Returns
+/// whether it logged in: not if it failed or the popup was closed first.
+pub fn popup_login(kind: AgentKind, provider: Option<&str>, look: &PopupLook) -> Result<bool> {
+    anyhow::ensure!(
+        crate::config::on_path(kind.program()),
+        "{} is not installed or is not on PATH",
+        kind.program()
+    );
+    let set = |name: &str| std::env::var_os(name).is_some_and(|v| !v.is_empty());
+    let headless = set("SSH_CONNECTION")
+        || (cfg!(target_os = "linux") && !set("DISPLAY") && !set("WAYLAND_DISPLAY"));
+    // The popup does not pass on how its command ended.
+    let done = crate::config::paths()
+        .socket
+        .with_file_name(format!("login-{}", std::process::id()));
+    let _ = std::fs::remove_file(&done);
+    let script = format!(
+        "if {{ {}; }}; then : > {}; else \
+         printf '\\nNot logged in. Press Enter to close.'; read -r _; fi",
+        crate::login::command(kind, provider, headless),
+        shell_quote(&done.to_string_lossy()),
+    );
+    let home = std::env::var_os("HOME").map_or_else(|| PathBuf::from("/"), PathBuf::from);
+    popup(
+        &home,
+        &format!("Log in to {}", kind.product()),
+        Some(&format!("sh -c {}", shell_quote(&script))),
+        look,
+    )?;
+    Ok(std::fs::remove_file(&done).is_ok())
+}
+
+/// Runs `command` in `pane` in place of the agent, process `pid`, there.
+fn respawn(pane: &str, pid: u32, dir: &Path, mut command: String) -> Result<()> {
     let pane_pid = display(pane, "#{pane_pid}").and_then(|p| p.parse::<u32>().ok());
     if pane_pid.is_some_and(|p| p != pid) {
         command.push_str("; exec \"${SHELL:-/bin/sh}\"");
     }
     let mut cmd = Command::new("tmux");
     cmd.args(["respawn-pane", "-k", "-t", pane, "-c"])
-        .arg(format_literal(&s.dir.to_string_lossy()))
+        .arg(format_literal(&dir.to_string_lossy()))
         .arg(command);
     let (status, _, err) =
         super::run_for(cmd, "", TMUX_TIMEOUT).context("running tmux respawn-pane")?;
@@ -1477,13 +1537,23 @@ pub fn trust_folder(pane: &str) -> Result<()> {
     Ok(())
 }
 
+/// `command`, which starts or resumes `agent`, with its first `prompt`.
+fn with_prompt(agent: AgentKind, mut command: String, prompt: &str) -> String {
+    command.push_str(match agent {
+        AgentKind::Claude | AgentKind::Codex | AgentKind::Pi => " ",
+        // It refuses a prompt without the flag.
+        AgentKind::Antigravity => " --prompt-interactive ",
+    });
+    command.push_str(&shell_quote(prompt));
+    command
+}
+
 /// The flag comes last: it takes an optional name, and would take a prompt
 /// after it as one.
 fn start_command(agent: AgentKind, prompt: Option<&str>, worktree: bool) -> String {
     let mut command = agent.program().to_string();
     if let Some(p) = prompt {
-        command.push(' ');
-        command.push_str(&shell_quote(p));
+        command = with_prompt(agent, command, p);
     }
     if worktree {
         command.push_str(" --worktree");
@@ -1821,6 +1891,10 @@ mod tests {
         assert_eq!(
             start_command(AgentKind::Codex, Some("fix it"), true),
             "codex 'fix it' --worktree"
+        );
+        assert_eq!(
+            start_command(AgentKind::Antigravity, Some("fix it"), false),
+            "agy --prompt-interactive 'fix it'"
         );
     }
 

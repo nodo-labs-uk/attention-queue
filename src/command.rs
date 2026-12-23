@@ -4,6 +4,7 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
     Help,
+    Login,
     Model,
     New,
     Open,
@@ -15,8 +16,9 @@ pub enum Command {
 }
 
 /// Every command: its name, the key that does the same, and what it does.
-pub const COMMANDS: [(&str, Command, &str, &str); 9] = [
+pub const COMMANDS: [(&str, Command, &str, &str); 10] = [
     ("help", Command::Help, "F1", "the help page"),
+    ("login", Command::Login, "", "log in to the session's agent"),
     (
         "model",
         Command::Model,

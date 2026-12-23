@@ -12,8 +12,9 @@ use crate::model::{Card, CardKind};
 use crate::permission::Held;
 
 /// Kinds in the order the queue serves them.
-const KIND_ORDER: [fn(&CardKind) -> bool; 9] = [
+const KIND_ORDER: [fn(&CardKind) -> bool; 10] = [
     |k| matches!(k, CardKind::Menu(_)),
+    |k| matches!(k, CardKind::Login(_)),
     |k| matches!(k, CardKind::Permission(_)),
     |k| matches!(k, CardKind::Choice(_)),
     |k| matches!(k, CardKind::Step(_)),

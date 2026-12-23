@@ -38,4 +38,5 @@ The kinds of card:
 - [Flagged action](flagged.md): a risky action Claude runs, held in every mode.
 - [Question and option menu](question.md): a session asks you something.
 - [Message between sessions](message.md): one session asks another to do something.
+- [Login](login.md): a session is logged out.
 - [Quiz](quiz.md): explain a piece of the diff.

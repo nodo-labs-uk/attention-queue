@@ -573,6 +573,14 @@ fn apply(
             } => Job::NewSession(agent, dir, prompt, worktree),
             Effect::Reopen(sessions) => Job::Reopen(sessions),
             Effect::Restart { agent, session } => Job::Restart(agent, session),
+            Effect::RestartLoggedIn {
+                agent,
+                session,
+                carry_on,
+            } => Job::RestartLoggedIn(agent, session, carry_on),
+            Effect::Login { kind, provider } => {
+                Job::Login(kind, provider, crate::ui::popup_look(app))
+            }
             Effect::CheckVersions { agents, online } => Job::CheckVersions(agents, online),
             Effect::UpdateAgents(kinds) => Job::UpdateAgents(kinds),
             Effect::ListDirs { typed, base } => Job::ListDirs(typed, base),
@@ -840,6 +848,8 @@ enum Job {
     NewSession(crate::model::AgentKind, PathBuf, Option<String>, bool),
     Reopen(Vec<crate::persist::OpenSession>),
     Restart(AgentId, crate::persist::OpenSession),
+    RestartLoggedIn(AgentId, crate::persist::OpenSession, bool),
+    Login(crate::model::AgentKind, Option<String>, PopupLook),
     CheckVersions(Vec<(AgentId, crate::model::AgentKind)>, bool),
     UpdateAgents(Vec<crate::model::AgentKind>),
     ListDirs(String, PathBuf),
@@ -1181,6 +1191,33 @@ fn spawn_effect_worker(
                             window: session.window.clone(),
                             error: format!("{e:#}"),
                         })
+                }
+                Job::RestartLoggedIn(agent, session, carry_on) => {
+                    crate::agents::tmux::restart_logged_in(
+                        &agent.pane,
+                        agent.pid,
+                        &session,
+                        carry_on,
+                    )
+                    .err()
+                    .map(|e| Msg::RestartFailed {
+                        window: session.window.clone(),
+                        error: format!("{e:#}"),
+                    })
+                }
+                Job::Login(kind, provider, look) => {
+                    let tx = tx.clone();
+                    std::thread::spawn(move || {
+                        let result =
+                            crate::agents::tmux::popup_login(kind, provider.as_deref(), &look)
+                                .map_err(|e| format!("{e:#}"));
+                        let _ = tx.send(Msg::LoginDone {
+                            kind,
+                            provider,
+                            result,
+                        });
+                    });
+                    None
                 }
                 // npm and the updaters can take a while: apart from the
                 // other jobs.

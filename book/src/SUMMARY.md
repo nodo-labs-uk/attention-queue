@@ -20,6 +20,7 @@
   - [Flagged action](cards/flagged.md)
   - [Question, your move and option menu](cards/question.md)
   - [Message between sessions](cards/message.md)
+  - [Login](cards/login.md)
   - [Quiz](cards/quiz.md)
 - [Sessions view](sessions.md)
 - [New sessions and workspaces](new-sessions.md)

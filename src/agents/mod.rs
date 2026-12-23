@@ -51,6 +51,8 @@ pub struct Agent {
     pub last_prompt: Option<String>,
     /// A menu of Claude Code's own on its screen, waiting for a pick.
     pub menu: Option<ScreenMenu>,
+    /// Its screen asks you to log in.
+    pub login: Option<crate::login::LoginAsk>,
 }
 
 impl Agent {
@@ -196,7 +198,7 @@ pub enum InputBox {
 /// Whether `line` is one of the rules around Claude Code's input box. The
 /// rule above the box of a named session has the name near its right end:
 /// `───── name ─`.
-fn is_rule(line: &str) -> bool {
+pub(crate) fn is_rule(line: &str) -> bool {
     let l = line.trim();
     let named = l.starts_with("───") && l.ends_with('─');
     !l.is_empty() && (named || l.chars().all(|c| c == '─'))
@@ -299,7 +301,9 @@ pub fn read_suggestion(screen: &str) -> Option<String> {
         .replace('\u{a0}', " ")
         .trim()
         .to_string();
-    let hint = text.starts_with("Try \"") || text.starts_with("Press up to edit");
+    let hint = ["Try \"", "Press up to edit", "Once fixed, send a message"]
+        .iter()
+        .any(|h| text.starts_with(h));
     (!text.is_empty() && !hint).then_some(text)
 }
 
@@ -349,10 +353,12 @@ fn strip_escapes(line: &str) -> String {
 }
 
 /// The text after `mark` on a styled line that is drawn in the default
-/// colour and not dimmed.
+/// colour and not dimmed. The cursor on the first letter of a dimmed
+/// suggestion is drawn over it undimmed: that letter is not typed.
 fn typed_after_prompt(line: &str, mark: char) -> String {
-    let (mut dim, mut coloured, mut seen) = (false, false, false);
+    let (mut dim, mut coloured, mut inverse, mut seen) = (false, false, false, false);
     let mut out = String::new();
+    let (mut under_cursor, mut dimmed_after) = (String::new(), false);
     let mut chars = line.chars();
     while let Some(c) = chars.next() {
         if c == '\x1b' {
@@ -360,7 +366,7 @@ fn typed_after_prompt(line: &str, mark: char) -> String {
             for d in chars.by_ref() {
                 if d.is_ascii_alphabetic() {
                     if d == 'm' {
-                        apply_sgr(&seq, &mut dim, &mut coloured);
+                        apply_sgr(&seq, &mut dim, &mut coloured, &mut inverse);
                     }
                     break;
                 }
@@ -369,19 +375,29 @@ fn typed_after_prompt(line: &str, mark: char) -> String {
         } else if !seen {
             seen = c == mark;
         } else if !dim && !coloured {
+            if inverse {
+                under_cursor.push(c);
+            }
             out.push(if c == '\u{a0}' { ' ' } else { c });
+        } else if dim && !under_cursor.is_empty() {
+            dimmed_after = true;
         }
+    }
+    if dimmed_after && out.trim() == under_cursor {
+        return String::new();
     }
     out
 }
 
-/// Updates the dim and foreground-colour state from one SGR sequence (`[1;2m` without the m).
-fn apply_sgr(seq: &str, dim: &mut bool, coloured: &mut bool) {
+/// Updates the dim, foreground-colour and inverse state from one SGR sequence (`[1;2m` without the m).
+fn apply_sgr(seq: &str, dim: &mut bool, coloured: &mut bool, inverse: &mut bool) {
     let params: Vec<&str> = seq.trim_start_matches('[').split(';').collect();
     let mut i = 0;
     while i < params.len() {
         match params[i].parse::<u16>().unwrap_or(0) {
-            0 => (*dim, *coloured) = (false, false),
+            0 => (*dim, *coloured, *inverse) = (false, false, false),
+            7 => *inverse = true,
+            27 => *inverse = false,
             2 => *dim = true,
             22 => *dim = false,
             30..=37 | 90..=97 => *coloured = true,
@@ -648,6 +664,19 @@ mod input_box_tests {
                 "\x1b[39m❯\u{a0}\x1b[38;2;153;153;153mrun the tests\x1b[39m"
             )),
             InputBox::Empty
+        );
+        // The cursor sits on the first letter of what is suggested, or on
+        // the last one typed.
+        let hint = screen("\x1b[39m❯\u{a0}\x1b[7mO\x1b[0;2mnce fixed, send a message\x1b[0m");
+        assert_eq!(read_input_box(&hint), InputBox::Empty);
+        assert_eq!(read_suggestion(&hint), None);
+        assert_eq!(
+            read_input_box(&screen("\x1b[39m❯\u{a0}\x1b[7mO\x1b[0m")),
+            InputBox::Holding("O".into())
+        );
+        assert_eq!(
+            read_input_box(&screen("\x1b[39m❯\u{a0}ye\x1b[7ms\x1b[0;2m please\x1b[0m")),
+            InputBox::Holding("yes".into())
         );
         // A background colour's numbers are not read as dim (2) or a colour.
         for bg in ["48;5;2", "48;2;2;30;30", "58;5;2"] {

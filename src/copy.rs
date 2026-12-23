@@ -143,6 +143,7 @@ pub fn candidates(card: &Card) -> Vec<String> {
     match &card.kind {
         CardKind::Question(qc) => in_text(&qc.text, &mut found, repo),
         CardKind::Tell(tc) => in_text(&tc.message.text, &mut found, repo),
+        CardKind::Login(lc) => in_text(&lc.ask.text, &mut found, repo),
         CardKind::Menu(mc) => {
             for line in mc.menu.question.iter().chain(&mc.menu.options) {
                 in_text(line, &mut found, repo);

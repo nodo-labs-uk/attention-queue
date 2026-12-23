@@ -177,6 +177,8 @@ pub enum CardKind {
     Tell(TellCard),
     /// A menu of Claude Code's own on a session's screen.
     Menu(crate::menu::MenuCard),
+    /// The session says it is logged out.
+    Login(crate::login::LoginCard),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

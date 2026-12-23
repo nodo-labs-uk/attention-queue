@@ -10,6 +10,7 @@ pub mod fold;
 pub mod help;
 pub mod input;
 mod keys;
+mod login;
 mod menu;
 mod new_session;
 mod permission;
@@ -392,6 +393,7 @@ pub fn kind_label(kind: &CardKind) -> &'static str {
         CardKind::Question(_) | CardKind::Choice(_) => "question",
         CardKind::Tell(_) => "message",
         CardKind::Menu(_) => "menu",
+        CardKind::Login(_) => "login",
         CardKind::Step(_) => "step",
         CardKind::ShellChange(_) => "shell change",
         CardKind::Review(_) => "review",
@@ -460,6 +462,7 @@ fn render_card(frame: &mut Frame, area: Rect, app: &App, card: &Card, hl: &mut H
         CardKind::Question(qc) => question::render(frame, text, app, card, qc),
         CardKind::Tell(tc) => question::render_tell(frame, text, app, card, tc),
         CardKind::Menu(mc) => menu::render(frame, text, app, card, mc),
+        CardKind::Login(lc) => login::render(frame, text, app, card, lc),
         CardKind::Choice(cc) => choice::render(frame, area, app, card, cc),
         CardKind::Quiz(qc) => quiz::render(frame, area, app, card, qc, hl),
     }
