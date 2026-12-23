@@ -13,7 +13,7 @@ mod keys;
 mod login;
 mod menu;
 mod new_session;
-mod permission;
+pub(crate) mod permission;
 mod pr;
 mod question;
 mod quiz;

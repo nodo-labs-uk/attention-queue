@@ -101,7 +101,7 @@ A copy goes into tmux's buffer and, through tmux, to your clipboard. If tmux's `
 
 | Key | What it does |
 |---|---|
-| `y` | allow, on Haiku's summary (with the request shown, once you have scrolled to its end) |
+| `y` | allow, on Haiku's summary (if there is none, once you have scrolled to the end of the request) |
 | `n` | deny with a reason |
 | `v` | show the whole request, or hide it again |
 | `PgUp` `PgDn` | page |

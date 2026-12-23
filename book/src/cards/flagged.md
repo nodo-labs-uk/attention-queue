@@ -96,7 +96,7 @@ Facts from git and `gh` that argue against the call come last, in red, such as `
 
 ## Keys
 
-The keys are the [permission card's](permission.md#keys). `y` still works only once you have scrolled to the end of the request. A refusal tells Claude not to try another way to do the same thing.
+The keys are the [permission card's](permission.md#keys). `y` allows on the summary in the band. While it is awaited, or if there is none, `y` needs you to have scrolled to the end of the request. A refusal tells Claude not to try another way to do the same thing.
 
 Claude Code's own safety checks can still ask about a call after you allow it here, for example a command that changes folder and then removes the session's folder. aq answers that question for you when it is about the same call from the same session, within ten minutes, so you see one card. The log records it as `allowed again`.
 

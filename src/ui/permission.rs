@@ -75,6 +75,14 @@ pub fn band_rows(held: &Held, width: usize, room: usize) -> Vec<(BandRow, String
     }
 }
 
+/// The band's rows as a held card draws them in `band`.
+pub fn band_on(held: &Held, band: Rect) -> Vec<(BandRow, String)> {
+    let room = if band.height >= 2 { band.height - 1 } else { 1 };
+    let mut rows = band_rows(held, band.width as usize, room as usize);
+    rows.truncate(band.height as usize);
+    rows
+}
+
 /// The band of a flagged card, as `band_rows` lays it out.
 pub fn flag_rows(flag: &Flag, width: usize, room: usize) -> Vec<(BandRow, String)> {
     let room = room.clamp(1, GIST_ROWS as usize + 2);
@@ -263,12 +271,7 @@ pub fn render(frame: &mut Frame, area: Rect, app: &App, pc: &PermissionCard) {
     let t = app.theme();
     let [band, caption, body, gist, more, keys] =
         crate::permission::card_areas(area, pc.held.is_some(), pc.gist_max());
-    let band_rows = pc.held.as_ref().map(|held| {
-        let room = if band.height >= 2 { band.height - 1 } else { 1 };
-        let mut rows = band_rows(held, band.width as usize, room as usize);
-        rows.truncate(band.height as usize);
-        rows
-    });
+    let band_rows = pc.held.as_ref().map(|held| band_on(held, band));
     let gist_rows: Vec<String> = if band_rows.is_none() && gist.height > 0 {
         pc.gist_rows(body.width as usize, usize::from(gist.height - 1))
     } else {

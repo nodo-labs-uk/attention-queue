@@ -20,13 +20,13 @@ Claude Code shows its own "Would you like to proceed?" menu for a plan as well a
 
 The summary is a model's reading of the request and it can be wrong. The request is what Claude will run: `v` shows it.
 
-`y` allows on the summary alone. Until the summary arrives, `y` waits for it. If you show the request with `v`, `y` needs you to have scrolled to its end, and the same holds when the summary failed or the screen is too short to show it, because the card then shows the request. A [flagged action](flagged.md) always shows its whole request.
+`y` allows on the summary alone. Until the summary arrives, `y` waits for it. If there is no summary to go on, because it failed or the screen is too short to show it, the card shows the request and `y` needs you to have scrolled to its end. The same holds if you open the request with `v` before the summary arrives. A [flagged action](flagged.md) always shows its whole request.
 
 ## Keys
 
 | Key | What it does |
 |---|---|
-| `y` | allow, on Haiku's summary; with the request shown, once you have scrolled to its end. On a plan, `y` also answers Claude's own plan menu with "Yes, and use auto mode" |
+| `y` | allow, on Haiku's summary. On a plan, `y` also answers Claude's own plan menu with "Yes, and use auto mode" |
 | `n` | deny, with a reason Claude reads |
 | `v` | show the whole request, or hide it again |
 | `j` `k` | scroll the request |
@@ -34,8 +34,6 @@ The summary is a model's reading of the request and it can be wrong. The request
 | `G` | go to the end |
 | `g` | go to the session's window |
 | `c` | copy the command of the request and every web link in it; with more than one, a list opens to untick the ones you don't want |
-
-`y` works only once you have seen the whole request, so a long command cannot hide something at the end.
 
 ## If you answer in the window
 
