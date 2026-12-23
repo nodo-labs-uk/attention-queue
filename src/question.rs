@@ -474,7 +474,8 @@ impl App {
         // The session has moved on, or has gone, since it was read.
         let Some(session_id) = self
             .agent(&agent)
-            .filter(|a| a.waiting)
+            // A login error is the login card's to show.
+            .filter(|a| a.waiting && a.login.is_none())
             .map(|a| a.session_id.clone())
         else {
             return Vec::new();

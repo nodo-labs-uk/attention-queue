@@ -442,6 +442,7 @@ fn practice_agents() -> Vec<Agent> {
                 suggestion: None,
                 last_prompt: None,
                 menu: None,
+                login: None,
             }
         })
         .collect()

@@ -337,6 +337,11 @@ pub fn context_with_pr(card: &Card, pr: Option<&PrInfo>) -> String {
             mc.menu.question.join("\n"),
             mc.menu.options.join("\n")
         ),
+        CardKind::Login(lc) => format!(
+            "{} is logged out in the session, and says:\n\n{}",
+            lc.kind.product(),
+            lc.ask.text
+        ),
         CardKind::Tell(tc) => format!(
             "The {} session asks to send this message to this session, for the developer to approve:\n\n{}",
             tc.from_name,

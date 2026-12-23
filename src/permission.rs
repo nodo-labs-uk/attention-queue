@@ -15,6 +15,7 @@ use crate::ipc::HookReply;
 use crate::llm::{GIST_PROMPT, JobKind, LlmEvent, LlmJob, PLAN_GIST_PROMPT};
 use crate::model::{AgentId, Card, CardKind, Checkout};
 use crate::ui::input::{InputEvent, TextInput};
+use crate::ui::permission::{BandRow, band_on};
 use crate::visible::{push_visible, visible_lines, wrap_words};
 
 /// What `n` sends when nothing is typed.
@@ -108,12 +109,16 @@ fn screen_areas(screen: (u16, u16), held: bool, gist_max: u16) -> [Rect; 6] {
     card_areas(crate::ui::text_card_area(area), held, gist_max)
 }
 
-/// Whether all of Haiku's key points on an unheld plan's card fit in the
-/// rows it keeps for them on a screen of this size.
-fn key_points_shown(screen: (u16, u16), pc: &PermissionCard) -> bool {
-    let [_, _, body, gist, ..] = screen_areas(screen, false, pc.gist_max());
-    gist.height > 0
-        && pc.gist_rows(body.width as usize, usize::MAX).len() <= usize::from(gist.height - 1)
+/// Whether Haiku's summary is there and on the card, on a screen of this
+/// size: above the request, or in a held card's band.
+fn summary_shown(screen: (u16, u16), pc: &PermissionCard) -> bool {
+    let [band, _, _, gist, ..] = screen_areas(screen, pc.held.is_some(), pc.gist_max());
+    match &pc.held {
+        None => matches!(pc.gist, Gist::Done(_)) && gist.height > 0,
+        Some(held) => band_on(held, band)
+            .iter()
+            .any(|(row, _)| *row == BandRow::Text),
+    }
 }
 
 /// Whether the card shows Haiku's summary alone, the request hidden, on a
@@ -738,44 +743,33 @@ impl App {
         Vec::new()
     }
 
-    /// Why `y` may not allow the current permission card yet, if so. With
-    /// the request hidden, Haiku's summary is enough. With it shown, its
-    /// whole body must have been on screen: it fits, or it was scrolled to
-    /// the end. A plan also counts as read once all of Haiku's key points
-    /// are on screen; a held plan has no room for them, so it is read in
-    /// full.
+    /// Why `y` may not allow the current permission card yet, if so.
+    /// Haiku's summary on the card is enough. Without one, the whole
+    /// request must have been on screen: it fits, or it was scrolled to the
+    /// end.
     fn allow_blocked(&self) -> Option<&'static str> {
-        const SCROLL: &str = "Scroll to the end before allowing";
-        let Some(Card {
-            kind: CardKind::Permission(pc),
-            ..
-        }) = self.queue.current()
+        const READ: &str = "No summary to go on: scroll to the end before allowing";
+        let (
+            Some(screen),
+            Some(Card {
+                kind: CardKind::Permission(pc),
+                ..
+            }),
+        ) = (self.screen, self.queue.current())
         else {
-            return Some(SCROLL);
+            return Some(READ);
         };
-        if self.screen.is_some_and(|s| folded_on(s, pc)) {
-            return match pc.gist {
-                Gist::Done(_) => None,
-                _ => Some("Wait for the summary, or v shows the request"),
-            };
-        }
-        if pc.is_plan()
-            && pc.held.is_none()
-            && matches!(pc.gist, Gist::Done(_))
-            && self.screen.is_some_and(|s| key_points_shown(s, pc))
-        {
+        if summary_shown(screen, pc) {
             return None;
         }
-        let Some((width, height)) = self
-            .screen
-            .map(|s| body_size(s, pc.held.is_some(), pc.gist_max()))
-        else {
-            return Some(SCROLL);
-        };
+        if folded_on(screen, pc) {
+            return Some("Wait for the summary, or v shows the request");
+        }
+        let (width, height) = body_size(screen, pc.held.is_some(), pc.gist_max());
         let total = pc.body_rows(width).len();
         let read =
             pc.seen.max((pc.scroll + height).min(total)) >= total && (height > 0 || total == 0);
-        (!read).then_some(SCROLL)
+        (!read).then_some(READ)
     }
 
     fn scroll_permission(&mut self, code: KeyCode) {
@@ -1200,15 +1194,62 @@ mod tests {
         assert!(a.status_text().unwrap().contains("Wait for the summary"));
         a.update(key('j', t));
         assert_eq!(perm(&a).scroll, 0);
-        // Shown, the request is read to its end as before.
+        // Shown before the summary is there, the request is read to its end.
         a.update(key('v', t));
         assert!(perm(&a).open);
         assert!(a.update(key('y', t)).is_empty());
-        assert!(a.status_text().unwrap().contains("Scroll to the end"));
-        // Hidden again, the summary is enough once it is there.
-        a.update(key('v', t));
+        assert!(a.status_text().unwrap().contains("scroll to the end"));
+        // The summary is enough once it is there, the request shown or not.
         summed(&mut a);
+        assert!(perm(&a).open);
         assert_eq!(a.update(key('y', t)), allow);
+    }
+
+    #[test]
+    fn a_flagged_call_is_allowed_on_the_summary_in_its_band() {
+        let allow = Effect::Reply {
+            req_id: 1,
+            decision: HookReply::Allow,
+        };
+        let flagged = |pending, summary: &str| {
+            let (mut a, t) = long_command(40);
+            a.update(Msg::Resize {
+                width: 80,
+                height: 24,
+            });
+            match &mut a.queue.current_mut().unwrap().kind {
+                CardKind::Permission(p) => {
+                    p.held = Some(Held::Flagged(Flag {
+                        kind: crate::flag::FlagKind::HighStakes,
+                        label: "MAIN BRANCH".into(),
+                        target: "origin main".into(),
+                        about: String::new(),
+                        summary: summary.into(),
+                        warning: String::new(),
+                        pending,
+                    }));
+                }
+                k => panic!("{k:?}"),
+            }
+            (a, t)
+        };
+        let (mut a, t) = flagged(false, "Pushes two commits to main.");
+        assert!(a.update(key('y', t)).contains(&allow));
+        // Still checking, or Haiku failed: the request is read.
+        for pending in [true, false] {
+            let (mut a, t) = flagged(pending, "");
+            assert!(a.update(key('y', t)).is_empty());
+            assert!(a.status_text().unwrap().contains("scroll to the end"));
+            a.update(key('G', t));
+            assert!(a.update(key('y', t)).contains(&allow));
+        }
+        // A band too short for the summary does not count as showing it.
+        let (mut a, t) = flagged(false, "Pushes two commits to main.");
+        a.update(Msg::Resize {
+            width: 80,
+            height: 9,
+        });
+        assert!(a.update(key('y', t)).is_empty());
     }
 
     #[test]
@@ -1224,7 +1265,7 @@ mod tests {
         }
         assert!(!perm(&a).folds());
         assert!(a.update(key('y', t)).is_empty());
-        assert!(a.status_text().unwrap().contains("Scroll to the end"));
+        assert!(a.status_text().unwrap().contains("scroll to the end"));
         a.update(key('G', t));
         assert!(!a.update(key('y', t)).is_empty());
     }
@@ -1582,7 +1623,7 @@ mod tests {
         let (mut a, t) = long_command(5);
         assert_eq!(body_size((80, 9), false, GIST_ROWS), (72, 2));
         assert!(a.update(key('y', t)).is_empty());
-        assert!(a.status_text().unwrap().contains("Scroll to the end"));
+        assert!(a.status_text().unwrap().contains("scroll to the end"));
         a.update(key('j', t));
         a.update(key('j', t));
         assert!(a.update(key('y', t)).is_empty(), "rows 0-3 of 5 seen");
@@ -1717,7 +1758,7 @@ mod tests {
             height: 9,
         });
         assert!(a.update(key('y', t)).is_empty());
-        assert!(a.status_text().unwrap().contains("Scroll to the end"));
+        assert!(a.status_text().unwrap().contains("scroll to the end"));
         a.update(key('j', t));
         a.update(key('j', t));
         assert_eq!(a.update(key('y', t)).len(), 1);

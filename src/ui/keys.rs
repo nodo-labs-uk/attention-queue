@@ -464,6 +464,16 @@ fn keys_here(app: &App) -> Vec<(&str, String)> {
                 ("c", "copy".into()),
             ]
         }
+        (
+            None,
+            Some(Card {
+                kind: CardKind::Login(_),
+                ..
+            }),
+        ) => super::login::KEYS
+            .iter()
+            .map(|(k, l)| (*k, l.to_string()))
+            .collect(),
         (None, None) => vec![
             ("N", "new session".into()),
             ("O", "workspace".into()),

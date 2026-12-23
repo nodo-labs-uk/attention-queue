@@ -68,7 +68,7 @@ finished turn; the card on screen stays as it is.
   F1   this help                          Q    quit aq
   F2   the tour again                     F3   show or hide the keys row
   F4   settings: h/l chooses, and it is saved at once
-  :    a command by name: help, model, new, open, quit, restart,
+  :    a command by name: help, login, model, new, open, quit, restart,
        settings, tour or update. The first letter is enough (:q quits);
        Tab completes it. :update runs each agent's own updater, then
        restarts the sessions left on an old version
@@ -131,8 +131,8 @@ Someone else's PR:
 A summary is on top and the request is hidden under it.
   y  allow, on the summary alone (on a plan, y also picks Yes, and
      use auto mode in Claude's plan menu)   n  deny with a reason
-  v  show the whole request, or hide it again; shown, y needs you to
-     have scrolled to its end
+  v  show the whole request, or hide it again
+  With no summary to go on, y needs you to have scrolled to the end.
   j/k scroll   PgUp/PgDn page   G end   g  go to the agent's window
   c  copy every link and code on the card, and list them to choose from
 
@@ -140,7 +140,7 @@ A summary is on top and the request is hidden under it.
 A risky action Claude runs (a push, a merge, a PR comment, a release) is
 held in every mode on a permission card with a band: ▌▌ SOMEONE ELSE or
 AS YOU, or ▲ MAIN BRANCH, TAG, RELEASE, FORCE PUSH, DELETE BRANCH...
-  y  allow (once you have scrolled to the end)   n  deny with a reason
+  y  allow, on the summary in the band   n  deny with a reason
   j/k scroll   PgUp/PgDn page   G end   g  go to the agent's window
   c  copy every link and code on the card, and list them to choose from
 A card whose band reads aq could not check this is held too.
@@ -191,6 +191,14 @@ When Claude asks with its own menu of options, the card lists them:
 This needs AskUserQuestion in the PreToolUse hook's matcher.
 A question or menu that leads to a flagged action shows the same band.
 Answering never approves the action: each one is held on its own card.
+
+# Login card
+A session says it is logged out. Any agent can: Claude Code, Codex,
+Antigravity or pi. :login logs in without a card.
+  Enter  run the agent's own login in a window over aq; then every
+         session of it that asked restarts and carries on
+  F      hand the work to another agent instead
+  g      go to the session's window   x  log in there yourself
 
 # Message card
 A session ran aq tell to ask another session to do something. Nothing

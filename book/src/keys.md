@@ -21,7 +21,7 @@ This is the same list as aq's help page (`F1`).
 | `E` | a quick, throwaway Claude session in a popup |
 | `N` | a new session in this project; `Ctrl-T` in the box picks the agent |
 | `O` | open a workspace |
-| `:` | run a command by name: `help`, `model`, `new`, `open`, `quit`, `restart`, `settings`, `tour` or `update`, each doing what its key does. `:restart` and `:update` are described under [restarting and updating](sessions.md#restarting-and-updating). `:model` switches the model of the card's session, or with no card the picked one (Claude Code only). The first letter is enough (`:q` quits), and `Tab` completes the name |
+| `:` | run a command by name: `help`, `login`, `model`, `new`, `open`, `quit`, `restart`, `settings`, `tour` or `update`, each doing what its key does. `:restart` and `:update` are described under [restarting and updating](sessions.md#restarting-and-updating). `:login` logs in to the session's agent, as on a [login card](cards/login.md). `:model` switches the model of the card's session, or with no card the picked one (Claude Code only). The first letter is enough (`:q` quits), and `Tab` completes the name |
 | drag | select text; letting go copies it |
 | double-click, triple-click | copy the word, or the whole line |
 
@@ -101,7 +101,7 @@ A copy goes into tmux's buffer and, through tmux, to your clipboard. If tmux's `
 
 | Key | What it does |
 |---|---|
-| `y` | allow, on Haiku's summary (with the request shown, once you have scrolled to its end) |
+| `y` | allow, on Haiku's summary (if there is none, once you have scrolled to the end of the request) |
 | `n` | deny with a reason |
 | `v` | show the whole request, or hide it again |
 | `PgUp` `PgDn` | page |

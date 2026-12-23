@@ -197,6 +197,7 @@ fn join(
             suggestion: None,
             last_prompt: None,
             menu: None,
+            login: None,
         });
     }
     agents
@@ -227,6 +228,7 @@ fn agent_in(pane: &Pane) -> Option<AgentKind> {
     match pane.command.as_str() {
         "claude" => Some(AgentKind::Claude),
         "codex" => Some(AgentKind::Codex),
+        "agy" => Some(AgentKind::Antigravity),
         "node" if started_as("codex") => Some(AgentKind::Codex),
         _ => None,
     }
@@ -290,6 +292,7 @@ fn asking_agent(pane: &Pane, menu: Option<super::ScreenMenu>) -> Agent {
         suggestion: None,
         last_prompt: None,
         menu,
+        login: None,
     }
 }
 
@@ -392,7 +395,9 @@ impl AgentConn for TmuxConn {
             // first message can come from aq.
             let at_prompt = kind.listed_from_screen()
                 && super::read_input_box_of(kind, &screen) != super::InputBox::Unseen;
-            if menu.is_some() || at_prompt {
+            // Logged out, an agent asks for that before any hook runs.
+            let logged_out = crate::login::read_login(kind, &screen).is_some();
+            if menu.is_some() || at_prompt || logged_out {
                 let mut found = asking_agent(pane, menu);
                 found.kind = kind;
                 if at_prompt {
@@ -418,6 +423,7 @@ impl AgentConn for TmuxConn {
             };
             let screen = super::plain_screen(&styled);
             a.menu = super::read_menu_of(a.kind, &screen);
+            a.login = crate::login::read_login(a.kind, &screen);
             if a.kind.has_claude_code_ui() {
                 a.permission_mode = permission_mode_on(&screen);
             }
@@ -803,7 +809,7 @@ pub fn popup_session(
         let empty =
             capture_styled(pane).is_ok_and(|s| super::read_input_box(&s) == super::InputBox::Empty);
         if type_it && empty {
-            tmux(&["send-keys", "-t", pane, "-l", &format!("{command} ")])?;
+            paste(pane, &format!("{command} "))?;
         }
         show_session(&view, title, look)
     })();
@@ -826,8 +832,7 @@ pub fn popup_session(
                 std::thread::sleep(std::time::Duration::from_millis(150));
             }
             Ok(SlashLeft::Typed) => {
-                let n = (command.chars().count() + 1).to_string();
-                let _ = tmux(&["send-keys", "-t", pane, "-N", &n, "BSpace"]);
+                clear_box(pane);
                 break;
             }
             _ => break,
@@ -840,17 +845,27 @@ pub fn popup_session(
 const BTW_TIMEOUT: Duration = Duration::from_secs(180);
 
 /// Asks `question` with Claude Code's own `/btw` in `pane` and returns the
-/// answer. The question is typed into the session's box, which must be
-/// empty; once answered, the panel's `c` copies the whole answer into a tmux
-/// buffer, which is read and deleted, and Esc closes the panel.
+/// answer. The question is pasted into the session's box, which must be
+/// empty, and sent only once the box holds it. Once answered, the panel's
+/// `c` copies the whole answer into a tmux buffer, which is read and
+/// deleted, and Esc closes the panel.
 pub fn ask_btw(pane: &str, question: &str) -> Result<String> {
     anyhow::ensure!(
         super::read_input_box(&capture_styled(pane)?) == super::InputBox::Empty,
         "its box is not empty, or not on screen"
     );
     let typed = format!("/btw {}", question.replace(['\n', '\r'], " ").trim());
-    tmux_ok(&["send-keys", "-t", pane, "-l", &typed])?;
-    std::thread::sleep(Duration::from_millis(150));
+    let typed = strip_controls(&typed);
+    paste(pane, &typed)?;
+    let holds_it = || capture_pane(pane, &[]).is_ok_and(|s| box_holds(&s, &typed));
+    // Enter on anything else would send it to the session as a message.
+    if !(0..10).any(|_| {
+        std::thread::sleep(Duration::from_millis(100));
+        holds_it()
+    }) {
+        clear_box(pane);
+        anyhow::bail!("its box did not take the question as typed; a shorter one may work");
+    }
     tmux_ok(&["send-keys", "-t", pane, "Enter"])?;
     let start = Instant::now();
     loop {
@@ -861,11 +876,8 @@ pub fn ask_btw(pane: &str, question: &str) -> Result<String> {
             BtwPanel::Answering => {}
             BtwPanel::Closed if start.elapsed() > Duration::from_secs(5) => {
                 // The question may still be in the box, unsent: take it out.
-                if capture_styled(pane).is_ok_and(|s| {
-                    super::read_input_box(&s) == super::InputBox::Holding(typed.clone())
-                }) {
-                    let n = typed.chars().count().to_string();
-                    let _ = tmux_ok(&["send-keys", "-t", pane, "-N", &n, "BSpace"]);
+                if holds_it() {
+                    clear_box(pane);
                 }
                 anyhow::bail!("the /btw panel did not open, or closed before it answered")
             }
@@ -895,6 +907,45 @@ pub fn ask_btw(pane: &str, question: &str) -> Result<String> {
         }
     }
     answer
+}
+
+/// Pastes `text` into `pane`. Typed as keys it would run as vim commands
+/// when Claude Code's box is in NORMAL mode; a paste goes in as text.
+fn paste(pane: &str, text: &str) -> Result<()> {
+    let mut load = Command::new("tmux");
+    load.args(["load-buffer", "-b", "aq-slash", "-"]);
+    let (status, _, err) = super::run_for(load, text, TMUX_TIMEOUT)?;
+    anyhow::ensure!(status.success(), "{}", err.trim());
+    tmux_ok(&["paste-buffer", "-p", "-d", "-b", "aq-slash", "-t", pane])
+}
+
+/// Whether the input box on the plain `screen` holds `text` and nothing
+/// else, however the box wraps it. Not a styled one: Claude Code colours a
+/// command it knows, and coloured text is not read as typed.
+fn box_holds(screen: &str, text: &str) -> bool {
+    let squeezed = |s: &str| s.split_whitespace().collect::<String>();
+    matches!(super::read_input_box(screen), super::InputBox::Holding(held)
+        if squeezed(&held) == squeezed(text))
+}
+
+/// Takes out what aq put in the empty box of `pane`. Ctrl-U clears a line
+/// at a time, in either vim mode, until it changes nothing.
+fn clear_box(pane: &str) {
+    let held = || {
+        capture_pane(pane, &[])
+            .map(|s| super::read_input_box(&s))
+            .ok()
+    };
+    let mut before = held();
+    for _ in 0..20 {
+        let _ = press(pane, "C-u", &[]);
+        std::thread::sleep(Duration::from_millis(100));
+        let now = held();
+        if now == before || now == Some(super::InputBox::Empty) {
+            return;
+        }
+        before = now;
+    }
 }
 
 /// The text of tmux paste buffer `name`.
@@ -955,6 +1006,7 @@ enum BtwPanel {
 
 /// The last two rows with text, as one line: the `/btw` panel's footer
 /// wraps onto a second row on a narrow screen, as while the session works.
+/// In lower case: Claude Code writes `Esc` or `esc`, depending on its version.
 fn btw_footer(screen: &str) -> String {
     let mut rows: Vec<&str> = screen
         .lines()
@@ -964,7 +1016,7 @@ fn btw_footer(screen: &str) -> String {
         .map(str::trim)
         .collect();
     rows.reverse();
-    rows.join(" ")
+    rows.join(" ").to_lowercase()
 }
 
 fn btw_panel(screen: &str) -> BtwPanel {
@@ -1077,12 +1129,12 @@ fn slash_left(screen: &str, command: &str) -> SlashLeft {
     let open = match command {
         "/btw" => {
             rows.iter().any(|r| r.trim_start().starts_with("/btw "))
-                && btw_footer(screen).contains("Esc to close")
+                && btw_footer(screen).contains("esc to close")
         }
         "/mcp" => {
             rows.iter()
                 .any(|r| matches!(r.trim(), "MCP servers" | "MCP server"))
-                && footer.is_some_and(|f| f.contains("Esc to"))
+                && footer.is_some_and(|f| f.to_lowercase().contains("esc to"))
         }
         _ => false,
     };
@@ -1187,7 +1239,7 @@ fn write_zsh_files(dir: &Path, typed: &str) -> Result<()> {
 }
 
 /// `s` in single quotes for `sh`.
-fn shell_quote(s: &str) -> String {
+pub(crate) fn shell_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', r"'\''"))
 }
 
@@ -1286,14 +1338,68 @@ pub fn resume_in(s: &crate::persist::OpenSession) -> Result<String> {
 /// program, settings and hooks as they are now. The pane keeps its place
 /// and id. An agent started from a shell gets a shell back when it ends.
 pub fn restart_in(pane: &str, pid: u32, s: &crate::persist::OpenSession) -> Result<()> {
-    let mut command = resume_command(s)?;
+    respawn(pane, pid, &s.dir, resume_command(s)?)
+}
+
+/// `restart_in` after a login. With `carry_on`, the session is told to go
+/// on with its last prompt. One with no conversation yet starts anew.
+pub fn restart_logged_in(
+    pane: &str,
+    pid: u32,
+    s: &crate::persist::OpenSession,
+    carry_on: bool,
+) -> Result<()> {
+    let command = if crate::transcript::find(&s.session_id).is_none() {
+        start_command(s.agent, None, false)
+    } else if carry_on {
+        with_prompt(s.agent, resume_command(s)?, crate::login::CARRY_ON)
+    } else {
+        resume_command(s)?
+    };
+    respawn(pane, pid, &s.dir, command)
+}
+
+/// Runs the command that logs in to `kind` in a popup over aq. Returns
+/// whether it logged in: not if it failed or the popup was closed first.
+pub fn popup_login(kind: AgentKind, provider: Option<&str>, look: &PopupLook) -> Result<bool> {
+    anyhow::ensure!(
+        crate::config::on_path(kind.program()),
+        "{} is not installed or is not on PATH",
+        kind.program()
+    );
+    let set = |name: &str| std::env::var_os(name).is_some_and(|v| !v.is_empty());
+    let headless = set("SSH_CONNECTION")
+        || (cfg!(target_os = "linux") && !set("DISPLAY") && !set("WAYLAND_DISPLAY"));
+    // The popup does not pass on how its command ended.
+    let done = crate::config::paths()
+        .socket
+        .with_file_name(format!("login-{}", std::process::id()));
+    let _ = std::fs::remove_file(&done);
+    let script = format!(
+        "if {{ {}; }}; then : > {}; else \
+         printf '\\nNot logged in. Press Enter to close.'; read -r _; fi",
+        crate::login::command(kind, provider, headless),
+        shell_quote(&done.to_string_lossy()),
+    );
+    let home = std::env::var_os("HOME").map_or_else(|| PathBuf::from("/"), PathBuf::from);
+    popup(
+        &home,
+        &format!("Log in to {}", kind.product()),
+        Some(&format!("sh -c {}", shell_quote(&script))),
+        look,
+    )?;
+    Ok(std::fs::remove_file(&done).is_ok())
+}
+
+/// Runs `command` in `pane` in place of the agent, process `pid`, there.
+fn respawn(pane: &str, pid: u32, dir: &Path, mut command: String) -> Result<()> {
     let pane_pid = display(pane, "#{pane_pid}").and_then(|p| p.parse::<u32>().ok());
     if pane_pid.is_some_and(|p| p != pid) {
         command.push_str("; exec \"${SHELL:-/bin/sh}\"");
     }
     let mut cmd = Command::new("tmux");
     cmd.args(["respawn-pane", "-k", "-t", pane, "-c"])
-        .arg(format_literal(&s.dir.to_string_lossy()))
+        .arg(format_literal(&dir.to_string_lossy()))
         .arg(command);
     let (status, _, err) =
         super::run_for(cmd, "", TMUX_TIMEOUT).context("running tmux respawn-pane")?;
@@ -1477,13 +1583,23 @@ pub fn trust_folder(pane: &str) -> Result<()> {
     Ok(())
 }
 
+/// `command`, which starts or resumes `agent`, with its first `prompt`.
+fn with_prompt(agent: AgentKind, mut command: String, prompt: &str) -> String {
+    command.push_str(match agent {
+        AgentKind::Claude | AgentKind::Codex | AgentKind::Pi => " ",
+        // It refuses a prompt without the flag.
+        AgentKind::Antigravity => " --prompt-interactive ",
+    });
+    command.push_str(&shell_quote(prompt));
+    command
+}
+
 /// The flag comes last: it takes an optional name, and would take a prompt
 /// after it as one.
 fn start_command(agent: AgentKind, prompt: Option<&str>, worktree: bool) -> String {
     let mut command = agent.program().to_string();
     if let Some(p) = prompt {
-        command.push(' ');
-        command.push_str(&shell_quote(p));
+        command = with_prompt(agent, command, p);
     }
     if worktree {
         command.push_str(" --worktree");
@@ -1760,6 +1876,8 @@ mod tests {
         assert_eq!(btw_panel(wrapped), BtwPanel::Answered);
         let copied = wrapped.replace("c to copy", "Copied to clipboard");
         assert_eq!(slash_left(&copied, "/btw"), SlashLeft::Panel);
+        let lower = "▔▔▔▔\n  /btw what is 2+2?\n    4.\n  c to copy · f to fork · esc to close\n";
+        assert_eq!(btw_panel(lower), BtwPanel::Answered);
         assert_eq!(btw_panel(answering), BtwPanel::Answering);
         assert_eq!(btw_panel(&typed), BtwPanel::Closed);
         let btw_left = |s: &str| slash_left(s, "/btw");
@@ -1789,6 +1907,23 @@ mod tests {
         assert_eq!(mcp_left(&typed), SlashLeft::Typed);
         assert_eq!(mcp_left(&own), SlashLeft::Nothing);
         assert_eq!(slash_left(list, "/btw"), SlashLeft::Nothing);
+        assert_eq!(
+            mcp_left(&list.to_lowercase().replace("mcp s", "MCP s")),
+            SlashLeft::Panel
+        );
+    }
+
+    #[test]
+    fn a_question_is_sent_only_when_the_box_holds_all_of_it() {
+        let rule = "─".repeat(20);
+        let screen = |held: &str| format!("{rule}\n❯ {held}\n{rule}\n");
+        let asked = "/btw what's the URL?";
+        assert!(box_holds(&screen(asked), asked));
+        assert!(box_holds(&screen("/btw what's\n  the URL?"), asked));
+        // What vim's NORMAL mode left of it, and a long paste folded up.
+        assert!(!box_holds(&screen("t's the URL?"), asked));
+        assert!(!box_holds(&screen("[Pasted text #1]"), asked));
+        assert!(!box_holds(&screen(""), asked));
     }
 
     #[test]
@@ -1821,6 +1956,10 @@ mod tests {
         assert_eq!(
             start_command(AgentKind::Codex, Some("fix it"), true),
             "codex 'fix it' --worktree"
+        );
+        assert_eq!(
+            start_command(AgentKind::Antigravity, Some("fix it"), false),
+            "agy --prompt-interactive 'fix it'"
         );
     }
 

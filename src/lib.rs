@@ -15,6 +15,7 @@ pub mod hook;
 pub mod ipc;
 pub mod items;
 pub mod llm;
+pub mod login;
 pub mod menu;
 pub mod model;
 pub mod new_session;

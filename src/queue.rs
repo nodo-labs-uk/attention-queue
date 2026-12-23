@@ -131,7 +131,10 @@ impl Queue {
         let card = |i: usize| &self.entries[i].card;
         let (mut out, mut rest): (Vec<usize>, Vec<usize>) =
             by_age.into_iter().partition(|&i| match &card(i).kind {
-                CardKind::Permission(_) | CardKind::Choice(_) | CardKind::Menu(_) => true,
+                CardKind::Permission(_)
+                | CardKind::Choice(_)
+                | CardKind::Menu(_)
+                | CardKind::Login(_) => true,
                 CardKind::Question(q) => matches!(q.flag, FlagState::Flagged(_)),
                 _ => false,
             });

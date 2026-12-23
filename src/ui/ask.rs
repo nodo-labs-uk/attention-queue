@@ -9,6 +9,9 @@ use super::window::{self, Height};
 use crate::ask::{AskState, LineKind, SUMMARISE};
 use crate::theme::Theme;
 
+/// Rows of the box a question is typed in, its rule included.
+const INPUT_ROWS: u16 = 2;
+
 /// The questions and answers in a panel over the card, with the question
 /// being typed in a box along its bottom edge.
 pub fn render(frame: &mut Frame, area: Rect, ask: &AskState, t: &Theme) {
@@ -19,15 +22,15 @@ pub fn render(frame: &mut Frame, area: Rect, ask: &AskState, t: &Theme) {
     } else {
         &[("b", "/btw")]
     };
-    // A short window while the answers fit in one, as `T`'s do.
+    // A short window while the text fits in one with room for the box, so
+    // it stays the same size as a question is typed and sent.
     let short = window::place(area, Height::Short);
-    let text_rows = usize::from(short.height.saturating_sub(window::INSET.1));
-    let fits = ask.input.is_none()
-        && ask
-            .lines(usize::from(short.width.saturating_sub(window::INSET.0)))
-            .0
-            .len()
-            <= text_rows;
+    let text_rows = usize::from(short.height.saturating_sub(window::INSET.1 + INPUT_ROWS));
+    let fits = ask
+        .lines(usize::from(short.width.saturating_sub(window::INSET.0)))
+        .0
+        .len()
+        <= text_rows;
     let panel = if fits {
         short
     } else {
@@ -39,7 +42,7 @@ pub fn render(frame: &mut Frame, area: Rect, ask: &AskState, t: &Theme) {
     }
     // The question being typed takes the bottom rows, under a rule.
     let input_rows = if ask.input.is_some() {
-        2.min(inner.height)
+        INPUT_ROWS.min(inner.height)
     } else {
         0
     };
@@ -174,6 +177,32 @@ mod tests {
         }
         let rows = screen.lines().filter(|l| l.contains('│')).count();
         assert!(rows <= 12, "a short window, not a tall one:\n{screen}");
+    }
+
+    #[test]
+    fn the_window_keeps_its_size_when_a_question_is_sent() {
+        let mut a = app();
+        a.queue
+            .push(card(1, "/a", CardKind::Review(ReviewCard::default()), 0));
+        a.update(key('b'));
+        let rows = |a: &crate::app::App| {
+            let screen = render(a, 120, 40);
+            let at = |c| screen.lines().position(|l| l.contains(c));
+            (at('╭'), at('╰'))
+        };
+        let typing = rows(&a);
+        let Some(Overlay::Ask(ask)) = &mut a.overlay else {
+            panic!()
+        };
+        ask.input = None;
+        ask.entries = vec![Entry {
+            question: "why?".into(),
+            answer: Answer::Pending,
+            fallback: false,
+            btw: true,
+        }];
+        assert_eq!(rows(&a), typing);
+        assert_eq!(typing.1.unwrap() - typing.0.unwrap(), 11);
     }
 
     fn key(c: char) -> Msg {
