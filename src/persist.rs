@@ -206,7 +206,9 @@ impl App {
     /// checkout is in another mode now is dropped: no card would claim it.
     pub fn restore(&mut self, mut state: SavedState) {
         let mode = |k: &CardKey| self.config.mode_for(&Checkout(k.checkout.clone()));
-        state.drafts.retain(|d| mode(&d.card) == Mode::Review);
+        state
+            .drafts
+            .retain(|d| matches!(mode(&d.card), Mode::Review | Mode::Peer));
         state.quizzes.retain(|q| mode(&q.card) == Mode::Quiz);
         self.rounds = state.rounds.clone();
         self.open_sessions = state.sessions.clone();

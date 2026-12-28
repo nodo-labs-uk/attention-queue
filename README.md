@@ -117,7 +117,7 @@ When a card waits and you are elsewhere, a desktop notification shows its summar
 
 The [aq book](https://nodo-labs-uk.github.io/attention-queue/) covers the rest:
 
-- [Modes](https://nodo-labs-uk.github.io/attention-queue/modes.html): vibe, review, step and quiz.
+- [Modes](https://nodo-labs-uk.github.io/attention-queue/modes.html): vibe, review, step, quiz and peer, where a second model reviews the first.
 - [Cards](https://nodo-labs-uk.github.io/attention-queue/cards/index.html): each kind of card and its keys.
 - [Every key](https://nodo-labs-uk.github.io/attention-queue/keys.html), also on `F1` in aq.
 - [Codex, Antigravity and pi](https://nodo-labs-uk.github.io/attention-queue/agents.html): what works with each agent.

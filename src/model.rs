@@ -19,6 +19,8 @@ pub enum Mode {
     Review,
     Step,
     Quiz,
+    /// An agent of another provider reviews each finished turn.
+    Peer,
     /// Nothing is checked: the agent just codes.
     Vibe,
 }

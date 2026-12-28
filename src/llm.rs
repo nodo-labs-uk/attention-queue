@@ -20,10 +20,12 @@ pub const GIST_PROMPT: &str = include_str!("../prompts/gist.md");
 pub const PLAN_GIST_PROMPT: &str = include_str!("../prompts/plan-gist.md");
 pub const FLAG_PROMPT: &str = include_str!("../prompts/flag.md");
 pub const FLAG_QUESTION_PROMPT: &str = include_str!("../prompts/flag-question.md");
+pub const PEER_PROMPT: &str = include_str!("../prompts/peer.md");
 pub const QUIZ_SCHEMA: &str = include_str!("../schemas/quiz.json");
 pub const JUDGE_SCHEMA: &str = include_str!("../schemas/judge.json");
 pub const FLAG_SCHEMA: &str = include_str!("../schemas/flag.json");
 pub const FLAG_QUESTION_SCHEMA: &str = include_str!("../schemas/flag-question.json");
+pub const PEER_SCHEMA: &str = include_str!("../schemas/peer.json");
 pub const ITEMS_SCHEMA: &str = include_str!("../schemas/items.json");
 
 /// How long one `claude -p` call may take before it is killed.
@@ -32,11 +34,18 @@ pub const TIMEOUT: Duration = Duration::from_secs(180);
 /// How long a flag job may take: the card waits for it.
 pub const FLAG_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// How long a peer review may take: it reads the code around a whole turn's
+/// change, in the background.
+pub const PEER_TIMEOUT: Duration = Duration::from_secs(900);
+
 /// What a job is for, so its result finds its way back.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum JobKind {
     /// Write the questions for the quiz card.
     Quiz,
+    /// Review a session's change as `reviewer`, whichever agent answers
+    /// aq's other questions.
+    Peer { reviewer: AgentKind },
     /// Judge the free-text answer to question `question`.
     Judge { question: usize },
     /// `W` or `T`, number `index` of the ask overlay, on the small model.
@@ -76,7 +85,7 @@ impl JobKind {
             | JobKind::FlagQuestion { session_id }
             | JobKind::Items { session_id }
             | JobKind::CardAsk { session_id, .. } => session_id.as_deref(),
-            JobKind::Quiz | JobKind::Judge { .. } => None,
+            JobKind::Quiz | JobKind::Peer { .. } | JobKind::Judge { .. } => None,
         }
     }
 
@@ -116,6 +125,7 @@ impl LlmJob {
     pub fn schema(&self) -> Option<&'static str> {
         match self.kind {
             JobKind::Quiz => Some(QUIZ_SCHEMA),
+            JobKind::Peer { .. } => Some(PEER_SCHEMA),
             JobKind::Judge { .. } => Some(JUDGE_SCHEMA),
             JobKind::Flag { .. } => Some(FLAG_SCHEMA),
             JobKind::FlagQuestion { .. } => Some(FLAG_QUESTION_SCHEMA),
@@ -149,6 +159,7 @@ impl LlmJob {
             JobKind::Flag { .. } | JobKind::FlagQuestion { .. } | JobKind::Items { .. } => {
                 FLAG_TIMEOUT
             }
+            JobKind::Peer { .. } => PEER_TIMEOUT,
             _ => TIMEOUT,
         }
     }
@@ -262,7 +273,11 @@ impl Llm for AgentCli {
 
     fn run(&self, job: &LlmJob) -> Result<String> {
         let job = self.with_history(job);
-        match self.engine {
+        let engine = match job.kind {
+            JobKind::Peer { reviewer } => reviewer,
+            _ => self.engine,
+        };
+        match engine {
             AgentKind::Codex => self.codex(&job),
             AgentKind::Claude | AgentKind::Antigravity | AgentKind::Pi => ClaudeCli {
                 children: self.children.clone(),

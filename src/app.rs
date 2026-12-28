@@ -237,6 +237,20 @@ pub enum Msg {
         card: u64,
         error: String,
     },
+    /// The change a `ReadPeerChange` effect asked for.
+    PeerChange {
+        id: u64,
+        checkout: Checkout,
+        result: Result<crate::peer::PeerChange, String>,
+    },
+    /// The answer to a `PeerReview` effect, and whether the files have
+    /// changed since the reviewer's copy was made.
+    PeerReviewed {
+        id: u64,
+        checkout: Checkout,
+        result: Result<String, String>,
+        moved: bool,
+    },
     /// The diff a `ComputeQuiz` effect asked for.
     QuizDiff {
         checkout: Checkout,
@@ -358,6 +372,10 @@ pub enum Effect {
         agent: AgentId,
         from_tree: Option<String>,
     },
+    /// Read what a peer-mode checkout's finished turn changed.
+    ReadPeerChange(crate::peer::PeerRequest),
+    /// Have another agent review a change, in a copy of it.
+    PeerReview(crate::peer::PeerJob),
     /// Read the code around a quiz question's `code_ref`.
     ReadCode(CodeRequest),
     /// Snapshot a step-mode checkout's working tree, and diff it from the
@@ -685,6 +703,8 @@ pub struct App {
     pub quit: bool,
     /// Last sent review round per checkout root.
     pub rounds: BTreeMap<PathBuf, LastRound>,
+    /// The peer review under way per checkout root.
+    pub peers: BTreeMap<PathBuf, crate::peer::Peer>,
     /// Review cards whose message is on its way, with the status to show once it lands.
     pub(crate) sending: BTreeMap<u64, String>,
     /// Messages of cards in `sending` held until their agent is at its
@@ -917,6 +937,7 @@ impl App {
             starts,
             quit: false,
             rounds: BTreeMap::new(),
+            peers: BTreeMap::new(),
             sending: BTreeMap::new(),
             held: BTreeMap::new(),
             pending_trust: VecDeque::new(),
@@ -1085,7 +1106,7 @@ impl App {
 
     /// Notes that you sent `agent` a message, for Tab. Only the latest few
     /// are kept.
-    fn note_messaged(&mut self, agent: &AgentId) {
+    pub(crate) fn note_messaged(&mut self, agent: &AgentId) {
         self.messaged.retain(|a| a != agent);
         self.messaged.insert(0, agent.clone());
         self.messaged.truncate(10);
@@ -1979,6 +2000,7 @@ impl App {
         let mut effects = self.handle(msg);
         effects.extend(logged);
         effects.extend(self.release_held());
+        effects.extend(self.release_peers());
         // A trust question waits for any box open when it came to close.
         if self.overlay.is_none() && !self.pending_trust.is_empty() {
             self.overlay = Some(Overlay::Trust);
@@ -2288,6 +2310,17 @@ impl App {
                 Vec::new()
             }
             Msg::Llm(ev) => self.on_llm(ev),
+            Msg::PeerChange {
+                id,
+                checkout,
+                result,
+            } => self.on_peer_change(id, checkout, result),
+            Msg::PeerReviewed {
+                id,
+                checkout,
+                result,
+                moved,
+            } => self.on_peer_reviewed(id, checkout, result, moved),
             Msg::QuizDiff {
                 checkout,
                 agent,
@@ -2984,10 +3017,12 @@ impl App {
         let mode = match self.config.mode_for(&checkout) {
             Mode::Review => Mode::Step,
             Mode::Step => Mode::Quiz,
-            Mode::Quiz => Mode::Vibe,
+            Mode::Quiz => Mode::Peer,
+            Mode::Peer => Mode::Vibe,
             Mode::Vibe => Mode::Review,
         };
         self.config.set_mode(&checkout, mode);
+        self.leave_peer_mode(&checkout);
         // A save from the old mode would never be claimed.
         self.unclaimed.forget(&checkout.0);
         self.set_status(format!("{}: {}", project_name(&checkout), mode_label(mode)));
@@ -3221,11 +3256,12 @@ impl App {
                 from_tree,
             }],
             Mode::Step => self.on_step_turn_end(checkout, agent),
+            Mode::Peer => self.on_peer_turn_end(checkout, agent),
             Mode::Vibe => Vec::new(),
         }
     }
 
-    fn on_review_computed(
+    pub(crate) fn on_review_computed(
         &mut self,
         req: ReviewRequest,
         from_tree: String,
@@ -3542,7 +3578,7 @@ impl App {
     /// whole message. An empty input box on screen is enough, even while
     /// Claude reports busy with a background job; text left typed in the box
     /// is never pasted onto. Unread, Claude's own idle is the test.
-    fn at_prompt(&self, id: &AgentId) -> bool {
+    pub(crate) fn at_prompt(&self, id: &AgentId) -> bool {
         let menu_open = self
             .queue
             .iter()
@@ -3611,6 +3647,9 @@ impl App {
     }
 
     fn on_send_result(&mut self, card: u64, error: Option<String>) -> Vec<Effect> {
+        if let Some(effects) = self.on_peer_sent(card, error.as_deref()) {
+            return effects;
+        }
         let Some(done) = self.sending.remove(&card) else {
             return Vec::new();
         };
@@ -3749,6 +3788,7 @@ pub fn mode_label(mode: Mode) -> &'static str {
         Mode::Review => "review board",
         Mode::Step => "step by step",
         Mode::Quiz => "quiz",
+        Mode::Peer => "peer: a second model reviews",
         Mode::Vibe => "vibe: nothing checked",
     }
 }
@@ -3941,6 +3981,8 @@ pub(crate) mod tests {
         assert_eq!(a.config.mode_for(&ck), Mode::Step);
         a.update(key('M'));
         assert_eq!(a.config.mode_for(&ck), Mode::Quiz);
+        a.update(key('M'));
+        assert_eq!(a.config.mode_for(&ck), Mode::Peer);
         a.update(key('M'));
         assert_eq!(a.config.mode_for(&ck), Mode::Vibe);
         a.update(key('M'));

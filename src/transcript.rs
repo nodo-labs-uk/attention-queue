@@ -132,6 +132,12 @@ pub fn conversation(transcript: &Path) -> std::io::Result<Vec<Said>> {
     Ok(out)
 }
 
+/// The provider and the model of the last reply in a pi session, which can
+/// be anyone's.
+pub fn pi_model(transcript: &Path) -> Option<(String, String)> {
+    crate::agents::pi::last_model(&tail(transcript).ok()?)
+}
+
 /// A line Claude Code writes for itself: notes, a subagent's turns, and a
 /// compaction's summary, which is written as a prompt but nobody typed it.
 fn hidden(v: &Value) -> bool {

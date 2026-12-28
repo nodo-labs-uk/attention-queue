@@ -347,6 +347,25 @@ pub fn diff_trees(c: &Checkout, from: &str, to: &str) -> Result<Vec<FileDiff>> {
     Ok(parse_unified(&out.stdout))
 }
 
+/// Writes the files of `tree` into `dir`, with nothing linking them back to
+/// the checkout.
+pub fn copy_tree(c: &Checkout, tree: &str, dir: &Path) -> Result<()> {
+    let tmp = tempfile::tempdir().context("creating temp dir")?;
+    let index = tmp.path().join("index");
+    let mut read = git_cmd(c)?;
+    read.args(["read-tree", tree]).env("GIT_INDEX_FILE", &index);
+    run_ok(read)?;
+    let mut prefix = OsString::from("--prefix=");
+    prefix.push(dir);
+    prefix.push("/");
+    let mut out = git_cmd(c)?;
+    out.args(["checkout-index", "--all", "--quiet"])
+        .arg(prefix)
+        .env("GIT_INDEX_FILE", &index);
+    run_ok(out)?;
+    Ok(())
+}
+
 /// File contents at `tree`, or `None` if the path does not exist there.
 /// Any other git failure (bad tree id, corrupt object) is an error.
 pub fn file_at(c: &Checkout, tree: &str, path: &Path) -> Result<Option<String>> {

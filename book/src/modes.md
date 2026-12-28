@@ -2,7 +2,7 @@
 
 Each project (git checkout) has one mode. `M` on a card from that project, or on its tab in the sessions view, moves it to the next mode:
 
-review → step by step → quiz → vibe → review
+review → step by step → quiz → peer → vibe → review
 
 A project starts in vibe mode. To start every project in another mode, set `default_mode` in [`config.toml`](configuration.md), such as `default_mode = "review"`.
 
@@ -13,6 +13,7 @@ The tab shows the mode when it is not the default. A new mode applies from the s
 | Review | When a session finishes a turn, its diff becomes a [review card](cards/review.md). |
 | Step by step | Each edit waits for you before it is applied, as a [step card](cards/step.md). A shell command that changed files becomes a [shell change card](cards/shell-change.md). |
 | Quiz | When a session finishes, you explain pieces of its diff in your own words on a [quiz card](cards/quiz.md). |
+| Peer | An agent from another provider reviews each finished turn and sends its comments back to the session. You see the change once it is approved, or when they cannot agree. |
 | Vibe (the default) | Nothing is checked. A finished turn makes no card unless it asks you something. |
 
 Outside vibe mode, a finished turn that asks nothing also makes a [your move card](cards/question.md), so each session that stopped gets its next step from the queue.
@@ -24,8 +25,31 @@ In every mode, permission prompts, questions, option menus, messages between ses
 - **Review** suits most work: the session codes a whole turn, and you read the change and comment once.
 - **Step by step** suits code where every change matters, such as a payments service. Each edit waits for a yes.
 - **Quiz** checks that you understand a change before you build on it.
+- **Peer** suits work you want checked before you look at it.
 - **Vibe** suits throwaway scripts and experiments.
 
 Step mode needs the aq hooks. Restart a session started before the hooks were added.
+
+## Peer mode
+
+A second model reviews what the first one wrote. The two always come from different providers: Codex reviews Claude, and Claude reviews Codex, Antigravity or pi. With pi, aq goes by who made the model it runs.
+
+1. The session finishes a turn. If it asked you something, you answer first and the review waits for the next turn.
+2. aq copies the files as they are and starts the reviewer in that copy. The session's tab shows `Codex reviewing`.
+3. The reviewer approves, or its comments go straight to the session, which fixes each one or says why it disagrees.
+4. The reviewer checks what changed since.
+
+It ends in one of two cards:
+
+- **Approved:** a [your move card](cards/question.md) with the reviewer's summary above the session's last message.
+- **Still not agreed** after two rounds of comments: a [review card](cards/review.md) with the open comments on their lines. Delete the ones you disagree with, and `s` sends the rest.
+
+Only the session changes files. The reviewer cannot write, and runs one at a time with the session: comments wait until the session is at its prompt, and if the files change during a review, that review is dropped and starts again on the new files.
+
+`F4` sets the reviewer and the number of rounds. The reviewer needs `claude` or `codex` installed and logged in, and uses the model that program is set to. If there is no agent from another provider, or the review fails, you get a review card that says why.
+
+Your code goes to the reviewer's provider as well as the session's. Each finished turn that changes files costs at least one review on that provider's plan. The reviewer reads code; it does not run tests.
+
+## Leaving vibe mode
 
 The only way back from vibe mode is `M` on the project's tab in the sessions view, because vibe mode makes no cards to press `M` on.

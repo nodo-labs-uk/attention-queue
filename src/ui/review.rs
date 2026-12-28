@@ -33,6 +33,9 @@ pub fn render(
         head.insert(0, pr_line(&pr.info, t));
     }
     head.push(stats(rc, t));
+    if let Some(note) = &rc.note {
+        head.push(Line::styled(visible_code(note), Style::new().fg(t.hi)));
+    }
     // A blank row sets the summary apart from the diff.
     head.push(Line::raw(""));
     let [head_area, body] =

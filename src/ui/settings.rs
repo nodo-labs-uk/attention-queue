@@ -52,6 +52,14 @@ pub fn render(frame: &mut Frame, area: Rect, app: &App, view: &SettingsView, t: 
             "aq notify <host>, run on your desktop, shows them from a server.",
             Style::new().fg(t.dim),
         ),
+        (None, Setting::PeerReviewer) => Line::styled(
+            "Reviews in peer mode (M), and is never of the session's own provider.",
+            Style::new().fg(t.dim),
+        ),
+        (None, Setting::PeerRounds) => Line::styled(
+            "How often its comments go back before what is left comes to you.",
+            Style::new().fg(t.dim),
+        ),
         _ => Line::styled(
             "Saved to config.toml as you choose.",
             Style::new().fg(t.dim),

@@ -167,6 +167,19 @@ pub fn conversation(text: &str) -> Vec<Said> {
     out
 }
 
+/// The provider and the model of the last reply in `text`, the lines of its
+/// session file.
+pub fn last_model(text: &str) -> Option<(String, String)> {
+    text.lines()
+        .rev()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .find_map(|v| {
+            let m = message(&v, "assistant")?;
+            let field = |k: &str| m[k].as_str().unwrap_or_default().to_string();
+            Some((field("provider"), field("model")))
+        })
+}
+
 /// The last thing the agent said in `text`, the lines of its session file.
 pub fn last_said(text: &str) -> Option<String> {
     text.lines()
