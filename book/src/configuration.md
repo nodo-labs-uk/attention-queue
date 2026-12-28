@@ -19,6 +19,7 @@ You rarely need to edit these by hand: aq writes them as you use it.
 | `tutorial_done` | whether the tour has been finished or skipped | the tour |
 | `workspaces` | saved workspaces: a root folder and its repos | `O` |
 | `agent` | `"claude"`, `"codex"` or `"pi"`: the agent that new sessions start and whose models write aq's [summaries](agents.md#summaries-without-claude) (with pi, summaries come from Claude Code or Codex). Unset, it is Claude Code if installed, else Codex, else pi | `F4` |
+| `notifications` | whether a card that waits while you are away shows a [desktop notification](notifications.md); on unless set | `F4` |
 | `activity_log` | whether aq writes the [activity log](#activity-log-localstateaqactivityjsonl) for timesheets. Off unless you set it | `F4` |
 | `activity_log_days` | how many days the activity log keeps a line; 7 unless set | `F4` |
 | `merge_method` | `"rebase"`, `"merge"` or `"squash"`: how aq merges a PR you approve with no comments; rebase unless set | `F4` |
@@ -91,4 +92,4 @@ aq keeps a line for 7 days, or for the number of days in `activity_log_days`. Wh
 
 ## Socket
 
-The hooks reach aq over a Unix socket: `$XDG_RUNTIME_DIR/aq.sock`, or `/tmp/aq-$UID/aq.sock`. `AQ_SOCKET` overrides it. The socket's folder must be private to you; aq refuses to start if other users can open it.
+The hooks and `aq notify` reach aq over a Unix socket: `$XDG_RUNTIME_DIR/aq.sock`, or `/tmp/aq-$UID/aq.sock`. `AQ_SOCKET` overrides it. The socket's folder must be private to you; aq refuses to start if other users can open it.

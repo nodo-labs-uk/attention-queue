@@ -113,7 +113,7 @@ impl Item {
     }
 
     /// The answer that choice `n` gives.
-    fn answer_for(&self, n: usize) -> Option<String> {
+    pub(crate) fn answer_for(&self, n: usize) -> Option<String> {
         if self.options.is_empty() {
             let (yes, no) = self.kind.yes_no();
             let both = if self.kind == ItemKind::Question {

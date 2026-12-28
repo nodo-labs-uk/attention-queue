@@ -109,6 +109,10 @@ With nothing waiting, watch every session live. Message one, switch its model, a
 
 Merges, pushes to main, force pushes and posted comments wait for your yes in every mode.
 
+### Answer from a notification
+
+When a card waits and you are elsewhere, a desktop notification shows its summary with buttons to answer it. If aq runs on a server, run `aq notify <host>` on your Linux desktop: it works over ssh, with no other service. `F4` turns notifications off.
+
 ## Documentation
 
 The [aq book](https://nodo-labs-uk.github.io/attention-queue/) covers the rest:
@@ -117,6 +121,7 @@ The [aq book](https://nodo-labs-uk.github.io/attention-queue/) covers the rest:
 - [Cards](https://nodo-labs-uk.github.io/attention-queue/cards/index.html): each kind of card and its keys.
 - [Every key](https://nodo-labs-uk.github.io/attention-queue/keys.html), also on `F1` in aq.
 - [Codex, Antigravity and pi](https://nodo-labs-uk.github.io/attention-queue/agents.html): what works with each agent.
+- [Desktop notifications](https://nodo-labs-uk.github.io/attention-queue/notifications.html), from this computer or a server.
 - [Files and configuration](https://nodo-labs-uk.github.io/attention-queue/configuration.html), including the optional activity log for timesheets.
 - [Compared with other tools](https://nodo-labs-uk.github.io/attention-queue/comparison.html): Claude Squad, Conductor, Vibe Kanban and tuicr.
 

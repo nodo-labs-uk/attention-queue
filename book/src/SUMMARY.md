@@ -25,6 +25,7 @@
 - [Sessions view](sessions.md)
 - [New sessions and workspaces](new-sessions.md)
 - [Side questions, shell and fast reading](tools.md)
+- [Desktop notifications](notifications.md)
 - [Codex, Antigravity and pi](agents.md)
 
 # Reference

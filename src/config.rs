@@ -29,6 +29,9 @@ pub struct Config {
     /// Unset, it is Claude Code if installed, else Codex.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent: Option<AgentKind>,
+    /// Show a desktop notification for a card that waits while you are away
+    /// from aq.
+    pub notifications: bool,
     /// Write `activity.jsonl` for timesheets. Off unless set by hand.
     pub activity_log: bool,
     /// How many days the activity log keeps a line.
@@ -115,6 +118,7 @@ impl Default for Config {
             read_wpm: 350,
             workspaces: BTreeMap::new(),
             agent: None,
+            notifications: true,
             activity_log: false,
             activity_log_days: 7,
             merge_method: MergeMethod::Rebase,

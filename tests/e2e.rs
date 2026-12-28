@@ -210,6 +210,11 @@ impl World {
             &env("XDG_STATE_HOME", &state),
             "-e",
             &env("XDG_RUNTIME_DIR", &run),
+            // No notifications on the desktop the tests run on.
+            "-e",
+            "DISPLAY=",
+            "-e",
+            "WAYLAND_DISPLAY=",
             AQ,
         ]);
         let world = World {
@@ -351,6 +356,61 @@ fn e2e_step_reject_reason_reaches_hook() {
         }})
     );
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "one\ntwo\n");
+}
+
+#[test]
+fn e2e_a_notice_is_piped_out_and_its_answer_reaches_the_hook() {
+    use std::io::BufRead;
+    let w = World::start(false);
+    let input = json!({
+        "session_id": "fake",
+        "transcript_path": w.root.path().join("none.jsonl"),
+        "cwd": w.repo,
+        "hook_event_name": "PreToolUse",
+        "tool_name": "AskUserQuestion",
+        "tool_input": {"questions": [{
+            "question": "Which colour?",
+            "header": "Colour",
+            "multiSelect": false,
+            "options": [
+                {"label": "Red", "description": ""},
+                {"label": "Blue", "description": ""},
+            ],
+        }]},
+        "tool_use_id": "toolu_e2e",
+    });
+    let done = hook(&w.socket, "pre-tool", &input);
+    let mut pipe = Command::new(AQ)
+        .args(["notify", "--pipe"])
+        .env("AQ_SOCKET", &w.socket)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = pipe.stdin.take().unwrap();
+    let lines = std::io::BufReader::new(pipe.stdout.take().unwrap()).lines();
+    let mut lines = lines.map(|l| serde_json::from_str::<Value>(&l.unwrap()).unwrap());
+    assert_eq!(lines.next().unwrap(), json!({"kind": "NoDecision"}));
+    let notice = lines
+        .find_map(|l| l["list"].get(0).cloned())
+        .expect("a notice");
+    assert_eq!(notice["body"], "Which colour?");
+    assert_eq!(notice["buttons"], json!(["Red", "Blue"]));
+    let answer = json!({"kind": "Answer", "id": notice["id"], "answer": {"Button": 1}});
+    writeln!(stdin, "{answer}").unwrap();
+    let out = done.join().unwrap();
+    let reply: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        reply["hookSpecificOutput"]["updatedInput"]["answers"],
+        json!({"Which colour?": "Blue"})
+    );
+    // The card went, and its notice with it.
+    lines
+        .find(|l| l["kind"] == "Notices" && l["list"] == json!([]))
+        .expect("an empty list");
+    // It ends once nobody writes to it.
+    drop(stdin);
+    assert!(pipe.wait().unwrap().success());
 }
 
 #[test]

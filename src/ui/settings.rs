@@ -48,6 +48,10 @@ pub fn render(frame: &mut Frame, area: Rect, app: &App, view: &SettingsView, t: 
         (None, Setting::Agent) => {
             Line::styled("Changes when aq starts again.", Style::new().fg(t.dim))
         }
+        (None, Setting::Notifications) => Line::styled(
+            "aq notify <host>, run on your desktop, shows them from a server.",
+            Style::new().fg(t.dim),
+        ),
         _ => Line::styled(
             "Saved to config.toml as you choose.",
             Style::new().fg(t.dim),

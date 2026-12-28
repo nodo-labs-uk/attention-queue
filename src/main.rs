@@ -47,6 +47,17 @@ enum Command {
         #[arg(trailing_var_arg = true)]
         message: Vec<String>,
     },
+    /// Show a desktop notification here for each card that waits in the aq
+    /// on another computer, and answer it from there. An aq on a desktop
+    /// does this for itself
+    Notify {
+        /// The computer aq runs on, as you give it to ssh; this one if left out
+        host: Option<String>,
+        /// Give this computer's cards on stdout, for the `aq notify` that
+        /// started this
+        #[arg(long, hide = true, conflicts_with = "host")]
+        pipe: bool,
+    },
 }
 
 fn main() -> anyhow::Result<()> {
@@ -91,6 +102,13 @@ fn main() -> anyhow::Result<()> {
                 println!("{}", out.join("\n"));
             }
             Ok(())
+        }
+        Some(Command::Notify { pipe: true, .. }) => aq::tray::pipe(),
+        Some(Command::Notify { host, .. }) => {
+            let stop = async {
+                let _ = tokio::signal::ctrl_c().await;
+            };
+            tokio::runtime::Runtime::new()?.block_on(aq::tray::run(host, false, stop))
         }
         Some(Command::Tell { to, message }) => {
             let pane = aq::hook::tmux_pane();

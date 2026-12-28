@@ -220,6 +220,9 @@ class World:
             "XDG_CONFIG_HOME": base / "config",
             "XDG_STATE_HOME": base / "state",
             "XDG_RUNTIME_DIR": base / "run",
+            # No notifications on the desktop this runs on.
+            "DISPLAY": "",
+            "WAYLAND_DISPLAY": "",
             "PATH": f"{bin_dir}:{os.environ['PATH']}",
             # Transcripts and the `!` shell's startup files come from here.
             "HOME": base,
@@ -1223,7 +1226,7 @@ def scene_settings():
         w.keys("l", gap=1.5, does="next")
         w.keys("l", gap=1.5, does="next")
         w.keys("h", "h", gap=1.2, does="back")
-        for _ in range(7):
+        for _ in range(8):
             w.keys("j", gap=0.5, does="down")
         w.see("Merge PRs by")
         w.say("Or how aq merges pull requests.", 1.2)

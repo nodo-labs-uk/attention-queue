@@ -204,6 +204,22 @@ impl App {
         })
     }
 
+    /// Sends the message of tell card `id` to its session.
+    pub(crate) fn send_tell(&mut self, id: u64) -> Option<Vec<Effect>> {
+        let card = self.queue.remove(id)?;
+        let CardKind::Tell(tc) = card.kind else {
+            return None;
+        };
+        Some(self.send_prompt(card.agent, framed(&tc.from_name, &tc.message.text)))
+    }
+
+    /// Drops the message of tell card `id`.
+    pub(crate) fn drop_tell(&mut self, id: u64) {
+        if let Some(CardKind::Tell(tc)) = self.queue.remove(id).map(|c| c.kind) {
+            self.set_status(format!("Dropped the message from {}", tc.from_name));
+        }
+    }
+
     /// y sends the message, e opens it to edit before sending, n drops it.
     pub(crate) fn on_tell_key(&mut self, key: KeyEvent) -> Vec<Effect> {
         let Some(Card {
@@ -223,10 +239,7 @@ impl App {
             return Vec::new();
         }
         match key.code {
-            KeyCode::Char('y') if !ctrl => {
-                self.queue.remove(id);
-                self.send_prompt(agent, framed(&tc.from_name, &tc.message.text))
-            }
+            KeyCode::Char('y') if !ctrl => self.send_tell(id).unwrap_or_default(),
             KeyCode::Char('e') if !ctrl => {
                 self.queue.remove(id);
                 self.overlay = Some(Overlay::Prompt(PromptDraft {
@@ -238,8 +251,7 @@ impl App {
                 Vec::new()
             }
             KeyCode::Char('n' | 'x') if !ctrl => {
-                self.queue.remove(id);
-                self.set_status(format!("Dropped the message from {}", tc.from_name));
+                self.drop_tell(id);
                 Vec::new()
             }
             KeyCode::Char('r') if !ctrl => {

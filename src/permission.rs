@@ -838,7 +838,7 @@ impl App {
         )
     }
 
-    fn decide_permission(&mut self, id: u64, decision: HookReply) -> Vec<Effect> {
+    pub(crate) fn decide_permission(&mut self, id: u64, decision: HookReply) -> Vec<Effect> {
         let Some(Card {
             kind: CardKind::Permission(pc),
             agent,

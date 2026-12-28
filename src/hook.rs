@@ -296,6 +296,20 @@ fn connect(socket: &Path, wait: Duration) -> Connect {
     }
 }
 
+/// Asks aq at `socket` for its notices, waiting until their ids are not
+/// `have`. `None` when aq is not running or stopped meanwhile.
+pub fn notices(socket: &Path, have: Vec<String>) -> Option<Vec<crate::notify::Notice>> {
+    let Connect::Connected(stream) = connect(socket, TELL_WAIT) else {
+        return None;
+    };
+    // The wait is as long as nothing changes.
+    let end = Instant::now() + Duration::from_secs(365 * 24 * 60 * 60);
+    match exchange(stream, &HookRequest::Notices { have }, end)? {
+        HookReply::Notices { list } => Some(list),
+        _ => None,
+    }
+}
+
 /// Sends the request and waits for one reply line until `end`. `None` means
 /// no answer: the deadline passed, the connection closed, or the reply was
 /// unreadable.
@@ -443,7 +457,7 @@ fn output(
         // Shell-change cards come after the fact; the hook only reports.
         (HookEvent::PostTool, _) => return None,
         // Only `aq tell` is answered with a note.
-        (_, Some(HookReply::Note { .. })) => return None,
+        (_, Some(HookReply::Note { .. } | HookReply::Notices { .. })) => return None,
     };
     Some(json!({ "hookSpecificOutput": specific }).to_string())
 }
