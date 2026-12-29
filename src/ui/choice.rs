@@ -180,11 +180,7 @@ fn question_lines(
         lines.push(Line::styled(row, bold));
     }
     if q.multi {
-        for row in wrap(
-            "Tick as many as apply with Space or a number, then Enter.",
-            width,
-            "",
-        ) {
+        for row in wrap(crate::choice::TICK_HINT, width, "") {
             lines.push(Line::styled(row, dim));
         }
     }

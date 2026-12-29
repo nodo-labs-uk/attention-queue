@@ -147,7 +147,7 @@ pub fn markdown_rows(text: &str, width: usize) -> Vec<Row> {
 
 /// The cells of a Markdown table line, one that starts and ends with `|`.
 /// A `|` inside backticks or after a backslash stays in its cell.
-fn table_line(line: &str) -> Option<Vec<String>> {
+pub(crate) fn table_line(line: &str) -> Option<Vec<String>> {
     let line = line.trim();
     let inner = line.strip_prefix('|')?.strip_suffix('|')?;
     let mut cells = vec![String::new()];
@@ -169,7 +169,7 @@ fn table_line(line: &str) -> Option<Vec<String>> {
 }
 
 /// Whether a table line is the rule under the header, such as `|---|:-:|`.
-fn is_table_rule(cells: &[String]) -> bool {
+pub(crate) fn is_table_rule(cells: &[String]) -> bool {
     cells
         .iter()
         .all(|c| !c.is_empty() && c.chars().all(|ch| matches!(ch, '-' | ':')))
@@ -274,7 +274,7 @@ fn table_rows(lines: &[Vec<String>], width: usize, rows: &mut Vec<Row>) {
 /// A line's Markdown shape: its indent, the mark drawn in front (a bullet
 /// or a quote bar), the text after the line's own marks, and how that text
 /// is drawn. `None` for a rule.
-fn shape(line: &str) -> Option<(usize, &'static str, &str, Kind)> {
+pub(crate) fn shape(line: &str) -> Option<(usize, &'static str, &str, Kind)> {
     let trimmed = line.trim_start();
     let indent = line.len() - trimmed.len();
     let hashes = trimmed.chars().take_while(|&c| c == '#').count();
@@ -320,7 +320,7 @@ pub fn markdown_line(line: &str, in_code: bool) -> Row {
 
 /// `text` with its inline marks read: `**bold**` and `` `code` ``, each
 /// only when it is closed on the same line.
-fn inline(text: &str, base: Kind) -> Vec<(Kind, char)> {
+pub(crate) fn inline(text: &str, base: Kind) -> Vec<(Kind, char)> {
     let chars: Vec<char> = text.chars().collect();
     let closes = |from: usize, mark: &[char]| chars[from..].windows(mark.len()).any(|w| w == mark);
     let mut out = Vec::new();

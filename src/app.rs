@@ -1629,6 +1629,38 @@ impl App {
             .map(|(_, said)| said)
     }
 
+    /// Where text selected on screen comes from: the messages of the card,
+    /// or with no card the id of the picked session. Nothing for a screen
+    /// that shows no message, such as a diff.
+    pub(crate) fn selected_from(&self) -> (Vec<Said>, Option<String>) {
+        if self.overlay.is_some() {
+            return (Vec::new(), None);
+        }
+        let Some(card) = self.queue.current() else {
+            return (
+                Vec::new(),
+                self.picked_agent().map(|a| a.session_id.clone()),
+            );
+        };
+        let messages = match &card.kind {
+            CardKind::Question(qc) => {
+                let mut texts = vec![qc.text.clone()];
+                if let crate::items::Items::Ready(list) = &qc.items {
+                    for item in &list.items {
+                        texts.extend([item.text.clone(), item.why.clone()]);
+                        texts.extend(item.options.iter().cloned());
+                    }
+                }
+                texts
+            }
+            CardKind::Tell(tc) => vec![tc.message.text.clone()],
+            // Drawn as it came, its Markdown not read.
+            CardKind::Choice(cc) => return (vec![Said::User(cc.shown_text())], None),
+            _ => Vec::new(),
+        };
+        (messages.into_iter().map(Said::Claude).collect(), None)
+    }
+
     /// `c` on a card: copies its links and code, and lists them to choose from.
     fn copy_from_card(&mut self) -> Vec<Effect> {
         let Some(card) = self.queue.current() else {
@@ -5603,6 +5635,28 @@ pub(crate) mod tests {
             builtin_themes(),
         );
         assert_eq!(a.update(key('E')), vec![Effect::QuickSession]);
+    }
+
+    #[test]
+    fn a_selection_is_looked_up_in_the_card_or_else_the_picked_session() {
+        let mut a = App::new(Config::default(), builtin_themes());
+        a.agents = vec![agent("%1", 1, "api", "/w/api", true)];
+        assert_eq!(a.selected_from(), (vec![], Some("s1".into())));
+        let question = CardKind::Question(crate::question::QuestionCard {
+            text: "Ship it?".into(),
+            scroll: 0,
+            flag: Default::default(),
+            items: Default::default(),
+        });
+        a.queue
+            .push(crate::queue::tests::card(1, "/w/api", question, 0));
+        assert_eq!(
+            a.selected_from(),
+            (vec![Said::Claude("Ship it?".into())], None)
+        );
+        // A window over the card shows its own text.
+        a.overlay = Some(Overlay::Help { scroll: 0 });
+        assert_eq!(a.selected_from(), (vec![], None));
     }
 
     #[test]

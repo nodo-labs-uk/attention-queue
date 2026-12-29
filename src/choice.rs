@@ -18,6 +18,9 @@ use crate::ui::input::{InputEvent, TextInput};
 /// The tool whose input is a menu of questions.
 pub const TOOL: &str = "AskUserQuestion";
 
+/// Shown under a question that takes several options.
+pub const TICK_HINT: &str = "Tick as many as apply with Space or a number, then Enter.";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Choice {
     pub label: String,
@@ -59,6 +62,31 @@ impl ChoiceCard {
     /// Whether the question on screen takes several options.
     pub fn multi(&self) -> bool {
         self.current().is_some_and(|q| q.multi)
+    }
+
+    /// The question on screen and its options as the card shows them, but
+    /// not wrapped.
+    pub fn shown_text(&self) -> String {
+        let Some(q) = self.current() else {
+            return String::new();
+        };
+        let mut lines = vec![q.question.clone()];
+        if q.multi {
+            lines.push(TICK_HINT.to_string());
+        }
+        lines.push(String::new());
+        for (i, o) in q.options.iter().enumerate() {
+            let tick = match (q.multi, self.ticked.contains(&i)) {
+                (false, _) => "",
+                (true, true) => "[x] ",
+                (true, false) => "[ ] ",
+            };
+            lines.push(format!("{}  {tick}{}", i + 1, o.label));
+            if !o.description.is_empty() {
+                lines.push(o.description.clone());
+            }
+        }
+        lines.join("\n")
     }
 }
 
