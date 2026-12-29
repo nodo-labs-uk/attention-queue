@@ -258,10 +258,11 @@ pub enum Msg {
         result: Result<String, String>,
         moved: bool,
     },
-    /// Whether the files of review card `card` have changed since its diff
-    /// was made, or why that could not be told.
+    /// Whether the files of review card `card` are no longer `tree`, the
+    /// ones it showed, or why that could not be told.
     ApprovalChecked {
         card: u64,
+        tree: String,
         moved: Result<bool, String>,
     },
     /// The diff a `ComputeQuiz` effect asked for.
@@ -2360,7 +2361,9 @@ impl App {
                 result,
                 moved,
             } => self.on_peer_reviewed(id, checkout, result, moved),
-            Msg::ApprovalChecked { card, moved } => self.on_approval_checked(card, moved),
+            Msg::ApprovalChecked { card, tree, moved } => {
+                self.on_approval_checked(card, tree, moved)
+            }
             Msg::QuizDiff {
                 checkout,
                 agent,
@@ -3501,11 +3504,20 @@ impl App {
     }
 
     /// The answer to `CheckApproval`: the approval goes ahead, or the card
-    /// shows the files as they are now and `a` is asked for again.
-    fn on_approval_checked(&mut self, id: u64, moved: Result<bool, String>) -> Vec<Effect> {
-        let Some((_, tree)) = self.checking_approval.take_if(|(card, _)| *card == id) else {
+    /// shows the files as they are now and `a` is asked for again. The
+    /// answer to an older check of the same card is dropped.
+    fn on_approval_checked(
+        &mut self,
+        id: u64,
+        tree: String,
+        moved: Result<bool, String>,
+    ) -> Vec<Effect> {
+        let asked = (id, tree);
+        if self.checking_approval.as_ref() != Some(&asked) {
             return Vec::new();
-        };
+        }
+        self.checking_approval = None;
+        let (_, tree) = asked;
         let on_card = self.overlay.is_none() && self.queue.current().is_some_and(|c| c.id == id);
         if !on_card {
             self.set_status("Not approved: you moved on before the files were checked");
@@ -4480,9 +4492,9 @@ pub(crate) mod tests {
     pub(crate) fn press_a(a: &mut App) -> Vec<Effect> {
         let effects = a.update(key('a'));
         match effects.as_slice() {
-            [Effect::CheckApproval { card, .. }] => {
-                let (card, moved) = (*card, Ok(false));
-                a.update(Msg::ApprovalChecked { card, moved })
+            [Effect::CheckApproval { card, tree, .. }] => {
+                let (card, tree, moved) = (*card, tree.clone(), Ok(false));
+                a.update(Msg::ApprovalChecked { card, tree, moved })
             }
             _ => effects,
         }
@@ -4504,8 +4516,8 @@ pub(crate) mod tests {
         for tree in ["t1", "t2"] {
             let (card, checked) = check_approval(&mut a);
             assert_eq!(checked, tree, "the files on the card");
-            let moved = Ok(true);
-            let effects = a.update(Msg::ApprovalChecked { card, moved });
+            let (tree, moved) = (checked, Ok(true));
+            let effects = a.update(Msg::ApprovalChecked { card, tree, moved });
             let [Effect::ComputeReview(req)] = effects.as_slice() else {
                 panic!("expected the new diff and nothing sent, got {effects:?}");
             };
@@ -4527,12 +4539,28 @@ pub(crate) mod tests {
         let mut a = app();
         let req = finish_round(&mut a);
         a.update(computed(req.clone(), "base", "t1", fixture_files()));
-        let (card, _) = check_approval(&mut a);
+        let (card, tree) = check_approval(&mut a);
         a.update(computed(req, "base", "t2", fixture_files()));
         let moved = Ok(false);
-        let effects = a.update(Msg::ApprovalChecked { card, moved });
+        let effects = a.update(Msg::ApprovalChecked { card, tree, moved });
         assert!(matches!(effects.as_slice(), [Effect::ComputeReview(_)]));
         assert!(a.status_text().unwrap().starts_with("Not approved"));
+    }
+
+    #[test]
+    fn a_late_answer_to_an_older_check_approves_nothing() {
+        let mut a = app();
+        let req = finish_round(&mut a);
+        a.update(computed(req.clone(), "base", "t1", fixture_files()));
+        let (card, older) = check_approval(&mut a);
+        a.update(computed(req, "base", "t2", fixture_files()));
+        let (_, newer) = check_approval(&mut a);
+        let mut answer = |tree| {
+            let moved = Ok(false);
+            a.update(Msg::ApprovalChecked { card, tree, moved })
+        };
+        assert!(answer(older).is_empty());
+        assert!(matches!(answer(newer).as_slice(), [Effect::Send { .. }]));
     }
 
     #[test]
@@ -4540,15 +4568,19 @@ pub(crate) mod tests {
         let mut a = app();
         let req = finish_round(&mut a);
         a.update(computed(req, "base", "t1", fixture_files()));
-        let (card, _) = check_approval(&mut a);
+        let (card, tree) = check_approval(&mut a);
         let moved = Err("git failed".into());
-        assert!(a.update(Msg::ApprovalChecked { card, moved }).is_empty());
+        assert!(
+            a.update(Msg::ApprovalChecked { card, tree, moved })
+                .is_empty()
+        );
         assert!(a.status_text().unwrap().contains("git failed"));
         // A comment begun meanwhile is not lost to the approval.
-        let (card, _) = check_approval(&mut a);
+        let (card, tree) = check_approval(&mut a);
         a.update(key('c'));
         let ok = || Msg::ApprovalChecked {
             card,
+            tree: tree.clone(),
             moved: Ok(false),
         };
         assert!(a.update(ok()).is_empty());
