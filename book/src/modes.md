@@ -48,7 +48,27 @@ Only the session changes files. The reviewer cannot write, and runs one at a tim
 
 `F4` sets the reviewer and the number of rounds. The reviewer needs `claude` or `codex` installed and logged in, and uses the model that program is set to. If there is no agent from another provider, or the review fails, you get a review card that says why.
 
-Your code goes to the reviewer's provider as well as the session's. Each finished turn that changes files costs at least one review on that provider's plan. The reviewer reads code; it does not run tests.
+Your code goes to the reviewer's provider as well as the session's. Each finished turn that changes files costs at least one review on that provider's plan. The reviewer reads code; it does not run tests. For that, give the project a check.
+
+### A check before the review
+
+`:check` and a command, on a card from the project or on its tab, sets what peer mode runs when a turn ends:
+
+```
+:check cargo test
+```
+
+- **It passes** (exit code 0): the change goes to the reviewer, and the approval says that the check passed.
+- **It fails:** the end of its output goes straight to the session, and the reviewer is not asked. This uses one of the rounds. If it still fails after the last one, you get a review card that says so.
+- **It cannot run,** because the command is not found or takes longer than 15 minutes: you get a review card that says why.
+
+`:check` alone shows the project's check, and `:check off` removes it. To run several commands, join them: `:check cargo fmt --check && cargo test`.
+
+aq runs the command with `sh` in the project's own folder, where its dependencies are installed. It stops the command if the session starts work again. Files that git ignores, such as build output, may change. If the command changes any other file, the check starts again, and after the third time the change comes to you.
+
+The command runs as you, outside the agent's sandbox and without its permission prompts, and so does any code the agent wrote that the command calls. Set a check only where you would run the tests yourself without reading the change first.
+
+Like the mode, a check belongs to one checkout. A git worktree of the same repo needs its own.
 
 ## Leaving vibe mode
 

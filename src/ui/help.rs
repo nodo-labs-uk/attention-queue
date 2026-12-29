@@ -33,7 +33,9 @@ finished turn; the card on screen stays as it is.
                  (Codex for Claude, Claude for the rest) reviews its diff
                  and its comments go straight back to the session; you get
                  a card once it approves, or after two rounds of comments
-                 (F4 changes the reviewer and the rounds)
+                 (F4 changes the reviewer and the rounds). :check and a
+                 command, such as :check cargo test, runs that first: a
+                 failure goes back to the session, not to the reviewer
 
 # Every card
   b    /btw: ask the session a side question; only the answer shows,
@@ -73,10 +75,10 @@ finished turn; the card on screen stays as it is.
   F1   this help                          Q    quit aq
   F2   the tour again                     F3   show or hide the keys row
   F4   settings: h/l chooses, and it is saved at once
-  :    a command by name: help, login, model, new, open, quit, restart,
-       settings, tour or update. The first letter is enough (:q quits);
-       Tab completes it. :update runs each agent's own updater, then
-       restarts the sessions left on an old version
+  :    a command by name: check, help, login, model, new, open, quit,
+       restart, settings, tour or update. The first letter is enough (:q
+       quits); Tab completes it. :update runs each agent's own updater,
+       then restarts the sessions left on an old version
 
 # Moving around, vim style
   j/k        line                 Ctrl-d/Ctrl-u  half a page

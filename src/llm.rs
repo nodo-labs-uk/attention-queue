@@ -38,6 +38,9 @@ pub const FLAG_TIMEOUT: Duration = Duration::from_secs(30);
 /// change, in the background.
 pub const PEER_TIMEOUT: Duration = Duration::from_secs(900);
 
+/// How long a project's check may take in peer mode.
+pub const CHECK_TIMEOUT: Duration = Duration::from_secs(900);
+
 /// What a job is for, so its result finds its way back.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum JobKind {
@@ -742,7 +745,10 @@ fn read_all(
                 }
             }
             None => {
-                let _ = pipe.read_to_string(&mut s);
+                // A check may print anything, not only UTF-8.
+                let mut bytes = Vec::new();
+                let _ = pipe.read_to_end(&mut bytes);
+                s = String::from_utf8_lossy(&bytes).into_owned();
             }
         }
         let _ = tx.send((i, s));

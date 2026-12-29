@@ -12,13 +12,14 @@ use std::time::SystemTime;
 
 use serde::Deserialize;
 
-use crate::agents::{Agent, AgentStatus};
+use crate::agents::{Agent, AgentStatus, plain_screen};
 use crate::app::{App, Effect, ReviewRequest, project_name};
 use crate::git::FileDiff;
 use crate::llm::PEER_PROMPT;
 use crate::model::{AgentId, AgentKind, CardKind, Checkout, Mode};
 use crate::quiz::{DIFF_CAP, diff_text, fenced};
 use crate::review::{Comment, LastRound, Side, comment_list, file_path};
+use crate::visible::visible_lines;
 
 /// The agents that can review, in the order they are tried.
 pub const REVIEWERS: [AgentKind; 2] = [AgentKind::Claude, AgentKind::Codex];
@@ -35,6 +36,10 @@ const RESTARTS_MAX: u32 = 2;
 /// many characters.
 const COMMENTS_MAX: usize = 20;
 const BODY_MAX: usize = 2000;
+
+/// How much of the end of a failed check's output the session is given, in
+/// characters.
+const OUTPUT_MAX: usize = 6000;
 
 /// Who made a model. Two agents are peers only when theirs differ.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,10 +100,12 @@ pub fn pick_reviewer(
 pub enum Phase {
     /// The change is being read.
     Looking,
+    /// The project's check runs on it.
+    Checking,
     /// The reviewer is at work.
     Reviewing,
-    /// This message, the reviewer's comments, waits for the session to be
-    /// at its prompt.
+    /// This message, the reviewer's comments or a failed check, waits for
+    /// the session to be at its prompt.
     Holding(String),
     /// The message is on its way.
     Sending,
@@ -120,10 +127,34 @@ pub struct Peer {
     /// The tree the reviewer last commented on, and those comments.
     seen: Option<String>,
     comments: Vec<Comment>,
-    /// How many times comments have gone to the session.
+    /// The session's answers to those comments from turns whose check
+    /// failed, which the reviewer has not read.
+    answers: Vec<String>,
+    /// The check whose failure is what the session is told, or was last.
+    failed: Option<String>,
+    /// The check that passed, and the tree it passed on.
+    passed: Option<(String, String)>,
+    /// How many times comments or a failed check have gone to the session.
     sent: u32,
     restarts: u32,
     change: Option<PeerChange>,
+}
+
+/// One run of a project's check, in its own folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckJob {
+    pub id: u64,
+    pub checkout: Checkout,
+    /// The tree the check is of.
+    pub tree: String,
+    pub command: String,
+}
+
+/// How a check that ran ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Checked {
+    pub passed: bool,
+    pub output: String,
 }
 
 /// What a peer review needs to know about a finished turn.
@@ -202,9 +233,16 @@ impl Raw {
 }
 
 /// The reviewer's prompt: the request and the change, or after a round of
-/// comments those, the session's answer and what changed since.
-fn prompt(change: &PeerChange, earlier: &[Comment]) -> String {
+/// comments those, the session's `answer` and what changed since. `check`
+/// is the command that passed on the change.
+fn prompt(change: &PeerChange, earlier: &[Comment], answer: &str, check: Option<&str>) -> String {
     let mut p = format!("{PEER_PROMPT}\n");
+    if let Some(command) = check {
+        p.push_str(&format!(
+            "## The project's check\n\nThis command passed on the change:\n\n{}\n",
+            fenced(command, "")
+        ));
+    }
     if !change.request.is_empty() {
         p.push_str(&format!(
             "## What the developer asked for\n\n{}\n",
@@ -224,7 +262,7 @@ fn prompt(change: &PeerChange, earlier: &[Comment]) -> String {
     ));
     p.push_str(&format!(
         "## The writer's answer\n\n{}\n",
-        fenced(&change.reply, "")
+        fenced(answer, "")
     ));
     p.push_str("## What changed since your comments\n\n");
     if change.since.is_empty() {
@@ -246,11 +284,25 @@ fn message(reviewer: AgentKind, files: &[FileDiff], comments: &[Comment]) -> Str
     )
 }
 
+/// The message that takes a failed check to the session, with the end of
+/// what it printed.
+fn failure_message(command: &str, output: &str) -> String {
+    let output = visible_lines(plain_screen(output).trim()).join("\n");
+    let skip = output.chars().count().saturating_sub(OUTPUT_MAX);
+    let end: String = output.chars().skip(skip).collect();
+    format!(
+        "{MESSAGE_START} `{command}` fails on the files as they are now. Fix what your changes \
+         broke. If it failed before them, leave it and say so in your reply. Change nothing \
+         else. The end of its output:\n\n{}",
+        fenced(&end, "")
+    )
+}
+
 fn times(n: u32) -> String {
     match n {
         0 => "at the first look".into(),
-        1 => "after 1 round of comments".into(),
-        n => format!("after {n} rounds of comments"),
+        1 => "after 1 round".into(),
+        n => format!("after {n} rounds"),
     }
 }
 
@@ -270,6 +322,9 @@ impl App {
             from_tree: None,
             seen: None,
             comments: Vec::new(),
+            answers: Vec::new(),
+            failed: None,
+            passed: None,
             sent: 0,
             restarts: 0,
             change: None,
@@ -277,7 +332,7 @@ impl App {
         match peer.phase {
             // The turn that ended was started before the comments could be
             // sent: the session never saw them.
-            Phase::Holding(_) => {
+            Phase::Holding(_) if peer.failed.is_none() => {
                 peer.seen = None;
                 peer.comments.clear();
             }
@@ -357,29 +412,175 @@ impl App {
             peer.phase = Phase::Writing;
             return Vec::new();
         }
+        let tree = change.to_tree.clone();
+        peer.change = Some(change);
+        let command = self.config.checks.get(&checkout.0);
+        let Some(command) = command.filter(|c| {
+            // Files that have passed it already are not checked again.
+            peer.passed.as_ref() != Some(&(c.to_string(), tree.clone()))
+        }) else {
+            return self.start_review(&checkout);
+        };
+        peer.phase = Phase::Checking;
+        let job = CheckJob {
+            id,
+            checkout: checkout.clone(),
+            tree,
+            command: command.clone(),
+        };
+        self.set_status(format!(
+            "Running `{}` in {}",
+            job.command,
+            project_name(&checkout)
+        ));
+        vec![Effect::PeerCheck(job)]
+    }
+
+    /// How the project's check ended. `moved` when the files are no longer
+    /// as they were when it started.
+    pub(crate) fn on_peer_checked(
+        &mut self,
+        job: CheckJob,
+        result: Result<Checked, String>,
+        moved: bool,
+    ) -> Vec<Effect> {
+        let rounds = self.config.peer_rounds;
+        let CheckJob {
+            id,
+            checkout,
+            tree,
+            command,
+        } = job;
+        let Some(peer) = self
+            .peers
+            .get(&checkout.0)
+            .filter(|p| p.id == id && p.phase == Phase::Checking)
+        else {
+            return Vec::new();
+        };
+        let writer = self.agent(&peer.agent).cloned();
+        if moved {
+            return self.look_again(&checkout, writer.as_ref());
+        }
+        let peer = self.peers.get_mut(&checkout.0).expect("found above");
+        let output = match result {
+            Ok(Checked { passed: true, .. }) => {
+                peer.passed = Some((command, tree));
+                return self.start_review(&checkout);
+            }
+            Ok(Checked { output, .. }) => output,
+            Err(e) => {
+                let earlier = std::mem::take(&mut peer.comments);
+                return self.hand_over(
+                    &checkout,
+                    earlier,
+                    format!("Not peer reviewed: `{command}` did not run: {e}"),
+                );
+            }
+        };
+        if peer.sent >= rounds || writer.is_none() {
+            let note = if writer.is_none() {
+                format!("`{command}` fails, and the session is gone")
+            } else {
+                format!("`{command}` fails {}", times(peer.sent))
+            };
+            let earlier = std::mem::take(&mut peer.comments);
+            return self.hand_over(&checkout, earlier, note);
+        }
+        if !peer.comments.is_empty()
+            && let Some(change) = &peer.change
+        {
+            peer.answers.push(change.reply.clone());
+        }
+        peer.phase = Phase::Holding(failure_message(&command, &output));
+        peer.failed = Some(command);
+        Vec::new()
+    }
+
+    /// Hands the change that was read to the reviewer.
+    fn start_review(&mut self, checkout: &Checkout) -> Vec<Effect> {
+        let Some(peer) = self.peers.get_mut(&checkout.0) else {
+            return Vec::new();
+        };
+        let Some(change) = &peer.change else {
+            return Vec::new();
+        };
         let Some(reviewer) = change.reviewer else {
-            peer.change = Some(change);
             return self.hand_over(
-                &checkout,
+                checkout,
                 Vec::new(),
                 "Not peer reviewed: no agent from another provider is installed".into(),
             );
         };
+        let mut answers = peer.answers.clone();
+        answers.push(change.reply.clone());
         let job = PeerJob {
-            id,
+            id: peer.id,
             checkout: checkout.clone(),
             tree: change.to_tree.clone(),
             reviewer,
-            prompt: prompt(&change, &peer.comments),
+            prompt: prompt(
+                change,
+                &peer.comments,
+                &answers.join("\n\n"),
+                peer.check_passed(),
+            ),
         };
         peer.phase = Phase::Reviewing;
-        peer.change = Some(change);
         self.set_status(format!(
             "{} is reviewing {}",
             reviewer.name(),
-            project_name(&checkout)
+            project_name(checkout)
         ));
         vec![Effect::PeerReview(job)]
+    }
+
+    /// The files changed under a check or a review: starts again on them as
+    /// they are now, and after `RESTARTS_MAX` times leaves them to you.
+    fn look_again(&mut self, checkout: &Checkout, writer: Option<&Agent>) -> Vec<Effect> {
+        let Some(peer) = self.peers.get_mut(&checkout.0) else {
+            return Vec::new();
+        };
+        peer.restarts += 1;
+        if peer.restarts <= RESTARTS_MAX
+            && let Some(writer) = writer
+        {
+            return self.look(checkout, writer);
+        }
+        let (agent, from_tree) = (peer.agent.clone(), peer.from_tree.clone());
+        self.peers.remove(&checkout.0);
+        self.set_status(format!(
+            "{} kept changing during its peer review: it is yours to review",
+            project_name(checkout)
+        ));
+        vec![Effect::ComputeReview(ReviewRequest {
+            checkout: checkout.clone(),
+            agent,
+            from_tree,
+            full_branch: false,
+            card: None,
+            base_ref: None,
+        })]
+    }
+
+    /// Stops each check whose files are being changed again: it would
+    /// compete with the session, and its answer would be of no use.
+    pub(crate) fn stop_checks(&mut self) -> Vec<Effect> {
+        let checking = self
+            .peers
+            .iter()
+            .filter(|(_, p)| p.phase == Phase::Checking);
+        let stop: Vec<Checkout> = checking
+            .map(|(dir, p)| (Checkout(dir.clone()), &p.agent))
+            .filter(|(c, writer)| self.being_written(c, writer))
+            .map(|(c, _)| c)
+            .collect();
+        for checkout in &stop {
+            if let Some(peer) = self.peers.get_mut(&checkout.0) {
+                peer.phase = Phase::Writing;
+            }
+        }
+        stop.into_iter().map(Effect::StopPeerCheck).collect()
     }
 
     /// The reviewer's answer. `moved` when the files are no longer as it
@@ -407,26 +608,7 @@ impl App {
             return Vec::new();
         }
         if moved {
-            peer.restarts += 1;
-            if peer.restarts <= RESTARTS_MAX
-                && let Some(writer) = writer
-            {
-                return self.look(&checkout, &writer);
-            }
-            let (agent, from_tree) = (peer.agent.clone(), peer.from_tree.clone());
-            self.peers.remove(&checkout.0);
-            self.set_status(format!(
-                "{} kept changing during its peer review: it is yours to review",
-                project_name(&checkout)
-            ));
-            return vec![Effect::ComputeReview(ReviewRequest {
-                checkout,
-                agent,
-                from_tree,
-                full_branch: false,
-                card: None,
-                base_ref: None,
-            })];
+            return self.look_again(&checkout, writer.as_ref());
         }
         let Some((change, name)) = peer
             .change
@@ -474,12 +656,14 @@ impl App {
         );
         peer.seen = Some(change.to_tree.clone());
         peer.comments = comments;
+        peer.answers.clear();
+        peer.failed = None;
         // Sent by `release_peers`, now or once the session is at its prompt.
         peer.phase = Phase::Holding(text);
         Vec::new()
     }
 
-    /// Sends the comments held for each session that is at its prompt.
+    /// Sends what is held for each session that is at its prompt.
     pub(crate) fn release_peers(&mut self) -> Vec<Effect> {
         let held: Vec<(PathBuf, AgentId)> = self
             .peers
@@ -510,8 +694,8 @@ impl App {
         effects
     }
 
-    /// Whether send `id` was a reviewer's comments, whose outcome is dealt
-    /// with here.
+    /// Whether send `id` was a reviewer's comments or a failed check, whose
+    /// outcome is dealt with here.
     pub(crate) fn on_peer_sent(&mut self, id: u64, error: Option<&str>) -> Option<Vec<Effect>> {
         let (dir, peer) = self
             .peers
@@ -523,23 +707,22 @@ impl App {
         }
         peer.sent += 1;
         peer.phase = Phase::Writing;
-        let name = peer.change.as_ref().and_then(|c| c.reviewer);
-        let what = comments_from(name.unwrap_or_default().name(), peer.comments.len());
+        let what = peer.message_name();
         self.set_status(format!("Sent {}: {what}", project_name(&checkout)));
         Some(Vec::new())
     }
 
-    /// The comments never reached the session: they are yours to send.
+    /// The message never reached the session: what it said is yours to send.
     fn peer_unsent(&mut self, checkout: &Checkout, why: &str) -> Vec<Effect> {
         let Some(peer) = self.peers.get_mut(&checkout.0) else {
             return Vec::new();
         };
         let comments = std::mem::take(&mut peer.comments);
-        self.hand_over(
-            checkout,
-            comments,
-            format!("These comments did not reach the session: {why}"),
-        )
+        let note = match &peer.failed {
+            Some(command) => format!("`{command}` fails, and the session was not told: {why}"),
+            None => format!("These comments did not reach the session: {why}"),
+        };
+        self.hand_over(checkout, comments, note)
     }
 
     /// The reviewer approved: the change counts as reviewed, and the
@@ -561,6 +744,10 @@ impl App {
         else {
             return Vec::new();
         };
+        let check = match &peer.passed {
+            Some((command, tree)) if *tree == change.to_tree => format!(" `{command}` passed."),
+            _ => String::new(),
+        };
         let round = self.rounds.get(&checkout.0).map_or(0, |r| r.round) + 1;
         self.rounds.insert(
             checkout.0.clone(),
@@ -572,7 +759,7 @@ impl App {
         );
         self.set_status(format!("{name} approved {}", project_name(checkout)));
         let text = format!(
-            "**{name} approved this {}.** {summary}\n\n{}",
+            "**{name} approved this {}.** {summary}{check}\n\n{}",
             times(peer.sent),
             change.reply
         );
@@ -665,19 +852,81 @@ impl App {
             .peers
             .values()
             .find(|p| p.agent == *agent && p.phase != Phase::Writing)?;
-        let name = peer.change.as_ref()?.reviewer?.name();
         match peer.phase {
-            Phase::Reviewing => Some(format!("{name} reviewing")),
-            Phase::Holding(_) | Phase::Sending => Some(comments_from(name, peer.comments.len())),
+            Phase::Checking => Some("running the check".into()),
+            Phase::Reviewing => {
+                let name = peer.change.as_ref()?.reviewer?.name();
+                Some(format!("{name} reviewing"))
+            }
+            Phase::Holding(_) | Phase::Sending => Some(peer.message_name()),
             Phase::Looking | Phase::Writing => None,
         }
     }
 
     /// Drops the peer review of a checkout that is in another mode now.
-    pub(crate) fn leave_peer_mode(&mut self, checkout: &Checkout) {
-        if self.config.mode_for(checkout) != Mode::Peer {
-            self.peers.remove(&checkout.0);
+    pub(crate) fn leave_peer_mode(&mut self, checkout: &Checkout) -> Vec<Effect> {
+        if self.config.mode_for(checkout) == Mode::Peer {
+            return Vec::new();
         }
+        match self.peers.remove(&checkout.0) {
+            Some(p) if p.phase == Phase::Checking => {
+                vec![Effect::StopPeerCheck(checkout.clone())]
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// `:check`: sets the command that peer mode runs in the project in
+    /// front of you, `off` removes it, and nothing says what it is.
+    pub(crate) fn set_check(&mut self, command: &str) -> Vec<Effect> {
+        let checkout = match self.queue.current() {
+            Some(c) => Some(c.checkout.clone()),
+            None => self.picked_agent().and_then(|a| a.checkout.clone()),
+        };
+        let Some(checkout) = checkout else {
+            self.set_status("No project to set a check for");
+            return Vec::new();
+        };
+        let name = project_name(&checkout);
+        if command.is_empty() {
+            self.set_status(match self.config.checks.get(&checkout.0) {
+                Some(c) => format!("{name}: peer mode runs `{c}`. :check off removes it"),
+                None => format!("{name} has no check. :check and a command sets one"),
+            });
+            return Vec::new();
+        }
+        if command == "off" {
+            self.config.checks.remove(&checkout.0);
+            self.set_status(format!("{name}: no check"));
+            return vec![Effect::SaveConfig];
+        }
+        let when = if self.config.mode_for(&checkout) == Mode::Peer {
+            "runs when a turn ends"
+        } else {
+            "runs once the project is in peer mode (M)"
+        };
+        self.set_status(format!("{name}: `{command}` {when}"));
+        self.config
+            .checks
+            .insert(checkout.0.clone(), command.to_string());
+        vec![Effect::SaveConfig]
+    }
+}
+
+impl Peer {
+    /// What the message held or sent is, in a few words.
+    fn message_name(&self) -> String {
+        if self.failed.is_some() {
+            return "check failed".into();
+        }
+        let reviewer = self.change.as_ref().and_then(|c| c.reviewer);
+        comments_from(reviewer.unwrap_or_default().name(), self.comments.len())
+    }
+
+    /// The check that passed on the change as it is now.
+    fn check_passed(&self) -> Option<&str> {
+        let (command, tree) = self.passed.as_ref()?;
+        (*tree == self.change.as_ref()?.to_tree).then_some(command)
     }
 }
 
@@ -823,7 +1072,7 @@ mod tests {
         let q = a.question_of(&web).unwrap();
         assert!(
             q.text
-                .starts_with("**Codex approved this after 1 round of comments.** Looks right."),
+                .starts_with("**Codex approved this after 1 round.** Looks right.\n"),
             "{}",
             q.text
         );
@@ -851,7 +1100,7 @@ mod tests {
         assert_eq!((rc.from_tree.as_str(), rc.to_tree.as_str()), ("base", "t2"));
         assert_eq!(
             rc.note.as_deref(),
-            Some("Codex still has comments after 1 round of comments")
+            Some("Codex still has comments after 1 round")
         );
         let c = rc.current_comments().next().unwrap();
         assert_eq!((&c.path, c.body.as_str()), (&file(), "Codex: This leaks."));
@@ -980,6 +1229,198 @@ mod tests {
         let c = review(&a).unwrap().current_comments().next().unwrap();
         assert_eq!(c.path, file());
         assert_eq!(c.body, "Codex, on other.rs:1: This leaks.");
+    }
+
+    /// Gives the change and returns the check that starts.
+    fn checking(a: &mut App, id: u64, change: PeerChange) -> Option<CheckJob> {
+        let effects = a.update(Msg::PeerChange {
+            id,
+            checkout: dir(),
+            result: Ok(change),
+        });
+        assert!(!effects.iter().any(|e| matches!(e, Effect::PeerReview(_))));
+        effects.into_iter().find_map(|e| match e {
+            Effect::PeerCheck(j) => Some(j),
+            _ => None,
+        })
+    }
+
+    fn checked(a: &mut App, job: &CheckJob, passed: bool, output: &str) -> Vec<Effect> {
+        a.update(Msg::PeerChecked {
+            job: job.clone(),
+            result: Ok(Checked {
+                passed,
+                output: output.into(),
+            }),
+            moved: false,
+        })
+    }
+
+    fn review_job(effects: Vec<Effect>) -> Option<PeerJob> {
+        effects.into_iter().find_map(|e| match e {
+            Effect::PeerReview(j) => Some(j),
+            _ => None,
+        })
+    }
+
+    fn with_check() -> (App, PeerRequest) {
+        let (mut a, req) = turn_ended();
+        a.config.checks.insert(dir().0, "make test".into());
+        (a, req)
+    }
+
+    #[test]
+    fn a_failed_check_goes_to_the_session_and_only_a_passed_one_to_the_reviewer() {
+        let (mut a, req) = with_check();
+        let web = a.agents[0].id.clone();
+        let job = checking(&mut a, req.id, change("t1")).unwrap();
+        assert_eq!(
+            (job.command.as_str(), job.tree.as_str()),
+            ("make test", "t1")
+        );
+        assert_eq!(a.peer_state(&web).unwrap(), "running the check");
+        assert!(a.peer_has(&web), "its last message is not yours yet");
+
+        let out = format!("{}\u{1b}[31mFAILED\u{1b}[0m cache", "x".repeat(OUTPUT_MAX));
+        let effects = checked(&mut a, &job, false, &out);
+        let (id, text) = sent(&effects).unwrap();
+        assert_eq!(review_job(effects), None);
+        assert!(text.starts_with(MESSAGE_START), "{text}");
+        assert!(text.contains("`make test` fails"), "{text}");
+        assert!(text.contains("xFAILED cache"), "the end, without colours");
+        assert!(text.chars().count() < OUTPUT_MAX + 500, "cut");
+        assert_eq!(a.peer_state(&web).unwrap(), "check failed");
+        a.update(Msg::SendDone { card: id });
+
+        work(&mut a);
+        let req = end_turn(&mut a);
+        let job = checking(&mut a, req.id, change("t2")).unwrap();
+        let review = review_job(checked(&mut a, &job, true, "")).unwrap();
+        assert!(review.prompt.contains("make test"), "{}", review.prompt);
+        answered(&mut a, review.id, APPROVED, false);
+        let text = &a.question_of(&web).unwrap().text;
+        assert!(
+            text.starts_with(
+                "**Codex approved this after 1 round.** Looks right. `make test` passed.\n"
+            ),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn the_reviewer_reads_every_answer_since_its_comments() {
+        let (mut a, req) = with_check();
+        let job = checking(&mut a, req.id, change("t1")).unwrap();
+        let review = review_job(checked(&mut a, &job, true, "")).unwrap();
+        let (id, _) = sent(&answered(&mut a, review.id, &comments(), false)).unwrap();
+        a.update(Msg::SendDone { card: id });
+        // The session's fix breaks the check, then it mends that.
+        work(&mut a);
+        let req = end_turn(&mut a);
+        let disagreed = PeerChange {
+            reply: "It cannot leak, because it is dropped.".into(),
+            ..change("t2")
+        };
+        let job = checking(&mut a, req.id, disagreed).unwrap();
+        let (id, _) = sent(&checked(&mut a, &job, false, "boom")).unwrap();
+        a.update(Msg::SendDone { card: id });
+        work(&mut a);
+        let req = end_turn(&mut a);
+        assert_eq!(req.seen.as_deref(), Some("t1"), "what the reviewer saw");
+        let mended = PeerChange {
+            reply: "The test passes now.".into(),
+            ..change("t3")
+        };
+        let job = checking(&mut a, req.id, mended).unwrap();
+        let review = review_job(checked(&mut a, &job, true, "")).unwrap();
+        for part in ["This leaks.", "It cannot leak", "The test passes now."] {
+            assert!(review.prompt.contains(part), "{part}: {}", review.prompt);
+        }
+    }
+
+    #[test]
+    fn a_check_that_keeps_failing_or_cannot_run_comes_to_you() {
+        let (mut a, req) = with_check();
+        a.config.peer_rounds = 1;
+        let job = checking(&mut a, req.id, change("t1")).unwrap();
+        let (id, _) = sent(&checked(&mut a, &job, false, "boom")).unwrap();
+        a.update(Msg::SendDone { card: id });
+        work(&mut a);
+        let req = end_turn(&mut a);
+        let job = checking(&mut a, req.id, change("t2")).unwrap();
+        assert_eq!(sent(&checked(&mut a, &job, false, "boom")), None);
+        let note = review(&a).unwrap().note.clone().unwrap();
+        assert_eq!(note, "`make test` fails after 1 round");
+        assert!(a.peers.is_empty());
+
+        let (mut a, req) = with_check();
+        let job = checking(&mut a, req.id, change("t1")).unwrap();
+        let effects = a.update(Msg::PeerChecked {
+            job,
+            result: Err("sh: make: not found".into()),
+            moved: false,
+        });
+        assert_eq!(sent(&effects), None, "not the session's fault");
+        let note = review(&a).unwrap().note.clone().unwrap();
+        assert!(note.contains("make: not found"), "{note}");
+    }
+
+    #[test]
+    fn a_check_stops_when_its_files_are_written_again() {
+        let (mut a, req) = with_check();
+        let job = checking(&mut a, req.id, change("t1")).unwrap();
+        let effects = a.update(Msg::Agents(vec![agent("%1", 1, "web", DIR, false)]));
+        assert!(effects.contains(&Effect::StopPeerCheck(dir())));
+        // What the stopped check gives is dropped.
+        let effects = checked(&mut a, &job, false, "killed");
+        assert_eq!((sent(&effects), review(&a)), (None, None));
+        let req = end_turn(&mut a);
+        // Files that changed while it ran are checked afresh.
+        let job = checking(&mut a, req.id, change("t2")).unwrap();
+        let effects = a.update(Msg::PeerChecked {
+            job,
+            result: Ok(Checked {
+                passed: true,
+                output: String::new(),
+            }),
+            moved: true,
+        });
+        assert!(read_request(&effects).is_some());
+        assert_eq!(review_job(effects), None);
+    }
+
+    #[test]
+    fn files_that_passed_are_not_checked_again() {
+        let (mut a, req) = with_check();
+        let job = checking(&mut a, req.id, change("t1")).unwrap();
+        let review = review_job(checked(&mut a, &job, true, "")).unwrap();
+        let (id, _) = sent(&answered(&mut a, review.id, &comments(), false)).unwrap();
+        a.update(Msg::SendDone { card: id });
+        // The session disagrees and changes nothing.
+        work(&mut a);
+        let req = end_turn(&mut a);
+        assert!(changed(&mut a, req.id, change("t1")).is_some());
+    }
+
+    #[test]
+    fn the_check_command_sets_shows_and_removes_a_projects_check() {
+        let (mut a, _) = turn_ended();
+        a.picked = Some(a.agents[0].id.clone());
+        let run = |a: &mut App, typed: &str| {
+            a.update(key(':'));
+            for c in typed.chars() {
+                a.update(key(c));
+            }
+            let enter = crossterm::event::KeyCode::Enter.into();
+            a.update(Msg::Key(enter, std::time::Instant::now()))
+        };
+        assert_eq!(run(&mut a, "check cargo test -q"), [Effect::SaveConfig]);
+        assert_eq!(a.config.checks[&dir().0], "cargo test -q");
+        assert_eq!(run(&mut a, "check"), []);
+        let status = |a: &App| crate::ui::tests::render(a, 120, 30);
+        assert!(status(&a).contains("cargo test -q"), "{}", status(&a));
+        assert_eq!(run(&mut a, "check off"), [Effect::SaveConfig]);
+        assert!(a.config.checks.is_empty());
     }
 
     #[test]

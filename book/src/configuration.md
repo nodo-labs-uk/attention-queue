@@ -12,6 +12,7 @@ You rarely need to edit these by hand: aq writes them as you use it.
 |---|---|---|
 | `theme` | the theme's name | `F4` |
 | `modes` | each project's mode | `M` |
+| `checks` | each project's [check](modes.md#a-check-before-the-review), the command peer mode runs before a review | `:check` |
 | `default_mode` | `"vibe"`, `"review"`, `"step"`, `"quiz"` or `"peer"`: the mode of a project you have not set one for; vibe unless set | by hand |
 | `hide_files` | whether review cards hide the file list | `f`, `F4` |
 | `show_keys` | whether the keys row shows | `F3`, `F4` |
@@ -24,7 +25,7 @@ You rarely need to edit these by hand: aq writes them as you use it.
 | `activity_log_days` | how many days the activity log keeps a line; 7 unless set | `F4` |
 | `merge_method` | `"rebase"`, `"merge"` or `"squash"`: how aq merges a PR you approve with no comments; rebase unless set | `F4` |
 | `peer_reviewer` | `"claude"` or `"codex"`: the agent that reviews in [peer mode](modes.md#peer-mode). Unset, or when it is of the session's own provider, aq uses an installed one of another provider | `F4` |
-| `peer_rounds` | how many times the reviewer's comments go back to the session before what is left comes to you; 2 unless set | `F4` |
+| `peer_rounds` | how many times the reviewer's comments or a failed check go back to the session before what is left comes to you; 2 unless set | `F4` |
 | `typed_kept` | how many texts from closed boxes `Ctrl-P` can bring back; 10 unless set, 0 keeps none | `F4` |
 | `replies` | the replies keys `1` to `9` send on a question card or a picked session, such as `replies = ["Merge it.", "Commit, push and open a PR."]`; three are set to start with | by hand |
 | `inside` | owners (`"acme"`) or repos (`"acme/web"`) to count as yours for [flagged actions](cards/flagged.md), besides your orgs and the repos you can push to. Read when aq starts | by hand |
