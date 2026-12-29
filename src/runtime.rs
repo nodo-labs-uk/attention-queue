@@ -1547,7 +1547,7 @@ fn spawn_effect_worker(
                         let moved = git::snapshot_tree(&checkout)
                             .map(|now| now != tree)
                             .map_err(|e| format!("{e:#}"));
-                        let _ = tx.send(Msg::ApprovalChecked { card, moved });
+                        let _ = tx.send(Msg::ApprovalChecked { card, tree, moved });
                     });
                     None
                 }
