@@ -15,6 +15,7 @@ use serde::Deserialize;
 use crate::agents::{Agent, AgentStatus, plain_screen};
 use crate::app::{App, Effect, ReviewRequest, project_name};
 use crate::git::FileDiff;
+use crate::git::diff::{DiffLine, FileStatus};
 use crate::llm::PEER_PROMPT;
 use crate::model::{AgentId, AgentKind, CardKind, Checkout, Mode};
 use crate::quiz::{DIFF_CAP, diff_text, fenced};
@@ -311,6 +312,91 @@ fn comments_from(name: &str, n: usize) -> String {
     format!("{n} comment{s} from {name}")
 }
 
+/// The version number that `files` move the project to, when that is all
+/// they change: the same step in a manifest and, where there is one, its
+/// lock file. Anything not plainly the project's own version is `None`.
+fn version_only(files: &[FileDiff]) -> Option<String> {
+    let named = |f: &FileDiff, names: &[&str]| {
+        let name = file_path(f).file_name();
+        names.iter().any(|n| name == Some(n.as_ref()))
+    };
+    if !files.iter().any(|f| named(f, &MANIFESTS)) {
+        return None;
+    }
+    let mut step: Option<(&str, &str)> = None;
+    for file in files {
+        if file.status != FileStatus::Modified
+            || file.binary
+            || file.hunks.is_empty()
+            || !(named(file, &MANIFESTS) || named(file, &LOCKS))
+        {
+            return None;
+        }
+        let json = file_path(file).extension() == Some("json".as_ref());
+        for hunk in &file.hunks {
+            // The TOML table the lines are in, once one is in sight.
+            let mut table = "";
+            let mut old = None;
+            for line in &hunk.lines {
+                match line {
+                    DiffLine::Context { text, .. } => {
+                        if old.is_some() {
+                            return None;
+                        }
+                        if text.starts_with('[') {
+                            table = text.trim_end();
+                        }
+                    }
+                    DiffLine::Del { text, .. } => {
+                        if old.is_some() || !(json || VERSIONED.contains(&table)) {
+                            return None;
+                        }
+                        old = Some(version_in(text, json)?);
+                    }
+                    DiffLine::Add { text, .. } => {
+                        let pair = (old.take()?, version_in(text, json)?);
+                        if *step.get_or_insert(pair) != pair {
+                            return None;
+                        }
+                    }
+                }
+            }
+            if old.is_some() {
+                return None;
+            }
+        }
+    }
+    step.map(|(_, new)| new.to_string())
+}
+
+/// The files a project's version is written in, and those that repeat it.
+const MANIFESTS: [&str; 3] = ["Cargo.toml", "pyproject.toml", "package.json"];
+const LOCKS: [&str; 3] = ["Cargo.lock", "uv.lock", "package-lock.json"];
+/// The TOML tables whose `version` is a package's own, and not that of
+/// something it depends on.
+const VERSIONED: [&str; 5] = [
+    "[package]",
+    "[workspace.package]",
+    "[project]",
+    "[tool.poetry]",
+    "[[package]]",
+];
+
+/// The number in a line that only sets `version`.
+fn version_in(line: &str, json: bool) -> Option<&str> {
+    let value = if json {
+        let value = line.trim().strip_prefix("\"version\":")?.trim_start();
+        value.strip_suffix(',').unwrap_or(value)
+    } else {
+        let value = line.strip_prefix("version")?.trim_start();
+        value.strip_prefix('=')?.trim()
+    };
+    let number = value.strip_prefix('"')?.strip_suffix('"')?;
+    let plain = |c: char| c.is_ascii_alphanumeric() || ".-+".contains(c);
+    (number.starts_with(|c: char| c.is_ascii_digit()) && number.chars().all(plain))
+        .then_some(number)
+}
+
 impl App {
     /// `agent`'s turn ended in a checkout in peer mode.
     pub(crate) fn on_peer_turn_end(&mut self, checkout: &Checkout, agent: &Agent) -> Vec<Effect> {
@@ -497,7 +583,8 @@ impl App {
         Vec::new()
     }
 
-    /// Hands the change that was read to the reviewer.
+    /// Hands the change that was read to the reviewer. A new version number
+    /// alone gives it nothing to read, so that goes straight to you.
     fn start_review(&mut self, checkout: &Checkout) -> Vec<Effect> {
         let Some(peer) = self.peers.get_mut(&checkout.0) else {
             return Vec::new();
@@ -505,6 +592,16 @@ impl App {
         let Some(change) = &peer.change else {
             return Vec::new();
         };
+        if peer.sent == 0
+            && let Some(version) = version_only(&change.files)
+        {
+            let note = format!("Not peer reviewed: only the version changed, to {version}");
+            let status = format!(
+                "{}: only the version changed, not peer reviewed",
+                project_name(checkout)
+            );
+            return self.settle(checkout, status, &note, |_| format!("**{note}.**"));
+        }
         let Some(reviewer) = change.reviewer else {
             return self.hand_over(
                 checkout,
@@ -725,17 +822,27 @@ impl App {
         self.hand_over(checkout, comments, note)
     }
 
-    /// The reviewer approved: the change counts as reviewed, and the
-    /// session's last message becomes a card that says so.
     fn peer_approved(&mut self, checkout: &Checkout, name: &str, summary: &str) -> Vec<Effect> {
+        let note = format!("{name} approved this: {summary}");
+        let status = format!("{name} approved {}", project_name(checkout));
+        self.settle(checkout, status, &note, |peer| {
+            format!("**{name} approved this {}.** {summary}", times(peer.sent))
+        })
+    }
+
+    /// Nothing is left to review: the change counts as reviewed, and the
+    /// session's last message becomes a card with `heading` above it.
+    fn settle(
+        &mut self,
+        checkout: &Checkout,
+        status: String,
+        note: &str,
+        heading: impl FnOnce(&Peer) -> String,
+    ) -> Vec<Effect> {
         // An older review of yours is still open here: it stays yours to
         // close, on the change as it is now.
         if self.review_open(checkout) {
-            return self.hand_over(
-                checkout,
-                Vec::new(),
-                format!("{name} approved this: {summary}"),
-            );
+            return self.hand_over(checkout, Vec::new(), note.to_string());
         }
         let Some((peer, change)) = self
             .peers
@@ -757,12 +864,8 @@ impl App {
                 comments: Vec::new(),
             },
         );
-        self.set_status(format!("{name} approved {}", project_name(checkout)));
-        let text = format!(
-            "**{name} approved this {}.** {summary}{check}\n\n{}",
-            times(peer.sent),
-            change.reply
-        );
+        self.set_status(status);
+        let text = format!("{}{check}\n\n{}", heading(&peer), change.reply);
         self.on_last_message(peer.agent, checkout.clone(), text, SystemTime::now())
     }
 
@@ -1082,6 +1185,112 @@ mod tests {
         work(&mut a);
         let req = end_turn(&mut a);
         assert_eq!((req.from_tree.as_deref(), req.seen), (Some("t2"), None));
+    }
+
+    /// `git diff` of one line of `path` changed, under `above`.
+    fn line_changed(path: &str, above: &str, old: &str, new: &str) -> Vec<FileDiff> {
+        let n = above.lines().count() + 2;
+        let above: String = above.lines().map(|l| format!(" {l}\n")).collect();
+        let diff = format!(
+            "diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n\
+             @@ -1,{n} +1,{n} @@\n{above}-{old}\n+{new}\n dependencies = [\n"
+        );
+        crate::git::diff::parse_unified(diff.as_bytes())
+    }
+
+    fn cargo(old: &str, new: &str) -> Vec<FileDiff> {
+        let line = |v: &str| format!("version = \"{v}\"");
+        let mut files = line_changed(
+            "Cargo.toml",
+            "[package]\nname = \"aq\"",
+            &line(old),
+            &line(new),
+        );
+        files.extend(line_changed(
+            "Cargo.lock",
+            "[[package]]\nname = \"aq\"",
+            &line(old),
+            &line(new),
+        ));
+        files
+    }
+
+    #[test]
+    fn a_new_version_number_alone_is_not_sent_to_the_reviewer() {
+        let (mut a, req) = turn_ended();
+        let bump = PeerChange {
+            files: cargo("0.1.35", "0.1.36"),
+            ..change("t1")
+        };
+        assert_eq!(changed(&mut a, req.id, bump), None);
+        let web = a.agents[0].id.clone();
+        assert_eq!(
+            a.question_of(&web).unwrap().text,
+            "**Not peer reviewed: only the version changed, to 0.1.36.**\n\nAdded it."
+        );
+        assert_eq!(a.peer_state(&web), None);
+        // The next turn is reviewed from here.
+        assert_eq!(a.rounds[&dir().0].tree, "t1");
+    }
+
+    #[test]
+    fn a_version_change_is_still_checked() {
+        let (mut a, req) = with_check();
+        let bump = PeerChange {
+            files: cargo("0.1.35", "0.1.36"),
+            ..change("t1")
+        };
+        let job = checking(&mut a, req.id, bump).unwrap();
+        assert_eq!(review_job(checked(&mut a, &job, true, "")), None);
+        let web = a.agents[0].id.clone();
+        let text = &a.question_of(&web).unwrap().text;
+        assert!(text.contains("to 0.1.36.** `make test` passed."), "{text}");
+    }
+
+    #[test]
+    fn only_the_projects_own_version_counts_as_a_version_change() {
+        let new = |files: &[FileDiff]| super::version_only(files);
+        assert_eq!(new(&cargo("0.1.9", "0.2.0-rc.1")).unwrap(), "0.2.0-rc.1");
+        let json = |v: &str| format!("  \"version\": \"{v}\",");
+        let package = line_changed("web/package.json", "{", &json("1.0.0"), &json("1.0.1"));
+        assert_eq!(new(&package).unwrap(), "1.0.1");
+
+        let (old, bumped) = ("version = \"1.0\"", "version = \"2.0\"");
+        for (path, above, from, to) in [
+            // A dependency's version, and a table out of sight.
+            ("Cargo.toml", "[dependencies.serde]", old, bumped),
+            ("Cargo.toml", "name = \"aq\"", old, bumped),
+            // A lock file on its own moves a dependency.
+            ("Cargo.lock", "[[package]]", old, bumped),
+            // Another line, another file, and more than a number.
+            (
+                "Cargo.toml",
+                "[package]",
+                "edition = \"2021\"",
+                "edition = \"2024\"",
+            ),
+            ("src/main.rs", "[package]", old, bumped),
+            (
+                "Cargo.toml",
+                "[package]",
+                old,
+                "version = { workspace = true }",
+            ),
+        ] {
+            assert_eq!(
+                new(&line_changed(path, above, from, to)),
+                None,
+                "{path} {above}"
+            );
+        }
+        // Two different steps, or code beside the version.
+        let mut two = cargo("0.1.35", "0.1.36");
+        two.extend(cargo("1.0.0", "1.0.1"));
+        assert_eq!(new(&two), None);
+        let mut code = cargo("0.1.35", "0.1.36");
+        code.extend(fixture_card(1).files);
+        assert_eq!(new(&code), None);
+        assert_eq!(new(&[]), None);
     }
 
     #[test]
