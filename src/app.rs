@@ -1654,6 +1654,8 @@ impl App {
                 texts
             }
             CardKind::Tell(tc) => vec![tc.message.text.clone()],
+            // Drawn as it came, its Markdown not read.
+            CardKind::Choice(cc) => return (vec![Said::User(cc.shown_text())], None),
             _ => Vec::new(),
         };
         (messages.into_iter().map(Said::Claude).collect(), None)

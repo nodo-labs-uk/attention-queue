@@ -17,7 +17,7 @@ struct Source {
 /// A character the screen may add, drop or draw another way: a space, a
 /// border or a Markdown mark.
 fn is_mark(c: char) -> bool {
-    c.is_whitespace() || matches!(c, '\u{2500}'..='\u{259f}') || "*#`->|\\•●⏺❯⎿".contains(c)
+    c.is_whitespace() || matches!(c, '\u{2500}'..='\u{259f}') || "*#`->|\\•●⏺❯⎿▸".contains(c)
 }
 
 impl Source {
@@ -246,6 +246,58 @@ mod tests {
         );
         // Over two messages, no single one has it all.
         assert_eq!(copy("fix", "through"), None);
+    }
+
+    #[test]
+    fn a_choice_cards_question_and_options_are_copied_unwrapped() {
+        let choice = |label: &str, description: &str| crate::choice::Choice {
+            label: label.into(),
+            description: description.into(),
+        };
+        for multi in [false, true] {
+            let question = "Which **way** should the export of the old records go, given that they \
+                            are spread over two servers?";
+            let long = "Slower, but every record is checked against the one it replaces before \
+                        it is written";
+            let mut a = crate::ui::tests::app();
+            a.queue.push(crate::queue::tests::card(
+                1,
+                "/w/api",
+                crate::model::CardKind::Choice(crate::choice::ChoiceCard {
+                    req_id: 1,
+                    input: serde_json::Value::Null,
+                    questions: vec![crate::choice::ChoiceQuestion {
+                        question: question.into(),
+                        header: "Export".into(),
+                        options: vec![choice("All at once", ""), choice("In batches", long)],
+                        multi,
+                    }],
+                    answers: Vec::new(),
+                    cursor: 1,
+                    ticked: [1].into(),
+                    flag: Default::default(),
+                }),
+                0,
+            ));
+            let screen = crate::ui::tests::render(&a, 60, 30);
+            let rows: Vec<String> = screen
+                .lines()
+                .map(|l| l.trim_matches('"').trim_end().to_string())
+                .collect();
+            let (messages, _) = a.selected_from();
+            let copy = |from, to| as_written(&picked(&rows, from, to), &messages);
+            assert_eq!(copy("Which", "servers?").unwrap(), question);
+            assert_eq!(copy("Slower", "written").unwrap(), long);
+            let (hint, off, on) = if multi {
+                (format!("{}\n", crate::choice::TICK_HINT), "[ ] ", "[x] ")
+            } else {
+                (String::new(), "", "")
+            };
+            assert_eq!(
+                copy("Which", "written").unwrap(),
+                format!("{question}\n{hint}\n1  {off}All at once\n2  {on}In batches\n{long}")
+            );
+        }
     }
 
     #[test]
