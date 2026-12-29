@@ -1,6 +1,5 @@
 ---
 source: src/ui/permission.rs
-assertion_line: 455
 expression: text
 ---
 " aq   ▌▌ PERMISSION  socratui · window %1     1 permission  "
@@ -13,5 +12,5 @@ expression: text
 "    Bash                                                    "
 "    gh pr merge 5 --squash                                  "
 "                                                            "
-"    y  allow   n  deny   g  go to window   c  copy   b  /   "
+"    y  allow   n  deny   v  request   g  go to window   c   "
 "                                                            "

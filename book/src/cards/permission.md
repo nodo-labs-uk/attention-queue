@@ -4,11 +4,11 @@ When Claude asks for permission to run a tool, the `PermissionRequest` hook send
 
 ## What the card shows
 
-The card shows Haiku's summary, then the tool's name. The request itself is hidden until `v` shows it under the tool's name. A shell command's time limit and own description follow the tool's name, so the request below is only the command. A chain of commands shows one step a line, after its `&&`, `||` or `;`, and your home folder shows as `~`. A quoted text of several lines, such as a commit message, shows only its first line and `…`. What runs is the command as written. A plan that Claude asks you to approve shows as its text. Other fields show as `key: value` lines. Long lines wrap at spaces.
+The card shows Haiku's summary, then the tool's name. The request itself is hidden until `v` shows it under the tool's name. With the request shown, a shell command's time limit and own description follow the tool's name, so the request below is only the command. A chain of commands shows one step a line, after its `&&`, `||` or `;`, and your home folder shows as `~`. A quoted text of several lines, such as a commit message, shows only its first line and `…`. What runs is the command as written. A plan that Claude asks you to approve shows as its text. Other fields show as `key: value` lines. Long lines wrap at spaces.
 
 ## The summary
 
-Above the request, a line starting `Summary:` says what the call does and what the agent wants it for. aq asks Claude Haiku for it when the card arrives, through your own `claude` login, with the last two turns of the session, so Haiku knows what the agent is working on. For a merge it says what the pull request changes. It takes a second or two; until then the line reads `Summarising…`. Without Claude Code, [Codex's fast model writes it](../agents.md#summaries-without-claude).
+Above the request, a line starting `Summary:` says what the call does, in one sentence of about 20 words. It leads with anything lasting, such as what is deleted, changed outside the repository or sent to another machine, and leaves out set-up and checks. aq asks Claude Haiku for it when the card arrives, through your own `claude` login, with the last two turns of the session, so Haiku knows what the agent is working on. For a merge it says what the pull request changes. It takes a second or two; until then the line reads `Summarising…`. Without Claude Code, [Codex's fast model writes it](../agents.md#summaries-without-claude).
 
 On a plan, Haiku lists the plan's key points instead, one per line under `Key points:`, in up to eight rows. Anything risky, or a question the plan leaves for you, comes first.
 
@@ -20,7 +20,7 @@ Claude Code shows its own "Would you like to proceed?" menu for a plan as well a
 
 The summary is a model's reading of the request and it can be wrong. The request is what Claude will run: `v` shows it.
 
-`y` allows on the summary alone. Until the summary arrives, `y` waits for it. If there is no summary to go on, because it failed or the screen is too short to show it, the card shows the request and `y` needs you to have scrolled to its end. The same holds if you open the request with `v` before the summary arrives. A [flagged action](flagged.md) always shows its whole request.
+`y` allows on the summary alone. Until the summary arrives, `y` waits for it. If there is no summary to go on, because it failed or the screen is too short to show it, the card shows the request and `y` needs you to have scrolled to its end. The same holds if you open the request with `v` before the summary arrives. A [flagged action](flagged.md) hides its request in the same way, under the summary in its band.
 
 ## Keys
 
