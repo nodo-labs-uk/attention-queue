@@ -58,6 +58,10 @@ pub enum JobKind {
         index: usize,
         session_id: Option<String>,
     },
+    /// Say what the code picked on a review card does, and define what it
+    /// calls, on the small model with the project's files to read: question
+    /// `index` of ask window `window`.
+    Explain { window: u64, index: usize },
     /// Say what a permission card's tool call does and what it is for, on the
     /// small model. With a session it is a fork of that live session.
     Gist { session_id: Option<String> },
@@ -88,7 +92,10 @@ impl JobKind {
             | JobKind::FlagQuestion { session_id }
             | JobKind::Items { session_id }
             | JobKind::CardAsk { session_id, .. } => session_id.as_deref(),
-            JobKind::Quiz | JobKind::Peer { .. } | JobKind::Judge { .. } => None,
+            JobKind::Quiz
+            | JobKind::Peer { .. }
+            | JobKind::Judge { .. }
+            | JobKind::Explain { .. } => None,
         }
     }
 
@@ -133,7 +140,10 @@ impl LlmJob {
             JobKind::Flag { .. } => Some(FLAG_SCHEMA),
             JobKind::FlagQuestion { .. } => Some(FLAG_QUESTION_SCHEMA),
             JobKind::Items { .. } => Some(ITEMS_SCHEMA),
-            JobKind::Ask { .. } | JobKind::Gist { .. } | JobKind::CardAsk { .. } => None,
+            JobKind::Ask { .. }
+            | JobKind::Explain { .. }
+            | JobKind::Gist { .. }
+            | JobKind::CardAsk { .. } => None,
         }
     }
 
@@ -146,6 +156,7 @@ impl LlmJob {
                 | JobKind::Flag { .. }
                 | JobKind::FlagQuestion { .. }
                 | JobKind::Ask { .. }
+                | JobKind::Explain { .. }
                 | JobKind::Items { .. }
                 | JobKind::CardAsk { deep: false, .. }
         )
@@ -572,9 +583,9 @@ pub fn claude_command(job: &LlmJob) -> Command {
     if job.fast() {
         // Not plan mode: in it Claude Code runs Sonnet in place of Haiku.
         // Low effort and no thinking: thinking took most of a flag check.
-        // A question on a card may be answered in the project's files, so
-        // it can read them; the rest have no tools.
-        let tools = if matches!(job.kind, JobKind::CardAsk { .. }) {
+        // A question on a card, or about picked code, may be answered in the
+        // project's files, so it can read them; the rest have no tools.
+        let tools = if matches!(job.kind, JobKind::CardAsk { .. } | JobKind::Explain { .. }) {
             "Read,Grep,Glob"
         } else {
             ""

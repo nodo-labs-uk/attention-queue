@@ -45,6 +45,8 @@ aq merges only what you reviewed. It refuses if GitHub has commits that are not 
 
 ## Asking about a PR
 
+`w` says what the line, or the range you picked with `V`, does, and what the functions in it are: see [What does this code do?](review.md#what-does-this-code-do).
+
 `W` asks a copy of the session where the PR stands, with the PR's description, on your own PR or someone else's. `b` asks a [side question](../tools.md#side-questions) with `/btw` when a session works in the PR's folder.
 
 ## Someone else's PR

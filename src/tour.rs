@@ -807,6 +807,7 @@ impl App {
                         answer: crate::ask::Answer::Done(WHERE_WEB_IS.into()),
                         fallback: false,
                         btw: false,
+                        code: None,
                     }],
                     input: None,
                     scroll: 0,

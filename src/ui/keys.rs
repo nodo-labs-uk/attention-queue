@@ -38,6 +38,7 @@ fn review_keys(rc: &ReviewCard) -> Vec<(&'static str, String)> {
         ("d", "done".into()),
         ("u", "show done".into()),
         ("V", "range".into()),
+        ("w", "what is this".into()),
         ("x", "delete".into()),
         ("e", "edit".into()),
         ("f", "files".into()),
