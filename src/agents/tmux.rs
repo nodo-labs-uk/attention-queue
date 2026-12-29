@@ -986,7 +986,7 @@ fn close_btw(pane: &str) {
 }
 
 /// `pane`'s screen with its colours, on aq's server.
-fn capture_styled(pane: &str) -> Result<String> {
+pub fn capture_styled(pane: &str) -> Result<String> {
     let mut cmd = Command::new("tmux");
     cmd.args(["capture-pane", "-p", "-e", "-t", pane]);
     let (status, out, err) =

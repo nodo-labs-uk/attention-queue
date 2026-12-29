@@ -1541,7 +1541,8 @@ impl App {
                 return self.read_conversation();
             }
         }
-        let width = self.screen.map_or(80, |(w, _)| w as usize);
+        let screen = self.screen.map_or(80, |(w, _)| w);
+        let width = crate::ui::empty::conversation_width(self, screen);
         let rows = match self.picked_conversation() {
             Some(Ok(said)) => crate::ui::empty::conversation_rows(said, width).len(),
             _ => 0,
@@ -1568,6 +1569,7 @@ impl App {
     fn redraw_after_broadcast(&mut self, pane: &str, text: &Result<String, String>) -> Vec<Effect> {
         let broadcast = text
             .as_ref()
+            .map(|t| crate::agents::plain_screen(t))
             .is_ok_and(|t| t.lines().any(crate::agents::is_broadcast));
         if !broadcast {
             if self.redrawn.as_deref() == Some(pane) {

@@ -317,7 +317,7 @@ pub fn plain_screen(styled: &str) -> String {
 }
 
 /// `line` without its colour escapes and hyperlinks.
-fn strip_escapes(line: &str) -> String {
+pub(crate) fn strip_escapes(line: &str) -> String {
     let mut out = String::new();
     let mut chars = line.chars();
     while let Some(c) = chars.next() {

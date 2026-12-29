@@ -9,6 +9,9 @@ pub const TAB: &str = "    ";
 
 /// A character's width in columns.
 pub fn cols(c: char) -> usize {
+    if matches!(c, ' '..='~') {
+        return 1;
+    }
     Line::from(c.to_string()).width()
 }
 

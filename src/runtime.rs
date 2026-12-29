@@ -1700,7 +1700,7 @@ fn spawn_effect_worker(
                     session_id,
                 }),
                 Job::Capture(pane) => Some(Msg::PaneCaptured {
-                    text: crate::agents::tmux::capture_pane(&pane, &[])
+                    text: crate::agents::tmux::capture_styled(&pane)
                         .map_err(|e| format!("Could not read {pane}: {e:#}")),
                     pane,
                 }),
