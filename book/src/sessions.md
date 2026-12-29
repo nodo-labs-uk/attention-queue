@@ -16,7 +16,7 @@ While aq's window is showing, tmux's own status line is hidden, since the tabs l
 
 ![z hides the tabs and shows the picked session in a centred column; h and l still switch sessions](media/zen.svg)
 
-`z` hides the tabs and shows the picked session in the same centred column as the cards, under its caption. `h` and `l` still switch sessions, and `z` again brings the tabs back. aq remembers the setting when it restarts.
+`z` hides the tabs and shows the picked session in the same centred column as the cards, under its caption. `h` and `l` still switch sessions, and `z` again brings the tabs back. aq remembers the setting when it restarts. If the session's screen has a table wider than the column, the column widens to fit it, up to the width of the window.
 
 ## Keys
 

@@ -11,7 +11,7 @@ use crate::flag::FlagState;
 use crate::model::{AgentId, Card, CardKind, Checkout};
 use crate::review::APPROVE_MESSAGE;
 use crate::ui::input::TextInput;
-use crate::visible::visible_lines;
+use crate::visible::{cols, visible_lines};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QuestionCard {
@@ -88,56 +88,61 @@ impl QuestionCard {
     /// The message as rows of at most `width` characters, its Markdown
     /// read: headings, bold, code, bullets, quotes, rules and tables.
     pub fn rows(&self, width: usize) -> Vec<Row> {
-        let width = width.max(8);
-        let mut rows = Vec::new();
-        let mut in_code = false;
-        let mut table: Vec<Vec<String>> = Vec::new();
-        for line in visible_lines(&self.text) {
-            if !in_code && let Some(cells) = table_line(&line) {
-                table.push(cells);
-                continue;
-            }
-            if !table.is_empty() {
-                table_rows(&std::mem::take(&mut table), width, &mut rows);
-            }
-            let trimmed = line.trim_start();
-            if trimmed.starts_with("```") {
-                in_code = !in_code;
-                continue;
-            }
-            if in_code {
-                // Code keeps its own line breaks; a long line is cut, not
-                // flowed.
-                let chars: Vec<(Kind, char)> = format!("  {line}")
-                    .chars()
-                    .map(|c| (Kind::Code, c))
-                    .collect();
-                rows.extend(chars.chunks(width).map(pieces));
-                continue;
-            }
-            let Some((indent, mark, body, kind)) = shape(&line) else {
-                rows.push(vec![(Kind::Mark, "─".repeat(width.min(40)))]);
-                continue;
-            };
-            if body.is_empty() && mark.is_empty() {
-                rows.push(Row::new());
-                continue;
-            }
-            // Later rows of a bullet line up under its text.
-            let first: Vec<(Kind, char)> = " "
-                .repeat(indent)
-                .chars()
-                .map(|c| (Kind::Plain, c))
-                .chain(mark.chars().map(|c| (Kind::Mark, c)))
-                .collect();
-            let hang = first.len().min(width / 2);
-            flow(&first, &inline(body, kind), hang, width, &mut rows);
+        markdown_rows(&self.text, width)
+    }
+}
+
+/// `text` as rows of at most `width` columns, its Markdown read.
+pub fn markdown_rows(text: &str, width: usize) -> Vec<Row> {
+    let width = width.max(8);
+    let mut rows = Vec::new();
+    let mut in_code = false;
+    let mut table: Vec<Vec<String>> = Vec::new();
+    for line in visible_lines(text) {
+        if !in_code && let Some(cells) = table_line(&line) {
+            table.push(cells);
+            continue;
         }
         if !table.is_empty() {
-            table_rows(&table, width, &mut rows);
+            table_rows(&std::mem::take(&mut table), width, &mut rows);
         }
-        rows
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("```") {
+            in_code = !in_code;
+            continue;
+        }
+        if in_code {
+            // Code keeps its own line breaks; a long line is cut, not
+            // flowed.
+            let chars: Vec<(Kind, char)> = format!("  {line}")
+                .chars()
+                .map(|c| (Kind::Code, c))
+                .collect();
+            rows.extend(chars.chunks(width).map(pieces));
+            continue;
+        }
+        let Some((indent, mark, body, kind)) = shape(&line) else {
+            rows.push(vec![(Kind::Mark, "─".repeat(width.min(40)))]);
+            continue;
+        };
+        if body.is_empty() && mark.is_empty() {
+            rows.push(Row::new());
+            continue;
+        }
+        // Later rows of a bullet line up under its text.
+        let first: Vec<(Kind, char)> = " "
+            .repeat(indent)
+            .chars()
+            .map(|c| (Kind::Plain, c))
+            .chain(mark.chars().map(|c| (Kind::Mark, c)))
+            .collect();
+        let hang = first.len().min(width / 2);
+        flow(&first, &inline(body, kind), hang, width, &mut rows);
     }
+    if !table.is_empty() {
+        table_rows(&table, width, &mut rows);
+    }
+    rows
 }
 
 /// The cells of a Markdown table line, one that starts and ends with `|`.
@@ -195,7 +200,7 @@ fn table_rows(lines: &[Vec<String>], width: usize, rows: &mut Vec<Row>) {
     let mut natural = vec![1usize; n];
     for line in &body {
         for (c, cell) in line.iter().enumerate() {
-            natural[c] = natural[c].max(cell.len());
+            natural[c] = natural[c].max(width_of(cell));
         }
     }
     // Columns that fit in a fair share keep their width; the others share
@@ -248,7 +253,7 @@ fn table_rows(lines: &[Vec<String>], width: usize, rows: &mut Vec<Row>) {
                     bar(&mut row);
                 }
                 let part = cells[c].get(r).cloned().unwrap_or_default();
-                let pad = widths[c].saturating_sub(part.len());
+                let pad = widths[c].saturating_sub(width_of(&part));
                 row.extend(part);
                 if c + 1 < n {
                     row.extend(std::iter::repeat_n((Kind::Plain, ' '), pad));
@@ -342,9 +347,14 @@ fn inline(text: &str, base: Kind) -> Vec<(Kind, char)> {
     out
 }
 
-/// Lays `first` then `body` out in rows of `width`, breaking at spaces
-/// where it can; rows after the first start `hang` spaces in.
-fn flow(
+/// How many columns `chars` take.
+fn width_of(chars: &[(Kind, char)]) -> usize {
+    chars.iter().map(|&(_, c)| cols(c)).sum()
+}
+
+/// Lays `first` then `body` out in rows of `width` columns, breaking at
+/// spaces where it can; rows after the first start `hang` spaces in.
+pub(crate) fn flow(
     first: &[(Kind, char)],
     body: &[(Kind, char)],
     hang: usize,
@@ -354,20 +364,28 @@ fn flow(
     let mut row: Vec<(Kind, char)> = first.to_vec();
     let mut rest = body;
     loop {
-        let room = width.saturating_sub(row.len()).max(1);
-        if rest.len() <= room {
+        let room = width.saturating_sub(width_of(&row)).max(1);
+        let mut used = 0;
+        let fits = rest
+            .iter()
+            .take_while(|&&(_, c)| {
+                used += cols(c);
+                used <= room
+            })
+            .count();
+        if fits == rest.len() {
             row.extend_from_slice(rest);
             rows.push(pieces(&row));
             return;
         }
         // The last space that fits, else a cut mid-word.
-        let cut = rest[..=room.min(rest.len() - 1)]
+        let cut = rest[..=fits]
             .iter()
             .rposition(|(_, c)| *c == ' ')
             .filter(|&at| at > 0);
         let (line, next) = match cut {
             Some(at) => (&rest[..at], &rest[at + 1..]),
-            None => rest.split_at(room),
+            None => rest.split_at(fits.max(1)),
         };
         row.extend_from_slice(line);
         rows.push(pieces(&row));
@@ -1168,6 +1186,15 @@ mod tests {
             items: Default::default(),
         };
         assert!(q.has_table());
+        // A character two columns wide keeps the lines in place.
+        let marks = "| Step | Done |\n|---|---|\n| Build ✅ | yes |\n| Test | no |";
+        let bar = |r: &super::Row| {
+            let text: String = r.iter().map(|(_, t)| t.as_str()).collect();
+            let at = text.find(['│', '┼']).unwrap();
+            text[..at].chars().map(crate::visible::cols).sum::<usize>()
+        };
+        let bars: Vec<usize> = super::markdown_rows(marks, 40).iter().map(bar).collect();
+        assert_eq!(bars, [9; 4]);
         let text = |r: &super::Row| r.iter().map(|(_, t)| t.as_str()).collect::<String>();
         let lines: Vec<String> = q.rows(40).iter().map(text).collect();
         assert_eq!(

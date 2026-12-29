@@ -7,8 +7,11 @@ use ratatui::widgets::{Block, Paragraph, Wrap};
 use crate::agents::Agent;
 use crate::app::{App, project_name};
 use crate::model::{AgentId, Mode};
+use crate::question::{Kind, Row, flow, markdown_rows};
+use crate::theme::Theme;
 use crate::transcript::Said;
-use crate::visible::{push_visible, wrap};
+use crate::ui::question::kind_style;
+use crate::visible::{cols, push_visible, wrap_words};
 
 /// With agents: a strip of tabs, one per agent, and the picked agent's
 /// screen filling the rest. Without: a short note in the middle.
@@ -29,7 +32,7 @@ pub fn render(frame: &mut Frame, area: Rect, app: &App) {
     };
     if app.zen {
         // No tabs; the session sits in the cards' column, with its caption.
-        let column = super::text_card_area(area);
+        let column = zen_column(area, app);
         let [cap, live] =
             Layout::vertical([Constraint::Length(1), Constraint::Fill(1)]).areas(column);
         frame.render_widget(Paragraph::new(caption(app, picked, cap.width)), cap);
@@ -228,17 +231,103 @@ fn render_live(frame: &mut Frame, area: Rect, app: &App) {
         Some(Err(e)) => vec![Line::styled(e.clone(), Style::new().fg(t.hi))],
         Some(Ok(text)) => {
             // Wrapped to the area, so the bottom rows are counted after wrapping.
-            let mut rows = Vec::new();
-            for line in without_input_box(text) {
-                wrap(&live_line(line), area.width as usize, &mut |r| rows.push(r));
-            }
+            let rows = live_rows(text, area.width as usize);
             let skip = rows.len().saturating_sub(area.height as usize);
-            rows.drain(skip..)
-                .map(|r| Line::styled(r, Style::new().fg(t.fg)))
-                .collect()
+            rows[skip..].iter().map(|r| styled_line(r, t)).collect()
         }
     };
     frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), area);
+}
+
+/// The column the session gets in zen mode: the cards', or a wider one
+/// when its screen has a table that does not fit there.
+fn zen_column(area: Rect, app: &App) -> Rect {
+    let column = super::text_card_area(area);
+    let table = match app.picked_preview() {
+        Some(Ok(text)) if app.live_scroll == 0 => live_lines(text)
+            .iter()
+            .filter(|l| is_table_row(l))
+            .map(|l| l.iter().map(|&(_, c)| cols(c)).sum::<usize>())
+            .max()
+            .unwrap_or(0),
+        _ => 0,
+    };
+    let width = (table as u16)
+        .min(area.width.saturating_sub(4))
+        .max(column.width);
+    Rect {
+        x: area.x + (area.width - width) / 2,
+        width,
+        ..column
+    }
+}
+
+/// How wide the conversation view is on a screen `width` wide.
+pub fn conversation_width(app: &App, width: u16) -> usize {
+    let area = Rect::new(0, 0, width, 1);
+    let area = if app.zen {
+        super::text_card_area(area)
+    } else {
+        area
+    };
+    area.width as usize
+}
+
+fn styled_line(row: &Row, t: &Theme) -> Line<'static> {
+    let span = |(kind, text): &(Kind, String)| Span::styled(text.clone(), kind_style(*kind, t));
+    Line::from(row.iter().map(span).collect::<Vec<_>>())
+}
+
+/// The lines of a session's screen, read with its colours, down to its
+/// input box. Only bold is kept of the colours.
+fn live_lines(screen: &str) -> Vec<Vec<(Kind, char)>> {
+    let plain = crate::agents::plain_screen(screen);
+    let shown = without_input_box(&plain).len();
+    let mut bold = false;
+    screen
+        .lines()
+        .take(shown)
+        .map(|l| live_line(l, &mut bold))
+        .collect()
+}
+
+/// A line of a table as Claude Code draws it, with a border at both ends.
+fn is_table_row(line: &[(Kind, char)]) -> bool {
+    let first = line.iter().map(|&(_, c)| c).find(|c| *c != ' ');
+    let last = line.last().map(|&(_, c)| c);
+    matches!(first, Some('┌' | '├' | '│' | '└')) && matches!(last, Some('┐' | '┤' | '│' | '┘'))
+}
+
+/// The session's screen as rows of `width` columns. Its own terminal may be
+/// wider: text goes on at a space on the next row, under where it began,
+/// and a table or a rule, which would fall apart, is cut.
+fn live_rows(screen: &str, width: usize) -> Vec<Row> {
+    let mut rows = Vec::new();
+    for line in live_lines(screen) {
+        let wide = line.iter().map(|&(_, c)| cols(c)).sum::<usize>() > width;
+        let rule = line.iter().all(|&(_, c)| c == '─');
+        if wide && (rule || is_table_row(&line)) {
+            let mut used = 1;
+            let mut cut: Vec<(Kind, char)> = line
+                .iter()
+                .copied()
+                .take_while(|&(_, c)| {
+                    used += cols(c);
+                    used <= width
+                })
+                .collect();
+            cut.push((Kind::Plain, if rule { '─' } else { '…' }));
+            flow(&cut, &[], 0, width, &mut rows);
+            continue;
+        }
+        let indent = line.iter().take_while(|&&(_, c)| c == ' ').count();
+        let (lead, text) = line.split_at(indent);
+        // Under the text of a reply, a prompt or a bullet, not its mark.
+        let marked = matches!(text, [(_, '●' | '❯' | '-' | '•' | '⎿'), (_, ' '), ..]);
+        let hang = (indent + if marked { 2 } else { 0 }).min(width / 2);
+        flow(lead, text, hang, width, &mut rows);
+    }
+    rows
 }
 
 /// What a row of the conversation view shows.
@@ -251,8 +340,9 @@ pub enum RowKind {
 }
 
 /// The conversation as rows of `width`: a prompt marked `❯`, a reply `●`,
-/// a tool call `⎿`, with a blank row before each prompt and reply.
-pub fn conversation_rows(said: &[Said], width: usize) -> Vec<(RowKind, String)> {
+/// a tool call `⎿`, with a blank row before each prompt and reply. A
+/// reply's Markdown is read, as on a card.
+pub fn conversation_rows(said: &[Said], width: usize) -> Vec<(RowKind, Row)> {
     let mut rows = Vec::new();
     for s in said {
         let (kind, mark, text) = match s {
@@ -261,16 +351,24 @@ pub fn conversation_rows(said: &[Said], width: usize) -> Vec<(RowKind, String)> 
             Said::Tool(t) => (RowKind::Tool, "  ⎿ ", t),
         };
         if kind != RowKind::Tool && !rows.is_empty() {
-            rows.push((RowKind::Gap, String::new()));
+            rows.push((RowKind::Gap, Row::new()));
         }
         let indent = " ".repeat(mark.chars().count());
         let room = width.saturating_sub(indent.len()).max(1);
         let mut first = true;
+        let mut put = |mut row: Row| {
+            let lead = if first { mark } else { indent.as_str() };
+            first = false;
+            row.insert(0, (Kind::Plain, lead.to_string()));
+            rows.push((kind, row));
+        };
+        if kind == RowKind::Claude {
+            markdown_rows(text, room).into_iter().for_each(&mut put);
+            continue;
+        }
         for line in text.lines() {
-            wrap(&visible(line.trim_end()), room, &mut |r| {
-                let lead = if first { mark } else { indent.as_str() };
-                first = false;
-                rows.push((kind, format!("{lead}{r}")));
+            wrap_words(&visible(line.trim_end()), room, &mut |r| {
+                put(vec![(Kind::Plain, r)]);
             });
         }
     }
@@ -302,13 +400,14 @@ fn render_conversation(frame: &mut Frame, area: Rect, app: &App) {
     let end = rows.len() - back;
     let mut lines: Vec<Line> = rows[end.saturating_sub(height)..end]
         .iter()
-        .map(|(kind, text)| {
+        .map(|(kind, row)| {
             let style = match kind {
+                RowKind::Claude => return styled_line(row, t),
                 RowKind::User => Style::new().fg(t.acc).add_modifier(Modifier::BOLD),
-                RowKind::Claude => Style::new().fg(t.fg),
                 RowKind::Tool | RowKind::Gap => dim,
             };
-            Line::styled(text.clone(), style)
+            let text: String = row.iter().map(|(_, s)| s.as_str()).collect();
+            Line::styled(text, style)
         })
         .collect();
     let more = if back > 0 {
@@ -330,11 +429,50 @@ pub(crate) fn visible(s: &str) -> String {
     out
 }
 
-/// A row of the session's screen as its terminal draws it: Claude Code
-/// pads its marks with non-breaking spaces, which a terminal shows as
-/// spaces. Other hidden characters are spelled out.
-fn live_line(line: &str) -> String {
-    visible(line.replace('\u{a0}', " ").trim_end())
+/// A row of the session's screen as its terminal draws it, in bold where
+/// that is; `bold` goes on from one line to the next. Claude Code pads its
+/// marks with non-breaking spaces, which a terminal shows as spaces. Other
+/// hidden characters are spelled out.
+fn live_line(line: &str, bold: &mut bool) -> Vec<(Kind, char)> {
+    let mut out: Vec<(Kind, char)> = Vec::new();
+    for (i, part) in line.split('\x1b').enumerate() {
+        // Put back what the split took, so one place knows the escapes.
+        let escaped = if i == 0 {
+            part.to_string()
+        } else {
+            if let Some((sgr, _)) = part.strip_prefix('[').and_then(|p| p.split_once('m'))
+                && sgr.chars().all(|c| c.is_ascii_digit() || c == ';')
+            {
+                *bold = bold_after(sgr, *bold);
+            }
+            format!("\x1b{part}")
+        };
+        let text = visible(&crate::agents::strip_escapes(&escaped).replace('\u{a0}', " "));
+        let kind = if *bold { Kind::Bold } else { Kind::Plain };
+        out.extend(text.chars().map(|c| (kind, c)));
+    }
+    let end = out.iter().rposition(|&(_, c)| !c.is_whitespace());
+    out.truncate(end.map_or(0, |e| e + 1));
+    out
+}
+
+/// Whether text is bold after the colour codes `sgr`.
+fn bold_after(sgr: &str, mut bold: bool) -> bool {
+    let mut codes = sgr.split(';');
+    while let Some(code) = codes.next() {
+        match code {
+            "1" => bold = true,
+            "" | "0" | "22" => bold = false,
+            // A colour's own numbers are not codes.
+            "38" | "48" => match codes.next() {
+                Some("5") => drop(codes.next()),
+                Some("2") => drop(codes.nth(2)),
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+    bold
 }
 
 /// The screen's lines down to Claude Code's input box: the rule above its
@@ -362,13 +500,18 @@ fn agent_project(a: &Agent) -> String {
 #[cfg(test)]
 mod tests {
     use super::without_input_box;
+    use crate::question::{Kind, Row};
+
+    fn text(row: &Row) -> String {
+        row.iter().map(|(_, s)| s.as_str()).collect()
+    }
 
     #[test]
     fn agent_text_is_shown_with_controls_spelled_out() {
         use crate::transcript::Said;
         let said = [Said::Claude("ok \u{1b}[2J\u{202e}gnp.exe".into())];
         let rows = super::conversation_rows(&said, 80);
-        let all: String = rows.iter().map(|(_, r)| r.as_str()).collect();
+        let all: String = rows.iter().map(|(_, r)| text(r)).collect();
         assert!(
             !all.contains('\u{1b}') && !all.contains('\u{202e}'),
             "{all:?}"
@@ -378,15 +521,70 @@ mod tests {
 
     #[test]
     fn the_live_screen_shows_a_non_breaking_space_as_the_terminal_does() {
+        let line = |s: &str| -> String {
+            let chars = super::live_line(s, &mut false);
+            chars.into_iter().map(|(_, c)| c).collect()
+        };
+        assert_eq!(line("  ⎿ \u{a0}Added 6 lines  "), "  ⎿  Added 6 lines");
+        assert_eq!(line("x\u{202e}y"), "x\\u{202e}y", "still spelled out");
+    }
+
+    #[test]
+    fn a_scrolled_back_reply_shows_its_markdown_as_style() {
+        use crate::transcript::Said;
+        let reply = "**They cost** the `same`.\n\n| Plan | Price |\n|---|---|\n| Plus | $20 |";
+        let said = [
+            Said::User("what of **this**?".into()),
+            Said::Claude(reply.into()),
+        ];
+        let rows = super::conversation_rows(&said, 40);
+        let lines: Vec<String> = rows.iter().map(|(_, r)| text(r)).collect();
         assert_eq!(
-            super::live_line("  ⎿ \u{a0}Added 6 lines  "),
-            "  ⎿  Added 6 lines"
+            lines,
+            [
+                "❯ what of **this**?",
+                "",
+                "● They cost the same.",
+                "  ",
+                "  Plan │ Price",
+                "  ─────┼──────",
+                "  Plus │ $20",
+            ]
         );
-        assert_eq!(
-            super::live_line("x\u{202e}y"),
-            "x\\u{202e}y",
-            "still spelled out"
-        );
+        assert!(rows[2].1.contains(&(Kind::Bold, "They cost".into())));
+        assert!(rows[2].1.contains(&(Kind::Code, "same".into())));
+    }
+
+    #[test]
+    fn the_live_screen_keeps_bold_and_breaks_between_words() {
+        // 38;5;1 is a colour, and bold goes on over the end of a line.
+        let screen = "● \u{1b}[1mBold\u{1b}[0m \u{1b}[38;5;1mred one two\u{1b}[39m\n\u{1b}[1ma\nb\u{1b}[22mc\n";
+        let rows = super::live_rows(screen, 14);
+        let lines: Vec<String> = rows.iter().map(text).collect();
+        assert_eq!(lines, ["● Bold red one", "  two", "a", "bc"]);
+        assert_eq!(rows[0][1], (Kind::Bold, "Bold".into()));
+        assert_eq!(rows[0][2], (Kind::Plain, " red one".into()));
+        assert_eq!(rows[3][0], (Kind::Bold, "b".into()));
+    }
+
+    #[test]
+    fn a_live_table_widens_the_zen_column_or_is_cut_never_wrapped() {
+        use crate::app::tests::{agent, app};
+        let cell = "x".repeat(120);
+        let screen = format!("  │ {cell} │\n  ├─{}─┤\nend", "─".repeat(120));
+        let mut a = app();
+        a.agents = vec![agent("%1", 1, "api", "/w/api", true)];
+        a.zen = true;
+        a.preview = Some(crate::app::Preview {
+            pane: "%1".into(),
+            text: Ok(screen.clone()),
+        });
+        let shown = crate::ui::tests::render(&a, 190, 20);
+        assert!(shown.contains(&format!("│ {cell} │")), "{shown}");
+        let rows = super::live_rows(&screen, 60);
+        assert_eq!(rows.len(), 3);
+        assert_eq!(text(&rows[0]).chars().count(), 60);
+        assert!(text(&rows[0]).ends_with("x…"));
     }
 
     #[test]

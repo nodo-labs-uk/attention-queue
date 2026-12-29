@@ -13,6 +13,7 @@ use crate::items::{Item, ItemKind, ItemList, Items};
 use crate::model::Card;
 use crate::question::{Kind, QuestionCard};
 use crate::tell::{TellCard, tell_name};
+use crate::theme::Theme;
 
 /// The keys of a tell card, on the card and along the bottom.
 pub const TELL_KEYS: [(&str, &str); 8] = [
@@ -367,16 +368,7 @@ fn render_text(
         .map(|row| {
             Line::from(
                 row.iter()
-                    .map(|(kind, text)| {
-                        let style = match kind {
-                            Kind::Plain => Style::new().fg(t.fg),
-                            Kind::Bold => bold,
-                            Kind::Code => Style::new().fg(t.key),
-                            Kind::Heading => Style::new().fg(t.acc).add_modifier(Modifier::BOLD),
-                            Kind::Mark => dim,
-                        };
-                        Span::styled(text.clone(), style)
-                    })
+                    .map(|(kind, text)| Span::styled(text.clone(), kind_style(*kind, t)))
                     .collect::<Vec<_>>(),
             )
         })
@@ -392,6 +384,17 @@ fn render_text(
         );
     }
     frame.render_widget(Paragraph::new(key_lines), keys);
+}
+
+/// How a piece of a session's Markdown is drawn.
+pub(super) fn kind_style(kind: Kind, t: &Theme) -> Style {
+    match kind {
+        Kind::Plain => Style::new().fg(t.fg),
+        Kind::Bold => Style::new().fg(t.fg).add_modifier(Modifier::BOLD),
+        Kind::Code => Style::new().fg(t.key),
+        Kind::Heading => Style::new().fg(t.acc).add_modifier(Modifier::BOLD),
+        Kind::Mark => Style::new().fg(t.dim),
+    }
 }
 
 #[cfg(test)]
