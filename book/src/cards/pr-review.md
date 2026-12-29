@@ -41,6 +41,8 @@ Comment as on any review card. `s` sends every comment to the Claude session in 
 
 If you approve with no comments, aq first asks whether the PR is ready to merge. `y` merges it with `gh pr merge`, by rebase unless you set another way with `F4` (`merge_method`: `rebase`, `merge` or `squash`). `n` approves without merging. aq switches and deletes no local branch.
 
+aq merges only what you reviewed. It refuses if GitHub has commits that are not on this computer, or if a file in the PR on GitHub differs from the one you reviewed, such as an edit that is not pushed yet. A new file that is not pushed does not stop the merge.
+
 ## Asking about a PR
 
 `W` asks a copy of the session where the PR stands, with the PR's description, on your own PR or someone else's. `b` asks a [side question](../tools.md#side-questions) with `/btw` when a session works in the PR's folder.
@@ -57,7 +59,7 @@ If you approve with no comments, aq first asks whether the PR is ready to merge.
 
 `s`, `a` and `X` open a summary box first. It counts where each comment will go and takes one line of text for the review. `Enter` posts and `Esc` cancels. A comment review or a request for changes needs a comment or a summary. Approving needs neither.
 
-When the review is posted, the card closes, and the worktree is removed under the same rules as `D` below. After an approval with no comments, aq first asks whether to merge the PR, as on your own PR. Merging needs your rights on the repo; if GitHub refuses, the status line says why.
+When the review is posted, the card closes, and the worktree is removed under the same rules as `D` below. After an approval with no comments, aq first asks whether to merge the PR, as on your own PR. aq merges only the commit you reviewed: if the PR has moved since, GitHub refuses. Merging also needs your rights on the repo. The status line says why a merge was refused.
 
 ## Where comments land
 

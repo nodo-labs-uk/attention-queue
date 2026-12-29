@@ -258,6 +258,12 @@ pub enum Msg {
         result: Result<String, String>,
         moved: bool,
     },
+    /// Whether the files of review card `card` have changed since its diff
+    /// was made, or why that could not be told.
+    ApprovalChecked {
+        card: u64,
+        moved: Result<bool, String>,
+    },
     /// The diff a `ComputeQuiz` effect asked for.
     QuizDiff {
         checkout: Checkout,
@@ -565,12 +571,21 @@ pub enum Effect {
         number: u64,
         known: Vec<PathBuf>,
     },
-    /// Merge PR `number` of `repo` by `method`, from clone `main`.
+    /// Merge PR `number` of `repo` by `method`, from clone `main`, if its
+    /// head is what was `reviewed`.
     MergePr {
         main: PathBuf,
         repo: String,
         number: u64,
         method: crate::config::MergeMethod,
+        reviewed: crate::pr::Reviewed,
+    },
+    /// Whether the files of `checkout` still are `tree`, the ones that
+    /// review card `card` shows. `Msg::ApprovalChecked` answers.
+    CheckApproval {
+        card: u64,
+        checkout: Checkout,
+        tree: String,
     },
     /// Remove the worktree `dir` that aq made for a PR, from clone `main`.
     RemovePrWorktree {
@@ -748,6 +763,8 @@ pub struct App {
     /// The card on screen, if its hook went away (answered in the window or
     /// timed out): it stays until a key moves on, and sends nothing.
     pub(crate) stale: Option<u64>,
+    /// The review card whose approval waits for its files to be checked.
+    checking_approval: Option<u64>,
     pub(crate) next_card_id: u64,
     /// Calls you allowed on held cards, for Claude Code asking again.
     pub(crate) allowed_held: Vec<crate::permission::AllowedCall>,
@@ -912,6 +929,11 @@ pub const PERMISSION_KEYS: [(char, &str); 4] = [
 /// aq is about to be stopped too.
 pub const SHUTDOWN_GRACE: Duration = Duration::from_secs(10);
 
+/// How often `a` finds that a review card's files have changed before it
+/// approves all the same: something other than the session may write there
+/// all the time.
+const MOVED_MAX: u32 = 2;
+
 /// How often aq reads the agents' versions and finds sessions running an
 /// older program than the one installed.
 const VERSIONS_EVERY: Duration = Duration::from_secs(10 * 60);
@@ -962,6 +984,7 @@ impl App {
             now: None,
             shown: None,
             stale: None,
+            checking_approval: None,
             next_card_id: 0,
             allowed_held: Vec::new(),
             pending_flags: Default::default(),
@@ -2334,6 +2357,7 @@ impl App {
                 result,
                 moved,
             } => self.on_peer_reviewed(id, checkout, result, moved),
+            Msg::ApprovalChecked { card, moved } => self.on_approval_checked(card, moved),
             Msg::QuizDiff {
                 checkout,
                 agent,
@@ -3405,7 +3429,7 @@ impl App {
             review::Action::Approve => {
                 let agent = card.agent.clone();
                 self.picked = Some(agent);
-                self.finish_review(true)
+                self.approve_unchanged(id)
             }
             review::Action::ToggleFullBranch => self.toggle_full_branch(),
             review::Action::Edit(target) => vec![Effect::Edit {
@@ -3447,6 +3471,83 @@ impl App {
                 round: rc.round,
             });
         }
+    }
+
+    /// `a` on review card `id`: approves once its files are known to be the
+    /// ones it shows. Only an approval that reaches the session needs that:
+    /// with none sent, the next round shows whatever changed since.
+    fn approve_unchanged(&mut self, id: u64) -> Vec<Effect> {
+        let Some(card) = self.queue.current().filter(|c| c.id == id) else {
+            return Vec::new();
+        };
+        let CardKind::Review(rc) = &card.kind else {
+            return Vec::new();
+        };
+        let told = self.agent(&card.agent).is_some_and(|a| a.waiting);
+        if !told || self.sending.contains_key(&id) || rc.moved >= MOVED_MAX {
+            return self.finish_review(true);
+        }
+        let effect = Effect::CheckApproval {
+            card: id,
+            checkout: card.checkout.clone(),
+            tree: rc.to_tree.clone(),
+        };
+        self.checking_approval = Some(id);
+        vec![effect]
+    }
+
+    /// The answer to `CheckApproval`: the approval goes ahead, or the card
+    /// shows the files as they are now and `a` is asked for again.
+    fn on_approval_checked(&mut self, id: u64, moved: Result<bool, String>) -> Vec<Effect> {
+        if self.checking_approval != Some(id) {
+            return Vec::new();
+        }
+        self.checking_approval = None;
+        let on_card = self.overlay.is_none() && self.queue.current().is_some_and(|c| c.id == id);
+        if !on_card {
+            self.set_status("Not approved: you moved on before the files were checked");
+            return Vec::new();
+        }
+        match moved {
+            Ok(false) => return self.finish_review(true),
+            Ok(true) => {}
+            Err(e) => {
+                self.set_status(format!("Not approved: the files could not be checked: {e}"));
+                return Vec::new();
+            }
+        }
+        let Some(card) = self.queue.current_mut() else {
+            return Vec::new();
+        };
+        let (checkout, agent) = (card.checkout.clone(), card.agent.clone());
+        let CardKind::Review(rc) = &mut card.kind else {
+            return Vec::new();
+        };
+        rc.moved += 1;
+        let (full_branch, moved) = (rc.show_full_branch, rc.moved);
+        let name = project_name(&checkout);
+        self.set_status(if moved < MOVED_MAX {
+            format!(
+                "Not approved: {name} changed since this diff. It is up to date now: a approves"
+            )
+        } else {
+            format!("Not approved: {name} keeps changing. a approves it whatever changes next")
+        });
+        // A second quick `a` must not approve a diff not looked at.
+        self.shown = Some(Shown {
+            id,
+            at: self.now,
+            preempted: true,
+        });
+        let last = self.rounds.get(&checkout.0).map(|r| r.tree.clone());
+        vec![Effect::ComputeReview(ReviewRequest {
+            from_tree: last.filter(|_| !full_branch),
+            base_ref: self.pr_base(&checkout),
+            checkout,
+            agent,
+            full_branch,
+            card: Some(id),
+        })]
     }
 
     /// `s` (send this round's comments) or `a` (approve). The card closes,
@@ -4290,7 +4391,7 @@ pub(crate) mod tests {
         let req = finish_round(&mut a);
         a.update(computed(req, "base", "t1", fixture_files()));
         let id = a.queue.current().unwrap().id;
-        a.update(key('a'));
+        press_a(&mut a);
         assert_eq!(a.queue.len(), 1);
         assert!(a.update(Msg::SendDone { card: id }).is_empty());
         assert!(a.queue.is_empty());
@@ -4306,7 +4407,7 @@ pub(crate) mod tests {
         a.update(computed(req.clone(), "base", "t1", fixture_files()));
         let id = a.queue.current().unwrap().id;
         assert_eq!(
-            a.update(key('a')),
+            press_a(&mut a),
             [Effect::Send {
                 agent: a.agents[0].id.clone(),
                 text: "Approved, carry on.".into(),
@@ -4362,9 +4463,79 @@ pub(crate) mod tests {
     /// `a`, and the send (if any) succeeds.
     fn approve(a: &mut App) {
         let id = a.queue.current().unwrap().id;
-        if !a.update(key('a')).is_empty() {
+        if !press_a(a).is_empty() {
             a.update(Msg::SendDone { card: id });
         }
+    }
+
+    /// `a`, with the card's files found as it shows them if aq looks.
+    pub(crate) fn press_a(a: &mut App) -> Vec<Effect> {
+        let effects = a.update(key('a'));
+        match effects.as_slice() {
+            [Effect::CheckApproval { card, .. }] => {
+                let (card, moved) = (*card, Ok(false));
+                a.update(Msg::ApprovalChecked { card, moved })
+            }
+            _ => effects,
+        }
+    }
+
+    /// `a` on a review card, up to the check of its files.
+    fn check_approval(a: &mut App) -> (u64, String) {
+        match a.update(key('a')).as_slice() {
+            [Effect::CheckApproval { card, tree, .. }] => (*card, tree.clone()),
+            e => panic!("expected one CheckApproval, got {e:?}"),
+        }
+    }
+
+    #[test]
+    fn a_on_files_that_changed_shows_them_and_asks_again() {
+        let mut a = app();
+        let req = finish_round(&mut a);
+        a.update(computed(req, "base", "t1", fixture_files()));
+        for tree in ["t1", "t2"] {
+            let (card, checked) = check_approval(&mut a);
+            assert_eq!(checked, tree, "the files on the card");
+            let moved = Ok(true);
+            let effects = a.update(Msg::ApprovalChecked { card, moved });
+            let [Effect::ComputeReview(req)] = effects.as_slice() else {
+                panic!("expected the new diff and nothing sent, got {effects:?}");
+            };
+            assert_eq!(req.card, Some(card));
+            assert!(a.status_text().unwrap().starts_with("Not approved: a "));
+            a.update(computed(req.clone(), "base", "t2", fixture_files()));
+            assert_eq!(review(&a).to_tree, "t2");
+            assert!(a.update(key('a')).is_empty(), "too quick to have looked");
+            // Two seconds later.
+            a.shown.as_mut().unwrap().at = Instant::now().checked_sub(Duration::from_secs(2));
+        }
+        // Something writes there all the time: the third time it goes.
+        let effects = a.update(key('a'));
+        assert!(matches!(effects.as_slice(), [Effect::Send { .. }]));
+    }
+
+    #[test]
+    fn an_approval_whose_files_were_not_checked_is_not_sent() {
+        let mut a = app();
+        let req = finish_round(&mut a);
+        a.update(computed(req, "base", "t1", fixture_files()));
+        let (card, _) = check_approval(&mut a);
+        let moved = Err("git failed".into());
+        assert!(a.update(Msg::ApprovalChecked { card, moved }).is_empty());
+        assert!(a.status_text().unwrap().contains("git failed"));
+        // A comment begun meanwhile is not lost to the approval.
+        let (card, _) = check_approval(&mut a);
+        a.update(key('c'));
+        let ok = || Msg::ApprovalChecked {
+            card,
+            moved: Ok(false),
+        };
+        assert!(a.update(ok()).is_empty());
+        assert!(a.status_text().unwrap().starts_with("Not approved"));
+        // The same answer again approves nothing either.
+        a.overlay = None;
+        assert!(a.update(ok()).is_empty());
+        assert_eq!(a.queue.len(), 1);
     }
 
     fn toggle(a: &mut App) -> ReviewRequest {
@@ -4451,7 +4622,7 @@ pub(crate) mod tests {
         a.update(Msg::Tick(t + Duration::from_millis(600)));
         assert!(matches!(
             a.update(at(1000)).as_slice(),
-            [Effect::Send { .. }]
+            [Effect::CheckApproval { .. }]
         ));
     }
 

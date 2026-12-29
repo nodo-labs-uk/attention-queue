@@ -109,19 +109,80 @@ fn prs_of(r: &dyn Runner, dir: &Path, repo: &str, me: &Me) -> Result<Vec<PrSumma
     Ok(prs)
 }
 
-/// Merges PR `number` of `repo` by `method`, from clone `main`. Nothing
-/// local changes: no branch is switched or deleted.
+/// What the user reviewed of a PR they merge.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Reviewed {
+    /// The commit their review was posted on.
+    Commit(String),
+    /// The files of their own checkout, as a git tree: a session may have
+    /// pushed since the PR was opened.
+    Tree(String),
+}
+
+/// Merges PR `number` of `repo` by `method`, from clone `main`, if its head
+/// on GitHub is what was `reviewed`. Nothing local changes: no branch is
+/// switched or deleted.
 pub fn merge(
     r: &dyn Runner,
     main: &Path,
     repo: &str,
     number: u64,
     method: crate::config::MergeMethod,
+    reviewed: &Reviewed,
 ) -> Result<()> {
+    let head = match reviewed {
+        Reviewed::Commit(sha) => sha.clone(),
+        Reviewed::Tree(tree) => head_with(r, main, repo, number, tree)?,
+    };
     let n = number.to_string();
     let how = format!("--{}", method.name());
-    r.run_with(main, "gh", &["pr", "merge", &n, "-R", repo, &how], slow())?;
+    // GitHub refuses if the head has moved on from this commit.
+    let args = [
+        "pr",
+        "merge",
+        &n,
+        "-R",
+        repo,
+        &how,
+        "--match-head-commit",
+        &head,
+    ];
+    r.run_with(main, "gh", &args, slow())?;
     Ok(())
+}
+
+/// The head of PR `number` on GitHub, if all it holds is in `tree`. A file
+/// that only `tree` has is fine: it was reviewed and is not merged.
+fn head_with(r: &dyn Runner, main: &Path, repo: &str, number: u64, tree: &str) -> Result<String> {
+    let n = number.to_string();
+    let json = r.run(
+        main,
+        "gh",
+        &["pr", "view", &n, "-R", repo, "--json", "headRefOid"],
+    )?;
+    let v: Value = serde_json::from_str(&json).context("gh printed no JSON")?;
+    let head = text(&v["headRefOid"]);
+    let known = format!("{head}^{{commit}}");
+    if head.is_empty() || r.run(main, "git", &["cat-file", "-e", &known]).is_err() {
+        bail!("GitHub has commits that you have not reviewed");
+    }
+    let args = [
+        "diff",
+        "--name-only",
+        "--no-renames",
+        "--diff-filter=a",
+        &head,
+        tree,
+    ];
+    let differ = r.run(main, "git", &args)?;
+    let n = differ.lines().count();
+    if n > 0 {
+        let s = if n == 1 { "" } else { "s" };
+        bail!(
+            "{n} file{s} on GitHub differ from what you reviewed. Push or pull, then review again"
+        );
+    }
+    Ok(head)
 }
 
 /// One PR of `repo`, read in full.
@@ -757,12 +818,103 @@ mod tests {
     fn merge_runs_gh_with_the_method_from_the_main_clone() {
         use crate::config::MergeMethod;
         let r = DirRunner::new(&[
-            ("/m|gh pr merge 7 -R o/r --rebase", Ok("")),
-            ("/m|gh pr merge 7 -R o/r --squash", Err("not mergeable")),
+            (
+                "/m|gh pr merge 7 -R o/r --rebase --match-head-commit abc",
+                Ok(""),
+            ),
+            (
+                "/m|gh pr merge 7 -R o/r --squash --match-head-commit abc",
+                Err("not mergeable"),
+            ),
         ]);
-        merge(&r, Path::new("/m"), "o/r", 7, MergeMethod::Rebase).unwrap();
-        let e = merge(&r, Path::new("/m"), "o/r", 7, MergeMethod::Squash).unwrap_err();
+        let abc = Reviewed::Commit("abc".into());
+        let merge = |method| merge(&r, Path::new("/m"), "o/r", 7, method, &abc);
+        merge(MergeMethod::Rebase).unwrap();
+        let e = merge(MergeMethod::Squash).unwrap_err();
         assert_eq!(e.to_string(), "not mergeable");
+    }
+
+    use crate::flag::facts::Cli;
+
+    /// Real git in a throwaway clone, and a `gh` that says the PR's head is
+    /// `head` and notes each merge.
+    struct MergeRunner {
+        head: String,
+        merged: std::sync::Mutex<Vec<String>>,
+    }
+
+    impl Runner for MergeRunner {
+        fn run(&self, dir: &Path, program: &str, args: &[&str]) -> Result<String> {
+            self.run_with(dir, program, args, slow())
+        }
+
+        fn run_with(
+            &self,
+            dir: &Path,
+            program: &str,
+            args: &[&str],
+            opts: RunOpts,
+        ) -> Result<String> {
+            if program == "git" {
+                return Cli.run_with(dir, program, args, opts);
+            }
+            if args[1] == "view" {
+                return Ok(format!(r#"{{"headRefOid":"{}"}}"#, self.head));
+            }
+            self.merged.lock().unwrap().push(args.join(" "));
+            Ok(String::new())
+        }
+    }
+
+    #[test]
+    fn my_pr_merges_only_when_github_has_what_was_reviewed() {
+        let repo = tempfile::tempdir().unwrap();
+        let dir = repo.path();
+        let git = |args: &[&str]| {
+            let mut all = vec!["-c", "user.name=t", "-c", "user.email=t@t"];
+            all.extend(args);
+            Cli.run(dir, "git", &all).unwrap().trim().to_string()
+        };
+        let write = |name: &str, text: &str| std::fs::write(dir.join(name), text).unwrap();
+        let checkout = crate::model::Checkout::new(dir);
+        let try_merge = |head: &str| {
+            let r = MergeRunner {
+                head: head.into(),
+                merged: Default::default(),
+            };
+            let tree = Reviewed::Tree(crate::git::snapshot_tree(&checkout).unwrap());
+            let method = crate::config::MergeMethod::Rebase;
+            let result = merge(&r, dir, "o/r", 7, method, &tree).map_err(|e| e.to_string());
+            (result, r.merged.into_inner().unwrap())
+        };
+        git(&["init", "-q", "-b", "main"]);
+        write("a.txt", "one\n");
+        git(&["add", "-A"]);
+        git(&["commit", "-qm", "one"]);
+        let head = git(&["rev-parse", "HEAD"]);
+        // A file git does not know yet is not merged, so it does not count.
+        write("notes.txt", "mine\n");
+        let (result, merged) = try_merge(&head);
+        assert_eq!(result, Ok(()));
+        assert_eq!(
+            merged,
+            [format!(
+                "pr merge 7 -R o/r --rebase --match-head-commit {head}"
+            )]
+        );
+        // An edit that is not pushed: GitHub has the older file.
+        write("a.txt", "two\n");
+        let (result, merged) = try_merge(&head);
+        assert!(result.unwrap_err().starts_with("1 file on GitHub"));
+        assert!(merged.is_empty());
+        // A file on GitHub that the reviewed checkout does not have.
+        write("a.txt", "one\n");
+        std::fs::remove_file(dir.join("a.txt")).unwrap();
+        assert!(try_merge(&head).0.is_err());
+        // A commit someone else pushed is not here at all.
+        let (result, merged) = try_merge(&"0".repeat(40));
+        assert!(result.unwrap_err().contains("have not reviewed"));
+        assert!(merged.is_empty());
     }
 
     #[test]
