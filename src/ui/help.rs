@@ -148,6 +148,7 @@ A risky action Claude runs (a push, a merge, a PR comment, a release) is
 held in every mode on a permission card with a band: ▌▌ SOMEONE ELSE or
 AS YOU, or ▲ MAIN BRANCH, TAG, RELEASE, FORCE PUSH, DELETE BRANCH...
   y  allow, on the summary in the band   n  deny with a reason
+  v  show the whole request, or hide it again
   j/k scroll   PgUp/PgDn page   G end   g  go to the agent's window
   c  copy every link and code on the card, and list them to choose from
 A card whose band reads aq could not check this is held too.

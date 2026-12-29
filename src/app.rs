@@ -763,8 +763,9 @@ pub struct App {
     /// The card on screen, if its hook went away (answered in the window or
     /// timed out): it stays until a key moves on, and sends nothing.
     pub(crate) stale: Option<u64>,
-    /// The review card whose approval waits for its files to be checked.
-    checking_approval: Option<u64>,
+    /// The review card whose approval waits for its files to be checked, and
+    /// the tree it showed when `a` was pressed.
+    checking_approval: Option<(u64, String)>,
     pub(crate) next_card_id: u64,
     /// Calls you allowed on held cards, for Claude Code asking again.
     pub(crate) allowed_held: Vec<crate::permission::AllowedCall>,
@@ -3489,30 +3490,35 @@ impl App {
         if !told || self.sending.contains_key(&id) || rc.moved >= MOVED_MAX {
             return self.finish_review(true);
         }
+        let tree = rc.to_tree.clone();
         let effect = Effect::CheckApproval {
             card: id,
             checkout: card.checkout.clone(),
-            tree: rc.to_tree.clone(),
+            tree: tree.clone(),
         };
-        self.checking_approval = Some(id);
+        self.checking_approval = Some((id, tree));
         vec![effect]
     }
 
     /// The answer to `CheckApproval`: the approval goes ahead, or the card
     /// shows the files as they are now and `a` is asked for again.
     fn on_approval_checked(&mut self, id: u64, moved: Result<bool, String>) -> Vec<Effect> {
-        if self.checking_approval != Some(id) {
+        let Some((_, tree)) = self.checking_approval.take_if(|(card, _)| *card == id) else {
             return Vec::new();
-        }
-        self.checking_approval = None;
+        };
         let on_card = self.overlay.is_none() && self.queue.current().is_some_and(|c| c.id == id);
         if !on_card {
             self.set_status("Not approved: you moved on before the files were checked");
             return Vec::new();
         }
+        // A newer diff may have come onto the card during the check.
+        let same = matches!(
+            self.queue.current().map(|c| &c.kind),
+            Some(CardKind::Review(rc)) if rc.to_tree == tree
+        );
         match moved {
-            Ok(false) => return self.finish_review(true),
-            Ok(true) => {}
+            Ok(false) if same => return self.finish_review(true),
+            Ok(_) => {}
             Err(e) => {
                 self.set_status(format!("Not approved: the files could not be checked: {e}"));
                 return Vec::new();
@@ -4514,6 +4520,19 @@ pub(crate) mod tests {
         // Something writes there all the time: the third time it goes.
         let effects = a.update(key('a'));
         assert!(matches!(effects.as_slice(), [Effect::Send { .. }]));
+    }
+
+    #[test]
+    fn a_diff_that_came_during_the_check_is_not_approved() {
+        let mut a = app();
+        let req = finish_round(&mut a);
+        a.update(computed(req.clone(), "base", "t1", fixture_files()));
+        let (card, _) = check_approval(&mut a);
+        a.update(computed(req, "base", "t2", fixture_files()));
+        let moved = Ok(false);
+        let effects = a.update(Msg::ApprovalChecked { card, moved });
+        assert!(matches!(effects.as_slice(), [Effect::ComputeReview(_)]));
+        assert!(a.status_text().unwrap().starts_with("Not approved"));
     }
 
     #[test]
