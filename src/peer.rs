@@ -314,7 +314,8 @@ fn comments_from(name: &str, n: usize) -> String {
 
 /// The version number that `files` move the project to, when that is all
 /// they change: the same step in a manifest and, where there is one, its
-/// lock file. Anything not plainly the project's own version is `None`.
+/// lock file, under the project's name. Anything not plainly the project's
+/// own version is `None`.
 fn version_only(files: &[FileDiff]) -> Option<String> {
     let named = |f: &FileDiff, names: &[&str]| {
         let name = file_path(f).file_name();
@@ -324,6 +325,8 @@ fn version_only(files: &[FileDiff]) -> Option<String> {
         return None;
     }
     let mut step: Option<(&str, &str)> = None;
+    // The packages whose version changes, by manifest and by lock file.
+    let (mut own, mut locked) = (Vec::new(), Vec::new());
     for file in files {
         if file.status != FileStatus::Modified
             || file.binary
@@ -332,10 +335,13 @@ fn version_only(files: &[FileDiff]) -> Option<String> {
         {
             return None;
         }
+        let lock = named(file, &LOCKS);
         let json = file_path(file).extension() == Some("json".as_ref());
         for hunk in &file.hunks {
             // The TOML table the lines are in, once one is in sight.
             let mut table = "";
+            // The last name above, and whether it is on the line above.
+            let mut name = None;
             let mut old = None;
             for line in &hunk.lines {
                 match line {
@@ -345,13 +351,26 @@ fn version_only(files: &[FileDiff]) -> Option<String> {
                         }
                         if text.starts_with('[') {
                             table = text.trim_end();
+                            name = None;
                         }
+                        name = match (value_in(text, "name", json), name) {
+                            (Some(n), _) => Some((n, true)),
+                            (None, last) => last.map(|(n, _)| (n, false)),
+                        };
                     }
                     DiffLine::Del { text, .. } => {
                         if old.is_some() || !(json || VERSIONED.contains(&table)) {
                             return None;
                         }
                         old = Some(version_in(text, json)?);
+                        match name {
+                            // A lock file has each package's name right
+                            // above its version.
+                            Some((n, true)) if lock => locked.push(n),
+                            _ if lock => return None,
+                            Some((n, _)) => own.push(n),
+                            None => {}
+                        }
                     }
                     DiffLine::Add { text, .. } => {
                         let pair = (old.take()?, version_in(text, json)?);
@@ -365,6 +384,9 @@ fn version_only(files: &[FileDiff]) -> Option<String> {
                 return None;
             }
         }
+    }
+    if !locked.iter().all(|n| own.contains(n)) {
+        return None;
     }
     step.map(|(_, new)| new.to_string())
 }
@@ -382,16 +404,22 @@ const VERSIONED: [&str; 5] = [
     "[[package]]",
 ];
 
-/// The number in a line that only sets `version`.
-fn version_in(line: &str, json: bool) -> Option<&str> {
+/// The text in a line that only sets `key`.
+fn value_in<'a>(line: &'a str, key: &str, json: bool) -> Option<&'a str> {
     let value = if json {
-        let value = line.trim().strip_prefix("\"version\":")?.trim_start();
+        let line = line.trim().strip_prefix('"')?.strip_prefix(key)?;
+        let value = line.strip_prefix("\":")?.trim_start();
         value.strip_suffix(',').unwrap_or(value)
     } else {
-        let value = line.strip_prefix("version")?.trim_start();
+        let value = line.strip_prefix(key)?.trim_start();
         value.strip_prefix('=')?.trim()
     };
-    let number = value.strip_prefix('"')?.strip_suffix('"')?;
+    value.strip_prefix('"')?.strip_suffix('"')
+}
+
+/// The number in a line that only sets `version`.
+fn version_in(line: &str, json: bool) -> Option<&str> {
+    let number = value_in(line, "version", json)?;
     let plain = |c: char| c.is_ascii_alphanumeric() || ".-+".contains(c);
     (number.starts_with(|c: char| c.is_ascii_digit()) && number.chars().all(plain))
         .then_some(number)
@@ -1283,6 +1311,33 @@ mod tests {
                 "{path} {above}"
             );
         }
+        // A dependency in the lock file that moves by the same step.
+        let mut both = cargo("0.1.35", "0.1.36");
+        both.extend(line_changed(
+            "Cargo.lock",
+            "[[package]]\nname = \"helper\"",
+            "version = \"0.1.35\"",
+            "version = \"0.1.36\"",
+        ));
+        assert_eq!(new(&both), None);
+        let npm = |above: &str| {
+            let mut files = line_changed(
+                "package.json",
+                "{\n  \"name\": \"web\",",
+                &json("1.0.0"),
+                &json("1.0.1"),
+            );
+            files.extend(line_changed(
+                "package-lock.json",
+                above,
+                &json("1.0.0"),
+                &json("1.0.1"),
+            ));
+            files
+        };
+        assert_eq!(new(&npm("{\n  \"name\": \"web\",")).unwrap(), "1.0.1");
+        let dependency = "  \"name\": \"web\",\n  \"node_modules/helper\": {";
+        assert_eq!(new(&npm(dependency)), None);
         // Two different steps, or code beside the version.
         let mut two = cargo("0.1.35", "0.1.36");
         two.extend(cargo("1.0.0", "1.0.1"));
