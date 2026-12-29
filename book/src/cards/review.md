@@ -29,6 +29,12 @@ Moving: `j` `k` by line, `]c` `[c` by change, `H` `L` or `Tab` by file.
 
 Each time a session finishes a turn, aq starts a new round for that project. By default the card shows only what changed in this round. `r` switches to the whole branch, which helps when a fix touches code from an earlier round.
 
+## Files that change while you read
+
+If the files changed after the card's diff was made, for example because you edited one or another session works in the same folder, `a` does not approve. The card shows the files as they are now, and `a` approves those. If they keep changing, the third `a` approves all the same.
+
+The check is made when the approval goes to a waiting session. If the session is already working again, nothing is sent, and its next review shows what changed.
+
 ## Markdown
 
 Markdown files (plans, specs, READMEs) show as read: headings, bold, code and bullets are styled and their marks hidden. `m` shows the file as written.

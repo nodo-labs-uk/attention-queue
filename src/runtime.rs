@@ -695,11 +695,22 @@ fn apply(
                 repo,
                 number,
                 method,
+                reviewed,
             } => Job::MergePr {
                 main,
                 repo,
                 number,
                 method,
+                reviewed,
+            },
+            Effect::CheckApproval {
+                card,
+                checkout,
+                tree,
+            } => Job::CheckApproval {
+                card,
+                checkout,
+                tree,
             },
             Effect::PostReview {
                 dir,
@@ -926,6 +937,13 @@ enum Job {
         repo: String,
         number: u64,
         method: crate::config::MergeMethod,
+        reviewed: crate::pr::Reviewed,
+    },
+    /// Started on its own thread: it reads the whole checkout.
+    CheckApproval {
+        card: u64,
+        checkout: Checkout,
+        tree: String,
     },
     RemovePrWorktree {
         main: PathBuf,
@@ -1505,14 +1523,31 @@ fn spawn_effect_worker(
                     repo,
                     number,
                     method,
+                    reviewed,
                 } => {
                     let tx = tx.clone();
                     std::thread::spawn(move || {
-                        let said = match crate::pr::merge(&Cli, &main, &repo, number, method) {
+                        let merged =
+                            crate::pr::merge(&Cli, &main, &repo, number, method, &reviewed);
+                        let said = match merged {
                             Ok(()) => format!("Merged PR #{number} by {}", method.name()),
                             Err(e) => format!("Could not merge PR #{number}: {e:#}"),
                         };
                         let _ = tx.send(Msg::EffectFailed(said));
+                    });
+                    None
+                }
+                Job::CheckApproval {
+                    card,
+                    checkout,
+                    tree,
+                } => {
+                    let tx = tx.clone();
+                    std::thread::spawn(move || {
+                        let moved = git::snapshot_tree(&checkout)
+                            .map(|now| now != tree)
+                            .map_err(|e| format!("{e:#}"));
+                        let _ = tx.send(Msg::ApprovalChecked { card, moved });
                     });
                     None
                 }

@@ -283,7 +283,7 @@ mod tests {
 
     use super::*;
     use crate::app::tests::{
-        agent, app, computed, ctrl, finish_round, fixture_files, key, review, typed,
+        agent, app, computed, ctrl, finish_round, fixture_files, key, press_a, review, typed,
     };
     use crate::app::{Effect, Msg, ReviewRequest};
     use crate::quiz::tests::{RIGHT, answer_free, answered, asking, file, quiz};
@@ -482,7 +482,7 @@ mod tests {
         let req = finish_round(&mut a);
         a.update(computed(req, "base", "t1", fixture_files()));
         let id = a.queue.current().unwrap().id;
-        a.update(key('a'));
+        press_a(&mut a);
         a.update(Msg::SendDone { card: id });
         // Round 2, shown as the whole branch while the comment is written.
         let req = finish_round(&mut a);

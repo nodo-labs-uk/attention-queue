@@ -69,6 +69,8 @@ pub struct ReviewCard {
     pub done: BTreeSet<PathBuf>,
     /// Why the card is here, when a peer review ended with it.
     pub note: Option<String>,
+    /// How many times `a` found that the files had changed since the diff.
+    pub moved: u32,
 }
 
 /// What the last sent round of a checkout left behind, saved across restarts.

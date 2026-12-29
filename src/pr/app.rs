@@ -7,7 +7,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::checkout::PrCheckout;
 use super::place::{Event, Placement, placement, review_body};
-use super::{GhDiffRead, PrInfo, PrListing, PrSummary, parse_pr_ref};
+use super::{GhDiffRead, PrInfo, PrListing, PrSummary, Reviewed, parse_pr_ref};
 use crate::app::{App, Effect, Overlay, ReviewRequest};
 use crate::model::{AgentId, CardKind, Checkout};
 use crate::review;
@@ -515,11 +515,20 @@ impl App {
         self.merging_pr = None;
         let pr = self.pr_reviews.get(&card.checkout.0)?;
         let method = self.config.merge_method;
+        let CardKind::Review(rc) = &card.kind else {
+            return None;
+        };
+        let reviewed = if pr.info.mine {
+            Reviewed::Tree(rc.to_tree.clone())
+        } else {
+            Reviewed::Commit(pr.info.head_sha.clone())
+        };
         let merging = merge.then(|| Effect::MergePr {
             main: pr.main.clone(),
             repo: pr.info.repo.clone(),
             number: pr.info.number,
             method,
+            reviewed,
         });
         let number = pr.info.number;
         let mut effects = match ask.posted {
@@ -941,7 +950,9 @@ mod tests {
 
     use super::*;
     use crate::app::Msg;
-    use crate::app::tests::{agent, app, computed, fixture_files, key, review, turn_end, typed};
+    use crate::app::tests::{
+        agent, app, computed, fixture_files, key, press_a, review, turn_end, typed,
+    };
     use crate::model::Mode;
     use crate::pr::PostError;
     use crate::review::LastRound;
@@ -1673,6 +1684,7 @@ comments below ask, run the tests, then commit and push to the PR's branch.\n\n"
                     repo: "o/api".into(),
                     number: 5,
                     method: crate::config::MergeMethod::Rebase,
+                    reviewed: Reviewed::Tree("t1".into()),
                 },
             ]
         );
@@ -1711,7 +1723,7 @@ comments below ask, run the tests, then commit and push to the PR's branch.\n\n"
         a.update(Msg::Agents(vec![agent("%1", 1, "pr", &d, true)]));
         let id = pr_card(&mut a, &dir, true);
         a.queue.current_mut().unwrap().agent = a.agents[0].id.clone();
-        a.update(key('a'));
+        press_a(&mut a);
         let effects = a.update(key('n'));
         assert!(matches!(effects.as_slice(), [Effect::Send { .. }]));
         assert!(a.pr_reviews.contains_key(&dir), "not yet sent");
@@ -2026,6 +2038,7 @@ diff --git a/src/limit.rs b/src/limit.rs
                     repo: "o/api".into(),
                     number: 5,
                     method: crate::config::MergeMethod::Rebase,
+                    reviewed: Reviewed::Commit("abc".into()),
                 },
             ]
         );
