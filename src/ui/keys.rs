@@ -539,8 +539,11 @@ pub fn height(app: &App, width: u16, height: u16) -> u16 {
 }
 
 /// Bottom rows: the keys that work right now, and the latest status message
-/// right of the last row.
+/// right of the last row. With the keys hidden, the top bar has the message.
 pub fn render(frame: &mut Frame, area: Rect, app: &App) {
+    if area.is_empty() {
+        return;
+    }
     let t = app.theme();
     let mut rows = rows(app, area.width);
     rows.truncate(area.height as usize);

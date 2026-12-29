@@ -626,6 +626,18 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_status_message_shows_once_and_never_over_the_session() {
+        let mut a = app();
+        a.agents = vec![agent("%1", 1, "api", "/w/api", true)];
+        a.set_status("Closed web");
+        for shown in [false, true] {
+            a.config.show_keys = shown;
+            let screen = render(&a, 200, 20);
+            assert_eq!(screen.matches("Closed web").count(), 1, "{screen}");
+        }
+    }
+
+    #[test]
     fn every_card_lists_the_keys_that_work_on_any_card() {
         let kinds = [
             CardKind::Review(ReviewCard::default()),

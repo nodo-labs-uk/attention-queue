@@ -2178,6 +2178,11 @@ impl App {
             Msg::Mouse { kind, col, row, at } => self.on_mouse(kind, (col, row), at),
             Msg::PaneCaptured { pane, text } => {
                 self.capturing = false;
+                // The session just closed: its last screen stays until the
+                // next list of sessions leaves it out.
+                if matches!(&text, Err(e) if e.contains("can't find pane")) {
+                    return Vec::new();
+                }
                 let effects = self.redraw_after_broadcast(&pane, &text);
                 self.preview = Some(Preview { pane, text });
                 effects
@@ -6280,6 +6285,22 @@ pub(crate) mod tests {
             text: Ok("done\n> ".into()),
         });
         assert_eq!(a.picked_preview(), Some(&Ok("done\n> ".to_string())));
+        // Closed since the last list of sessions: no error in its place.
+        assert_eq!(a.update(tick()), capture("%2"));
+        let mut failed = |e: &str| {
+            a.update(Msg::PaneCaptured {
+                pane: "%2".into(),
+                text: Err(e.into()),
+            });
+            a.picked_preview().cloned()
+        };
+        assert_eq!(
+            failed("Could not read %2: can't find pane: %2"),
+            Some(Ok("done\n> ".to_string()))
+        );
+        let other = "Could not read %2: timed out";
+        assert_eq!(failed(other), Some(Err(other.into())));
+        assert!(!a.capturing);
     }
 
     #[test]
