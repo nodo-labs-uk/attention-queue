@@ -48,6 +48,8 @@ Only the session changes files. The reviewer cannot write, and runs one at a tim
 
 `F4` sets the reviewer and the number of rounds. The reviewer needs `claude` or `codex` installed and logged in, and uses the model that program is set to. If there is no agent from another provider, or the review fails, you get a review card that says why.
 
+A turn that only changes the project's version number, in `Cargo.toml`, `pyproject.toml` or `package.json` and its lock file, is not sent to the reviewer. You get the session's last message, with a line that says so. The project's check still runs.
+
 Your code goes to the reviewer's provider as well as the session's. Each finished turn that changes files costs at least one review on that provider's plan. The reviewer reads code; it does not run tests. For that, give the project a check.
 
 ### A check before the review
