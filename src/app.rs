@@ -243,6 +243,13 @@ pub enum Msg {
         checkout: Checkout,
         result: Result<crate::peer::PeerChange, String>,
     },
+    /// How a `PeerCheck` effect ended, and whether the files have changed
+    /// since it started.
+    PeerChecked {
+        job: crate::peer::CheckJob,
+        result: Result<crate::peer::Checked, String>,
+        moved: bool,
+    },
     /// The answer to a `PeerReview` effect, and whether the files have
     /// changed since the reviewer's copy was made.
     PeerReviewed {
@@ -374,6 +381,10 @@ pub enum Effect {
     },
     /// Read what a peer-mode checkout's finished turn changed.
     ReadPeerChange(crate::peer::PeerRequest),
+    /// Run a peer-mode project's check, stopping one still running there.
+    PeerCheck(crate::peer::CheckJob),
+    /// Stop the check running in a project.
+    StopPeerCheck(Checkout),
     /// Have another agent review a change, in a copy of it.
     PeerReview(crate::peer::PeerJob),
     /// Read the code around a quiz question's `code_ref`.
@@ -2000,6 +2011,7 @@ impl App {
         let mut effects = self.handle(msg);
         effects.extend(logged);
         effects.extend(self.release_held());
+        effects.extend(self.stop_checks());
         effects.extend(self.release_peers());
         // A trust question waits for any box open when it came to close.
         if self.overlay.is_none() && !self.pending_trust.is_empty() {
@@ -2315,6 +2327,7 @@ impl App {
                 checkout,
                 result,
             } => self.on_peer_change(id, checkout, result),
+            Msg::PeerChecked { job, result, moved } => self.on_peer_checked(job, result, moved),
             Msg::PeerReviewed {
                 id,
                 checkout,
@@ -2693,7 +2706,7 @@ impl App {
             InputEvent::Submit(typed) => {
                 self.overlay = None;
                 match crate::command::parse(&typed) {
-                    Some(command) => self.run_command(command),
+                    Some(command) => self.run_command(command, crate::command::argument(&typed)),
                     None if typed.trim().is_empty() => Vec::new(),
                     None => {
                         let names: Vec<&str> =
@@ -2870,9 +2883,10 @@ impl App {
     }
 
     /// Does what the command's key does.
-    fn run_command(&mut self, command: crate::command::Command) -> Vec<Effect> {
+    fn run_command(&mut self, command: crate::command::Command, argument: &str) -> Vec<Effect> {
         use crate::command::Command;
         match command {
+            Command::Check => return self.set_check(argument),
             Command::Help => self.overlay = Some(Overlay::Help { scroll: 0 }),
             Command::Login => {
                 let id = self.session_here();
@@ -3022,11 +3036,11 @@ impl App {
             Mode::Vibe => Mode::Review,
         };
         self.config.set_mode(&checkout, mode);
-        self.leave_peer_mode(&checkout);
+        let mut effects = vec![Effect::SaveConfig];
+        effects.extend(self.leave_peer_mode(&checkout));
         // A save from the old mode would never be claimed.
         self.unclaimed.forget(&checkout.0);
         self.set_status(format!("{}: {}", project_name(&checkout), mode_label(mode)));
-        let mut effects = vec![Effect::SaveConfig];
         match mode {
             // A fresh baseline: what changed before step mode is not a command's doing.
             Mode::Step => {

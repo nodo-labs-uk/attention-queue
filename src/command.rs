@@ -3,6 +3,8 @@
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
+    /// The only one that takes an argument: the command to run.
+    Check,
     Help,
     Login,
     Model,
@@ -16,7 +18,13 @@ pub enum Command {
 }
 
 /// Every command: its name, the key that does the same, and what it does.
-pub const COMMANDS: [(&str, Command, &str, &str); 10] = [
+pub const COMMANDS: [(&str, Command, &str, &str); 11] = [
+    (
+        "check",
+        Command::Check,
+        "",
+        "and a command: peer mode runs it on each finished turn",
+    ),
     ("help", Command::Help, "F1", "the help page"),
     ("login", Command::Login, "", "log in to the session's agent"),
     (
@@ -48,8 +56,19 @@ pub const COMMANDS: [(&str, Command, &str, &str); 10] = [
 pub fn matching(
     typed: &str,
 ) -> impl Iterator<Item = &'static (&'static str, Command, &'static str, &'static str)> {
-    let typed = typed.trim();
-    COMMANDS.iter().filter(move |c| c.0.starts_with(typed))
+    let name = typed.split_whitespace().next().unwrap_or("");
+    let argument = !argument(typed).is_empty();
+    COMMANDS
+        .iter()
+        .filter(move |c| c.0.starts_with(name) && (!argument || c.1 == Command::Check))
+}
+
+/// What is typed after the command's name.
+pub fn argument(typed: &str) -> &str {
+    typed
+        .trim()
+        .split_once(char::is_whitespace)
+        .map_or("", |(_, rest)| rest.trim())
 }
 
 /// The command typed: its name, or the start of only one name, so `:q`
@@ -67,6 +86,10 @@ pub fn parse(typed: &str) -> Option<Command> {
 
 /// What Tab fills in: the rest of the one command that matches.
 pub fn completion(typed: &str) -> Option<&'static str> {
+    // Past the name there is nothing to complete.
+    if !argument(typed).is_empty() {
+        return None;
+    }
     parse(typed)
         .and_then(|c| COMMANDS.iter().find(|n| n.1 == c))
         .map(|c| c.0)
@@ -87,6 +110,17 @@ mod tests {
         assert_eq!(completion("se"), Some("settings"));
         assert_eq!(completion("x"), None);
         assert_eq!(matching("").count(), COMMANDS.len());
+    }
+
+    #[test]
+    fn only_check_takes_an_argument() {
+        assert_eq!(parse("check"), Some(Command::Check));
+        assert_eq!(parse("c cargo test"), Some(Command::Check));
+        assert_eq!(argument(" check  cargo test -q "), "cargo test -q");
+        assert_eq!(argument("check"), "");
+        assert_eq!(completion("ch"), Some("check"));
+        assert_eq!(completion("check cargo"), None, "Tab keeps what is typed");
+        assert_eq!(parse("quit now"), None);
     }
 
     #[test]

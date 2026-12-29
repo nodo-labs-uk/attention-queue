@@ -658,6 +658,8 @@ fn apply(
                 from_tree,
             },
             Effect::ReadPeerChange(req) => Job::PeerChange(req),
+            Effect::PeerCheck(job) => Job::PeerCheck(job),
+            Effect::StopPeerCheck(checkout) => Job::StopPeerCheck(checkout),
             Effect::PeerReview(job) => Job::PeerReview(job),
             Effect::ReadCode(req) => Job::ReadCode(req),
             Effect::Llm(job) => Job::Llm(job),
@@ -843,6 +845,8 @@ enum Job {
     },
     Snapshot(SnapshotRequest),
     PeerChange(crate::peer::PeerRequest),
+    PeerCheck(crate::peer::CheckJob),
+    StopPeerCheck(Checkout),
     PeerReview(crate::peer::PeerJob),
     GoTo(String),
     Capture(String),
@@ -1046,6 +1050,8 @@ fn spawn_effect_worker(
                 .err()
                 .map(|e| format!("{e:#}"))
         };
+        // The last check started in each project, at most one of them running.
+        let mut checks: HashMap<PathBuf, Arc<Children>> = HashMap::new();
         // The latest state not written yet, and when it is due.
         let mut due: Option<(SavedState, std::time::Instant)> = None;
         loop {
@@ -1068,7 +1074,10 @@ fn spawn_effect_worker(
                         }
                         // aq is closing: the caller reports this once the
                         // terminal is back.
-                        RecvTimeoutError::Disconnected => return failed,
+                        RecvTimeoutError::Disconnected => {
+                            checks.values().for_each(|c| c.kill_all());
+                            return failed;
+                        }
                     }
                 }
             };
@@ -1112,6 +1121,23 @@ fn spawn_effect_worker(
                         checkout,
                         result,
                     })
+                }
+                Job::PeerCheck(job) => {
+                    let running = Arc::new(Children::default());
+                    if let Some(old) = checks.insert(job.checkout.0.clone(), running.clone()) {
+                        old.kill_all();
+                    }
+                    let tx = tx.clone();
+                    std::thread::spawn(move || {
+                        let _ = tx.send(peer_check(job, crate::llm::CHECK_TIMEOUT, &running));
+                    });
+                    None
+                }
+                Job::StopPeerCheck(checkout) => {
+                    if let Some(running) = checks.remove(&checkout.0) {
+                        running.kill_all();
+                    }
+                    None
                 }
                 Job::PeerReview(job) => {
                     let (llm, tx, dir) = (llm.clone(), tx.clone(), copies.clone());
@@ -1772,6 +1798,34 @@ fn read_peer_change(req: crate::peer::PeerRequest) -> Result<crate::peer::PeerCh
     })
 }
 
+/// Runs a project's check in its own folder, where what it needs is
+/// installed, then looks whether the files have changed.
+fn peer_check(job: crate::peer::CheckJob, timeout: Duration, children: &Children) -> Msg {
+    let run = || -> Result<crate::peer::Checked> {
+        let mut cmd = std::process::Command::new("sh");
+        // One stream, so errors stay in place among the rest.
+        cmd.arg("-c")
+            .arg(format!("exec 2>&1\n{}", job.command))
+            .current_dir(&job.checkout.0)
+            .env_remove("TMUX")
+            .env_remove("TMUX_PANE");
+        let (status, output, _) = crate::llm::run_child(cmd, "", timeout, children)?;
+        // What sh says of a command it cannot find or run: nothing the
+        // session wrote.
+        if matches!(status.code(), Some(126 | 127)) {
+            let why = output.lines().rev().find(|l| !l.trim().is_empty());
+            anyhow::bail!("{}", why.unwrap_or("command not found"));
+        }
+        Ok(crate::peer::Checked {
+            passed: status.success(),
+            output,
+        })
+    };
+    let result = run().map_err(|e| format!("{e:#}"));
+    let moved = git::snapshot_tree(&job.checkout).is_ok_and(|now| now != job.tree);
+    Msg::PeerChecked { job, result, moved }
+}
+
 /// Runs a peer review in a copy of the change under `copies`, away from the
 /// files the session writes, then looks whether those have changed.
 fn peer_review(llm: &dyn Llm, copies: &Path, job: crate::peer::PeerJob) -> Msg {
@@ -2243,6 +2297,62 @@ mod tests {
         assert_eq!(run(true), (Ok("a.txt: one\n".into()), true));
         // The copies go with the review.
         assert_eq!(std::fs::read_dir(copies.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn a_check_runs_in_the_project_and_says_how_it_ended() {
+        let repo = tempfile::tempdir().unwrap();
+        let init = std::process::Command::new("git")
+            .args(["init", "-q", "-b", "main"])
+            .current_dir(repo.path())
+            .status()
+            .unwrap();
+        assert!(init.success());
+        std::fs::write(repo.path().join("a.txt"), "one\n").unwrap();
+        let checkout = Checkout::new(repo.path());
+        let children = Arc::new(Children::default());
+        let run = |command: &str, timeout: u64| {
+            let job = crate::peer::CheckJob {
+                id: 7,
+                checkout: checkout.clone(),
+                tree: crate::git::snapshot_tree(&checkout).unwrap(),
+                command: command.into(),
+            };
+            match peer_check(job, Duration::from_secs(timeout), &children) {
+                Msg::PeerChecked { result, moved, .. } => (result, moved),
+                other => panic!("{other:?}"),
+            }
+        };
+        let ended = |passed: bool, output: &str| {
+            Ok(crate::peer::Checked {
+                passed,
+                output: output.into(),
+            })
+        };
+        assert_eq!(run("cat a.txt", 20), (ended(true, "one\n"), false));
+        // Both streams, in order, whatever the bytes.
+        assert_eq!(
+            run(r"echo a >&2; printf '\377\n'; exit 3", 20),
+            (ended(false, "a\n\u{fffd}\n"), false)
+        );
+        assert_eq!(run("echo two > a.txt", 20), (ended(true, ""), true));
+        let (result, _) = run("no-such-program-of-aq", 20);
+        assert!(result.unwrap_err().contains("not found"));
+        let (result, _) = run("sleep 30", 1);
+        assert!(result.unwrap_err().contains("longer than 1 s"));
+
+        // Stopping it kills what it started too.
+        let stop = children.clone();
+        let started = std::time::Instant::now();
+        std::thread::spawn(move || {
+            while stop.is_empty() {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            stop.kill_all();
+        });
+        let (result, _) = run("sleep 30 | cat", 20);
+        assert_ne!(result, ended(true, ""));
+        assert!(started.elapsed() < Duration::from_secs(10));
     }
 
     #[test]

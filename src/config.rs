@@ -11,6 +11,9 @@ use crate::model::{AgentKind, Checkout, Mode};
 pub struct Config {
     pub theme: String,
     pub modes: BTreeMap<PathBuf, Mode>,
+    /// `:check`: the command each project's change must pass in peer mode
+    /// before it is reviewed, run by `sh`.
+    pub checks: BTreeMap<PathBuf, String>,
     /// The mode of a project with none of its own in `modes`.
     pub default_mode: Mode,
     /// The tour has been finished or skipped once, so it no longer opens
@@ -118,6 +121,7 @@ impl Default for Config {
         Config {
             theme: "tokyo-night".to_string(),
             modes: BTreeMap::new(),
+            checks: BTreeMap::new(),
             default_mode: Mode::Vibe,
             tutorial_done: false,
             hide_files: false,
