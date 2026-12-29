@@ -33,7 +33,7 @@ The cards go only through that ssh connection. No other service sees them, and n
 
 A permission is notified once Haiku has summed it up, and shows that summary; the request itself is in aq. Without a summary it shows the start of the request, and there is no `Allow`, as in aq, where you must then read the whole request first.
 
-A desktop shows three buttons at most, so a card with more options lists them by number. Reply with the number, or in your own words. Claude Code's own menus take no reply, so one with more than three options is answered in aq.
+A desktop shows three buttons at most, so a card with more options lists them by number. Reply with the number, or in your own words. If the list is too long to show whole, the notification leaves it out and takes no number: open aq to choose. Claude Code's own menus take no reply, so one with more than three options is answered in aq.
 
 KDE Plasma takes a reply in the notification itself. On other desktops `Reply…` opens a small window, which needs `zenity`; without it there is no reply button.
 

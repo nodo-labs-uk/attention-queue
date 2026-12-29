@@ -21,6 +21,9 @@ use crate::visible::visible_lines;
 pub const MAX_BUTTONS: usize = 3;
 /// Longest text of a notification, in characters.
 const BODY_MAX: usize = 500;
+/// Starts a notification whose numbered options do not fit: a number would
+/// choose one you cannot see.
+const TOO_LONG: &str = "The options are too long to show here: open aq to choose.";
 /// Longest label on a button, in characters.
 const BUTTON_MAX: usize = 40;
 /// A question no longer than this is shown whole, not only the line that asks.
@@ -78,17 +81,22 @@ fn clean(text: &str, max: usize) -> String {
 }
 
 /// Choices as buttons when they all fit, else as numbered lines after
-/// `body`, to be answered by number.
+/// `body`, to be answered by number. A list that does not fit is left out.
 fn choices(body: &mut Vec<String>, options: &[String], several: bool) -> Vec<String> {
     if !several && options.len() <= MAX_BUTTONS {
         return options.to_vec();
     }
+    let shown = body.len();
     body.extend(
         options
             .iter()
             .enumerate()
             .map(|(i, o)| format!("{}. {o}", i + 1)),
     );
+    if clean(&body.join("\n"), usize::MAX).chars().count() > BODY_MAX {
+        body.truncate(shown);
+        body.insert(0, TOO_LONG.into());
+    }
     Vec::new()
 }
 
@@ -403,6 +411,10 @@ impl App {
             Answer::Button(n) => Some(n),
             Answer::Text(_) => None,
         };
+        let number = text.as_ref().is_some_and(|t| t.parse::<usize>().is_ok());
+        if number && self.notice(card)?.body.starts_with(TOO_LONG) {
+            return None;
+        }
         match &card.kind {
             CardKind::Permission(pc) => {
                 let buttons = self.notice(card)?.buttons;
@@ -723,6 +735,32 @@ mod tests {
             input["answers"],
             json!({"Which first?": "Docs", "Which colour?": "Blue"})
         );
+    }
+
+    #[test]
+    fn options_that_do_not_fit_are_left_out_and_take_no_number() {
+        let mut a = with_agent();
+        let options: Vec<_> = (0..4)
+            .map(|n| json!({"label": format!("{n} {}", "x".repeat(150)), "description": ""}))
+            .collect();
+        a.update(ipc(
+            7,
+            HookRequest::PreTool {
+                session_id: "s1".into(),
+                transcript_path: String::new(),
+                cwd: "/w/api".into(),
+                tool_name: crate::choice::TOOL.into(),
+                tool_use_id: "t".into(),
+                tool_input: json!({"questions": [{"question": "Which?", "options": options}]}),
+                pane: Some("%1".into()),
+            },
+            Instant::now(),
+        ));
+        let list = notices(&mut a, Instant::now());
+        assert_eq!(list[0].body, format!("{}\nWhich?", super::TOO_LONG));
+        let (ok, fx) = answer(&mut a, &list[0], Answer::Text("4".into()));
+        assert!(!ok && fx.is_empty());
+        assert!(answer(&mut a, &list[0], Answer::Text("none of them".into())).0);
     }
 
     #[test]
