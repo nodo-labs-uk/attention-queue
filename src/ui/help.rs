@@ -29,6 +29,11 @@ finished turn; the card on screen stays as it is.
                  your own words: what the code does, or why it was done
                  that way; one question on the whole change comes last.
                  A gap the judge finds becomes keep-as-is or send-a-fix
+  peer           when a session finishes, an agent from another provider
+                 (Codex for Claude, Claude for the rest) reviews its diff
+                 and its comments go straight back to the session; you get
+                 a card once it approves, or after two rounds of comments
+                 (F4 changes the reviewer and the rounds)
 
 # Every card
   b    /btw: ask the session a side question; only the answer shows,

@@ -141,6 +141,7 @@ pub const PAGES: &[Page] = &[
             "key:review\twhen a session finishes, review its diff",
             "key:step\tevery edit waits for you before it is applied",
             "key:quiz\texplain parts of the change in your own words",
+            "key:peer\ta second model reviews, and its comments go back",
             "key:vibe\tnothing is checked",
             "",
             "key:M\tmove the project to the next mode",
@@ -289,7 +290,7 @@ pub const STEPS: &[Step] = &[
     step(
         Act::Sessions,
         "M",
-        "to move web's project on from quiz mode: watch its tab",
+        "to move web's project on from peer mode: watch its tab",
     ),
     step(Act::Sessions, "M", "once more, and it is back in review"),
 ];
@@ -626,9 +627,9 @@ impl App {
                 self.practice_agents = practice_agents();
                 self.picked = self.practice_agents.first().map(|a| a.id.clone());
                 self.live_scroll = 0;
-                // In quiz mode, where the last practice left off.
+                // In peer mode, two presses of `M` from where the practice ends.
                 let dir = Path::new(PRACTICE_PROJECT).join(PICKED);
-                self.config.set_mode(&Checkout(dir), Mode::Quiz);
+                self.config.set_mode(&Checkout(dir), Mode::Peer);
                 self.capture_picked();
                 return;
             }
@@ -821,7 +822,7 @@ impl App {
             }
             "M" => {
                 let mode = match self.config.mode_for(&checkout) {
-                    Mode::Quiz => Mode::Vibe,
+                    Mode::Peer => Mode::Vibe,
                     _ => Mode::Review,
                 };
                 self.config.set_mode(&checkout, mode);
@@ -1211,7 +1212,7 @@ mod tests {
         assert!(press(&mut a, KeyCode::Enter).is_empty());
         assert!(a.status_text().unwrap().contains("a new worktree of web"));
         let web_dir = Checkout(a.picked_agent().unwrap().cwd.clone());
-        assert_eq!(a.config.mode_for(&web_dir), Mode::Quiz);
+        assert_eq!(a.config.mode_for(&web_dir), Mode::Peer);
         assert!(a.update(key('M')).is_empty());
         assert_eq!(a.config.mode_for(&web_dir), Mode::Vibe);
         assert!(a.update(key('M')).is_empty());

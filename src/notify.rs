@@ -231,6 +231,7 @@ impl App {
                     .filter_map(|f| f.new_path.as_ref().or(f.old_path.as_ref()))
                     .map(|p| p.display().to_string())
                     .collect();
+                body.extend(rc.note.clone());
                 body.push(format!("Changes to review: {}", files(&names)));
                 (Vec::new(), false)
             }

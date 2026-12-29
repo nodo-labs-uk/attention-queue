@@ -486,9 +486,10 @@ impl App {
         let answered =
             self.prompts.contains_key(&agent) || self.held.values().any(|(a, _)| *a == agent);
         // A turn that asks nothing still waits for your next move, unless
-        // its project checks nothing.
+        // its project checks nothing or a reviewer has it first.
         let vibe = self.config.mode_for(&checkout) == crate::model::Mode::Vibe;
-        if answered || (vibe && !asks(&text)) {
+        let quiet = vibe || self.peer_has(&agent);
+        if answered || (quiet && !asks(&text)) {
             return Vec::new();
         }
         self.next_card_id += 1;

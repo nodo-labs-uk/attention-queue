@@ -31,7 +31,7 @@ Sessions of the Codex CLI, the Antigravity CLI and pi join the same queue throug
 - **Your attention is the bottleneck.** The work comes to you in one queue, so you never cycle through windows to find the session that is waiting. Only decisions reach it, and each one takes a single key.
 - **As involved as you want.** For each project, you choose to review every turn, approve every edit, get quizzed, or check nothing.
 - **An easy review loop.** Comment on a line or a range of a diff, and send the comments to the session as one message, like a pull request review. The review is inspired by [tuicr](https://tuicr.dev/).
-- **Checking to suit the project.** Each project has its own [mode](modes.md): review, step by step, quiz or vibe.
+- **Checking to suit the project.** Each project has its own [mode](modes.md): review, step by step, quiz, peer or vibe.
 - **Ask without interrupting.** Side questions go to a fork, so a session's context holds only its own work.
 - **Any agent.** Claude Code, Codex, Antigravity and pi share the queue, and `F` moves work between them.
 - **Unobtrusive.** aq runs beside your sessions. It needs tmux and the hooks, nothing else.

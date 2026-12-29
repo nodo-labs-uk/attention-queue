@@ -28,10 +28,12 @@ pub enum Setting {
     ActivityLog,
     ActivityLogDays,
     MergeMethod,
+    PeerReviewer,
+    PeerRounds,
     TypedKept,
 }
 
-pub const SETTINGS: [Setting; 10] = [
+pub const SETTINGS: [Setting; 12] = [
     Setting::Theme,
     Setting::Agent,
     Setting::ShowKeys,
@@ -41,6 +43,8 @@ pub const SETTINGS: [Setting; 10] = [
     Setting::ActivityLog,
     Setting::ActivityLogDays,
     Setting::MergeMethod,
+    Setting::PeerReviewer,
+    Setting::PeerRounds,
     Setting::TypedKept,
 ];
 
@@ -55,6 +59,13 @@ fn agents_offered() -> Vec<Option<AgentKind>> {
         )
         .collect()
 }
+
+/// The reviewers the peer row offers; `None` is one of another provider.
+fn reviewers_offered() -> impl Iterator<Item = Option<AgentKind>> {
+    std::iter::once(None).chain(crate::peer::REVIEWERS.map(Some))
+}
+
+const ROUNDS: [u32; 3] = [1, 2, 3];
 const WPM_PRESETS: [u32; 4] = [250, 350, 500, 750];
 const DAYS_PRESETS: [u32; 4] = [1, 7, 30, 90];
 const TYPED_PRESETS: [u32; 4] = [0, 10, 25, 50];
@@ -71,6 +82,8 @@ impl Setting {
             Setting::ActivityLog => "Activity log",
             Setting::ActivityLogDays => "Keep activity (days)",
             Setting::MergeMethod => "Merge PRs by",
+            Setting::PeerReviewer => "Peer reviewer",
+            Setting::PeerRounds => "Peer rounds",
             Setting::TypedKept => "Ctrl-P texts kept",
         }
     }
@@ -126,6 +139,21 @@ impl App {
                     .position(|m| *m == self.config.merge_method)
                     .unwrap_or(0),
             ),
+            Setting::PeerReviewer => (
+                reviewers_offered()
+                    .map(|a| a.map_or("automatic".into(), |a| a.product().into()))
+                    .collect(),
+                reviewers_offered()
+                    .position(|a| a == self.config.peer_reviewer)
+                    .unwrap_or(0),
+            ),
+            Setting::PeerRounds => (
+                ROUNDS.iter().map(u32::to_string).collect(),
+                ROUNDS
+                    .iter()
+                    .position(|n| *n >= self.config.peer_rounds)
+                    .unwrap_or(ROUNDS.len() - 1),
+            ),
             Setting::ReadWpm | Setting::ActivityLogDays | Setting::TypedKept => {
                 let now = self.number(setting);
                 let mut values: Vec<u32> = setting.presets().to_vec();
@@ -162,6 +190,10 @@ impl App {
             Setting::Notifications => self.config.notifications = index == 1,
             Setting::ActivityLog => self.config.activity_log = index == 1,
             Setting::MergeMethod => self.config.merge_method = MergeMethod::ALL[index],
+            Setting::PeerReviewer => {
+                self.config.peer_reviewer = reviewers_offered().nth(index).flatten();
+            }
+            Setting::PeerRounds => self.config.peer_rounds = ROUNDS[index],
             Setting::ReadWpm | Setting::ActivityLogDays | Setting::TypedKept => {
                 let (values, _) = self.setting_values(setting);
                 if let Some(n) = values.get(index).and_then(|v| v.parse().ok()) {

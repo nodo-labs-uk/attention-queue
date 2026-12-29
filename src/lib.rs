@@ -20,6 +20,7 @@ pub mod menu;
 pub mod model;
 pub mod new_session;
 pub mod notify;
+pub mod peer;
 pub mod permission;
 pub mod persist;
 pub mod pr;

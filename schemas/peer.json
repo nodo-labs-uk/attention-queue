@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "verdict": { "type": "string", "enum": ["approve", "changes"] },
+    "summary": { "type": "string" },
+    "comments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string" },
+          "line": { "type": "integer" },
+          "end_line": { "type": "integer" },
+          "body": { "type": "string" }
+        },
+        "required": ["path", "line", "end_line", "body"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["verdict", "summary", "comments"],
+  "additionalProperties": false
+}

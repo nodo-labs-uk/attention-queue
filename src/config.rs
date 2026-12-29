@@ -38,6 +38,13 @@ pub struct Config {
     pub activity_log_days: u32,
     /// How `a` merges a PR once you say yes.
     pub merge_method: MergeMethod,
+    /// The agent that reviews in peer mode. Unset, or of the same provider
+    /// as the session, it is an installed one of another provider.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub peer_reviewer: Option<AgentKind>,
+    /// How many times a reviewer's comments go back to the session before
+    /// what is left comes to you.
+    pub peer_rounds: u32,
     /// How many texts from closed boxes `Ctrl-P` can bring back.
     pub typed_kept: u32,
     /// Replies that keys `1` to `9` send on a question card or a picked
@@ -122,6 +129,8 @@ impl Default for Config {
             activity_log: false,
             activity_log_days: 7,
             merge_method: MergeMethod::Rebase,
+            peer_reviewer: None,
+            peer_rounds: 2,
             typed_kept: 10,
             replies: vec![
                 "Merge it.".into(),

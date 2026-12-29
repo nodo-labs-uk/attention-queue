@@ -657,6 +657,8 @@ fn apply(
                 agent,
                 from_tree,
             },
+            Effect::ReadPeerChange(req) => Job::PeerChange(req),
+            Effect::PeerReview(job) => Job::PeerReview(job),
             Effect::ReadCode(req) => Job::ReadCode(req),
             Effect::Llm(job) => Job::Llm(job),
             Effect::Btw {
@@ -840,6 +842,8 @@ enum Job {
         ident: String,
     },
     Snapshot(SnapshotRequest),
+    PeerChange(crate::peer::PeerRequest),
+    PeerReview(crate::peer::PeerJob),
     GoTo(String),
     Capture(String),
     /// A session's conversation, by session id.
@@ -1034,6 +1038,9 @@ fn spawn_effect_worker(
     let (jobs, rx) = std::sync::mpsc::channel();
     let worker = std::thread::spawn(move || {
         let state_file = persist::state_file(&paths);
+        // Copies for peer reviews that aq was closed on.
+        let copies = paths.state_dir.join("peer");
+        let _ = std::fs::remove_dir_all(&copies);
         let save = |state: &SavedState| {
             persist::save(&state_file, state)
                 .err()
@@ -1097,6 +1104,22 @@ fn spawn_effect_worker(
                     agent,
                     from_tree,
                 } => Some(compute_quiz(checkout, agent, from_tree)),
+                Job::PeerChange(req) => {
+                    let (id, checkout) = (req.id, req.checkout.clone());
+                    let result = read_peer_change(req);
+                    Some(Msg::PeerChange {
+                        id,
+                        checkout,
+                        result,
+                    })
+                }
+                Job::PeerReview(job) => {
+                    let (llm, tx, dir) = (llm.clone(), tx.clone(), copies.clone());
+                    std::thread::spawn(move || {
+                        let _ = tx.send(peer_review(&*llm, &dir, job));
+                    });
+                    None
+                }
                 Job::ReadCode(req) => Some(read_code(req)),
                 Job::NewSession(agent, dir, prompt, worktree) => {
                     let dir = expand_home(&dir);
@@ -1691,6 +1714,95 @@ fn compute_quiz(checkout: Checkout, agent: AgentId, from_tree: Option<String>) -
     }
 }
 
+/// How much of what the developer asked for a reviewer is given.
+const REQUEST_TURNS: usize = 3;
+const REQUEST_MAX: usize = 8000;
+
+/// What a finished turn in peer mode changed, what it was for, and who can
+/// review it.
+fn read_peer_change(req: crate::peer::PeerRequest) -> Result<crate::peer::PeerChange, String> {
+    use crate::peer::{MESSAGE_START, PeerChange, maker, pick_reviewer};
+    use crate::transcript::{self, Said};
+    let c = &req.checkout;
+    let diff = || -> Result<_> {
+        let (from, to, files) = diff_since(c, req.from_tree.as_deref(), None)?;
+        let since = match &req.seen {
+            Some(seen) => git::diff_trees(c, seen, &to)?,
+            None => Vec::new(),
+        };
+        Ok((from, to, files, since))
+    };
+    let (from_tree, to_tree, files, since) =
+        diff().map_err(|e| format!("Could not diff {}: {e:#}", crate::app::project_name(c)))?;
+    let transcript = transcript::find(&req.session_id);
+    let said = transcript
+        .as_deref()
+        .and_then(|p| transcript::conversation(p).ok())
+        .unwrap_or_default();
+    let asked: Vec<&str> = said
+        .iter()
+        .filter_map(|s| match s {
+            Said::User(t) if !t.starts_with(MESSAGE_START) => Some(t.as_str()),
+            _ => None,
+        })
+        .collect();
+    let request = asked[asked.len().saturating_sub(REQUEST_TURNS)..].join("\n\n");
+    let reply = said.iter().rev().find_map(|s| match s {
+        Said::Claude(t) => Some(t.clone()),
+        _ => None,
+    });
+    let model = (req.writer == crate::model::AgentKind::Pi)
+        .then(|| transcript::pi_model(transcript.as_deref()?))
+        .flatten();
+    let reviewer = pick_reviewer(maker(req.writer, model.as_ref()), req.reviewer, |a| {
+        crate::config::on_path(a.program())
+    });
+    Ok(PeerChange {
+        from_tree,
+        to_tree,
+        files,
+        since,
+        // The end of it: what was asked last matters most.
+        request: {
+            let skip = request.chars().count().saturating_sub(REQUEST_MAX);
+            request.chars().skip(skip).collect()
+        },
+        reply: reply.unwrap_or_default(),
+        reviewer,
+    })
+}
+
+/// Runs a peer review in a copy of the change under `copies`, away from the
+/// files the session writes, then looks whether those have changed.
+fn peer_review(llm: &dyn Llm, copies: &Path, job: crate::peer::PeerJob) -> Msg {
+    let review = || -> Result<String> {
+        std::fs::create_dir_all(copies)
+            .with_context(|| format!("creating {}", copies.display()))?;
+        // Only the user can open a temporary folder.
+        let tmp = tempfile::tempdir_in(copies).context("making a folder for the copy")?;
+        let dir = tmp.path().canonicalize().context("finding the copy")?;
+        git::copy_tree(&job.checkout, &job.tree, &dir)?;
+        let answer = llm.run(&crate::llm::LlmJob {
+            card: job.id,
+            kind: crate::llm::JobKind::Peer {
+                reviewer: job.reviewer,
+            },
+            cwd: dir.clone(),
+            prompt: job.prompt.clone(),
+        })?;
+        // Paths are from the checkout's root, whatever the reviewer gave.
+        Ok(answer.replace(&format!("{}/", dir.display()), ""))
+    };
+    let result = review().map_err(|e| format!("{e:#}"));
+    let moved = git::snapshot_tree(&job.checkout).is_ok_and(|now| now != job.tree);
+    Msg::PeerReviewed {
+        id: job.id,
+        checkout: job.checkout,
+        result,
+        moved,
+    }
+}
+
 /// The lines around a quiz question's `code_ref`, from the quiz's tree.
 fn read_code(req: CodeRequest) -> Msg {
     // The model may give a path from the checkout root, or an absolute one in it.
@@ -2073,6 +2185,65 @@ fn spawn_ticker(tx: UnboundedSender<Msg>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_peer_review_reads_a_copy_and_says_whether_the_files_moved_on() {
+        /// Notes the copy it was given, tries to spoil it, and edits the
+        /// checkout as a session would when `edit` is set.
+        struct Reviewer {
+            repo: PathBuf,
+            edit: bool,
+        }
+        impl Llm for Reviewer {
+            fn run(&self, job: &crate::llm::LlmJob) -> Result<String> {
+                assert_ne!(job.cwd, self.repo);
+                let read = std::fs::read_to_string(job.cwd.join("a.txt"))?;
+                std::fs::write(job.cwd.join("a.txt"), "spoilt")?;
+                if self.edit {
+                    std::fs::write(self.repo.join("a.txt"), "newer\n")?;
+                }
+                Ok(format!("{}/a.txt: {read}", job.cwd.display()))
+            }
+        }
+        let repo = tempfile::tempdir().unwrap();
+        let git = |args: &[&str]| {
+            let out = std::process::Command::new("git")
+                .arg("-C")
+                .arg(repo.path())
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{args:?}");
+        };
+        git(&["init", "-q", "-b", "main"]);
+        std::fs::write(repo.path().join("a.txt"), "one\n").unwrap();
+        let checkout = Checkout::new(repo.path());
+        let tree = crate::git::snapshot_tree(&checkout).unwrap();
+        let copies = tempfile::tempdir().unwrap();
+        let run = |edit: bool| {
+            let job = crate::peer::PeerJob {
+                id: 7,
+                checkout: checkout.clone(),
+                tree: tree.clone(),
+                reviewer: crate::model::AgentKind::Codex,
+                prompt: String::new(),
+            };
+            let llm = Reviewer {
+                repo: checkout.0.clone(),
+                edit,
+            };
+            match peer_review(&llm, copies.path(), job) {
+                Msg::PeerReviewed { result, moved, .. } => (result, moved),
+                other => panic!("{other:?}"),
+            }
+        };
+        assert_eq!(run(false), (Ok("a.txt: one\n".into()), false));
+        let real = std::fs::read_to_string(repo.path().join("a.txt")).unwrap();
+        assert_eq!(real, "one\n", "the checkout is untouched");
+        assert_eq!(run(true), (Ok("a.txt: one\n".into()), true));
+        // The copies go with the review.
+        assert_eq!(std::fs::read_dir(copies.path()).unwrap().count(), 0);
+    }
 
     #[test]
     fn only_an_approval_as_the_latest_prompt_counts() {

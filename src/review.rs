@@ -67,6 +67,8 @@ pub struct ReviewCard {
     /// Files marked done with `d`: left out of moving around and shown
     /// ticked in the file list.
     pub done: BTreeSet<PathBuf>,
+    /// Why the card is here, when a peer review ended with it.
+    pub note: Option<String>,
 }
 
 /// What the last sent round of a checkout left behind, saved across restarts.
@@ -442,15 +444,23 @@ pub fn on_key(card: &mut ReviewCard, key: KeyEvent) -> Action {
 
 /// The message `s` sends: this round's comments, ordered by path then line.
 pub fn compose_message(card: &ReviewCard) -> String {
-    let mut comments: Vec<&Comment> = card.current_comments().collect();
+    let comments: Vec<Comment> = card.current_comments().cloned().collect();
+    let list = comment_list(&card.files, &comments);
+    format!("Review comments (round {}):{list}", card.round)
+}
+
+/// Each comment after a blank line, by file and line: where it is, the
+/// line of `files` it is on, and its text.
+pub fn comment_list(files: &[FileDiff], comments: &[Comment]) -> String {
+    let mut comments: Vec<&Comment> = comments.iter().collect();
     comments.sort_by(|a, b| (&a.path, a.line).cmp(&(&b.path, b.line)));
-    let mut out = format!("Review comments (round {}):", card.round);
+    let mut out = String::new();
     for c in comments {
         out.push_str(&format!("\n\n{}:{}", c.path.display(), c.line));
         if c.end_line != c.line {
             out.push_str(&format!("-{}", c.end_line));
         }
-        if let Some(q) = quote(card, c) {
+        if let Some(q) = quote(files, c) {
             out.push_str(&format!("\n> {q}"));
         }
         out.push('\n');
@@ -461,8 +471,8 @@ pub fn compose_message(card: &ReviewCard) -> String {
 
 /// The first changed line in the comment's range (or its first line if none
 /// changed), trimmed to `QUOTE_MAX` characters.
-fn quote(card: &ReviewCard, c: &Comment) -> Option<String> {
-    let f = card.files.iter().find(|f| file_path(f) == c.path)?;
+fn quote(files: &[FileDiff], c: &Comment) -> Option<String> {
+    let f = files.iter().find(|f| file_path(f) == c.path)?;
     let in_range: Vec<&DiffLine> = lines(f)
         .filter(|l| {
             let (s, n) = side_no(l);

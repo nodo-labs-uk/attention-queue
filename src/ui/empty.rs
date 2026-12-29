@@ -153,8 +153,12 @@ fn tab_label(app: &App, a: &Agent) -> String {
             Mode::Review => " · review",
             Mode::Step => " · step",
             Mode::Quiz => " · quiz",
+            Mode::Peer => " · peer",
             Mode::Vibe => " · vibe",
         });
+    }
+    if let Some(state) = app.peer_state(&a.id) {
+        label.push_str(&format!(" · {state}"));
     }
     // Auto is how sessions usually run: only another mode is shown.
     if a.permission_mode != Some("auto") {
