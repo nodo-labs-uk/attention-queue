@@ -1,6 +1,5 @@
 ---
 source: src/ui/permission.rs
-assertion_line: 598
 expression: text
 ---
 " aq   ▌▌ PERMISSION  socratui · window %1               1 permission  F4 settings  F3 keys  F1 help "
@@ -22,7 +21,7 @@ expression: text
 "   You requested changes on 17 Nov; no commits since.                                               "
 "                                                                                                    "
 "    Bash                                                                                            "
-"    gh pr merge 5 --squash                                                                          "
+"   ▸ the request is hidden (v shows it)                                                             "
 "                                                                                                    "
 "                                                                                                    "
 "                                                                                                    "
@@ -31,5 +30,5 @@ expression: text
 "                                                                                                    "
 "                                                                                                    "
 "                                                                                                    "
-"    y  allow   n  deny   g  go to window   c  copy   b  /btw                                        "
+"    y  allow   n  deny   v  request   g  go to window   c  copy   b  /btw                           "
 "                                                                                                    "

@@ -17,7 +17,7 @@ use crate::flag::{Flag, FlagKind, FlagState, Verdict, mentions_action};
 use crate::ipc::{HookReply, HookRequest};
 use crate::llm::{FLAG_PROMPT, FLAG_QUESTION_PROMPT, JobKind, LlmEvent, LlmJob, valid_session_id};
 use crate::model::{Card, CardKind, Checkout};
-use crate::permission::{Held, PermissionCard, PermissionRequest, summary};
+use crate::permission::{Held, PermissionCard, PermissionRequest};
 
 /// A grey call waiting for Haiku: the card it gets if Haiku flags it, the
 /// target and the conflict from facts.
@@ -43,12 +43,6 @@ pub(crate) fn log_entry(tool: &str, input: &Value, decision: &str, label: Option
     entry["decision"] = decision.into();
     entry["label"] = label.into();
     entry
-}
-
-/// What the call acts on, from the first action whose facts name it; else
-/// the card's one-line summary.
-fn target(v: &Verdict, summary: &str) -> String {
-    crate::flag::target(&v.facts, v.me.as_ref()).unwrap_or_else(|| summary.to_string())
 }
 
 fn label_of(kind: FlagKind) -> &'static str {
@@ -101,7 +95,8 @@ impl App {
             Decision::Flagged { kind, label } => (Some(kind), Some(label)),
             Decision::Grey => (None, None),
         };
-        let target = target(&verdict, &summary(&tool_name, &tool_input));
+        // What the call acts on, from the first action whose facts name it.
+        let target = crate::flag::target(&verdict.facts, verdict.me.as_ref()).unwrap_or_default();
         let about = crate::flag::about(&verdict.facts);
         let conflict = verdict.conflicts.join("; ");
         // git said all there is to say: what would be lost. Haiku is not
@@ -926,7 +921,7 @@ mod tests {
         let f = flagged(&a);
         assert_eq!(f.kind, FlagKind::SomeoneElse);
         assert_eq!(f.label, "SOMEONE ELSE");
-        assert_eq!(f.target, "git push origin fix");
+        assert_eq!(f.target, "", "the command is not put in the band");
         assert_eq!(f.summary, SAID);
         assert_eq!(f.warning, "");
         assert!(!f.pending);
@@ -1009,6 +1004,7 @@ mod tests {
         let mut a = app();
         merge(&mut a);
         let later = look(&mut a);
+        a.update(key(KeyCode::Char('v'), later));
         a.update(key(KeyCode::Char('y'), later));
         // Another session, or another command, still gets a card.
         let fx = ask(&mut a, 2, MERGE, "s9", 5);
@@ -1067,6 +1063,8 @@ mod tests {
         let mut a = app();
         merge(&mut a);
         let later = look(&mut a);
+        // No summary yet, so the request is read.
+        a.update(key(KeyCode::Char('v'), later));
         // Too quick, as on any permission card.
         assert!(
             a.update(key(KeyCode::Char('y'), later - Duration::from_millis(300)))

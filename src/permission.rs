@@ -60,7 +60,7 @@ pub struct PermissionCard {
     /// How far down the body the user has had on screen, in rows.
     pub seen: usize,
     pub gist: Gist,
-    /// `v`: the whole request is shown under Haiku's summary.
+    /// `v`: the whole request is shown under the summary.
     pub open: bool,
     /// Set when the call is a flagged action that waits for this card.
     pub held: Option<Held>,
@@ -124,7 +124,18 @@ fn summary_shown(screen: (u16, u16), pc: &PermissionCard) -> bool {
 /// Whether the card shows Haiku's summary alone, the request hidden, on a
 /// screen of this size.
 fn folded_on(screen: (u16, u16), pc: &PermissionCard) -> bool {
-    pc.folds() && screen_areas(screen, false, pc.gist_max())[3].height > 0
+    folded(&screen_areas(screen, pc.held.is_some(), pc.gist_max()), pc)
+}
+
+/// Whether the card shows its summary alone in these `card_areas`. A short
+/// screen, with no room for the summary, shows the request.
+pub fn folded(areas: &[Rect; 6], pc: &PermissionCard) -> bool {
+    let [band, _, _, gist, ..] = areas;
+    let room = match pc.held {
+        None => gist.height > 0,
+        Some(_) => band.height >= BAND_ROWS,
+    };
+    room && pc.folds()
 }
 
 /// Rows a held card's band takes at most: its rows and a blank row after.
@@ -195,10 +206,15 @@ impl PermissionCard {
     }
 
     /// Whether the request is hidden where there are rows for Haiku's
-    /// summary: on a card that is not held, until `v` shows it. A summary
-    /// that failed leaves the request to read.
+    /// summary, until `v` shows it. A summary that failed, or a call aq
+    /// could not check, leaves the request to read.
     pub fn folds(&self) -> bool {
-        self.held.is_none() && !self.open && !matches!(self.gist, Gist::Failed(_))
+        !self.open
+            && match &self.held {
+                None => !matches!(self.gist, Gist::Failed(_)),
+                Some(Held::Flagged(f)) => f.pending || !f.summary.trim().is_empty(),
+                Some(Held::Unchecked(_)) => false,
+            }
     }
 
     /// The most rows Haiku's summary gets: more for a plan's key points.
@@ -705,7 +721,7 @@ impl App {
                 Some(why) => self.set_status(why),
                 None => return self.decide_permission(id, HookReply::Allow),
             },
-            KeyCode::Char('v') if pc.held.is_none() => {
+            KeyCode::Char('v') if !matches!(pc.held, Some(Held::Unchecked(_))) => {
                 if let Some(Card {
                     kind: CardKind::Permission(pc),
                     ..
@@ -1235,9 +1251,21 @@ mod tests {
         };
         let (mut a, t) = flagged(false, "Pushes two commits to main.");
         assert!(a.update(key('y', t)).contains(&allow));
-        // Still checking, or Haiku failed: the request is read.
+        // The request is hidden until v shows it, as on any other card.
+        let (mut a, t) = flagged(false, "Pushes two commits to main.");
+        assert!(perm(&a).folds());
+        a.update(key('v', t));
+        assert!(!perm(&a).folds());
+        assert!(a.update(key('y', t)).contains(&allow));
+        // Still checking, with the request shown, or Haiku failed: the
+        // request is read.
         for pending in [true, false] {
             let (mut a, t) = flagged(pending, "");
+            if pending {
+                assert!(a.update(key('y', t)).is_empty());
+                assert!(a.status_text().unwrap().contains("Wait for the summary"));
+                a.update(key('v', t));
+            }
             assert!(a.update(key('y', t)).is_empty());
             assert!(a.status_text().unwrap().contains("scroll to the end"));
             a.update(key('G', t));

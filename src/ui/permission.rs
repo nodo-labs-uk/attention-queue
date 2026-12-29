@@ -269,8 +269,8 @@ pub fn flag_band(frame: &mut Frame, body: Rect, app: &App, state: &FlagState) ->
 /// cards do.
 pub fn render(frame: &mut Frame, area: Rect, app: &App, pc: &PermissionCard) {
     let t = app.theme();
-    let [band, caption, body, gist, more, keys] =
-        crate::permission::card_areas(area, pc.held.is_some(), pc.gist_max());
+    let areas = crate::permission::card_areas(area, pc.held.is_some(), pc.gist_max());
+    let [band, caption, body, gist, more, keys] = areas;
     let band_rows = pc.held.as_ref().map(|held| band_on(held, band));
     let gist_rows: Vec<String> = if band_rows.is_none() && gist.height > 0 {
         pc.gist_rows(body.width as usize, usize::from(gist.height - 1))
@@ -283,7 +283,7 @@ pub fn render(frame: &mut Frame, area: Rect, app: &App, pc: &PermissionCard) {
         None if gist.height > 0 => gist_rows.len() as u16 + 1,
         None => 0,
     };
-    let folded = pc.folds() && gist.height > 0;
+    let folded = crate::permission::folded(&areas, pc);
     let rows = if folded {
         Vec::new()
     } else {
@@ -327,6 +327,12 @@ pub fn render(frame: &mut Frame, area: Rect, app: &App, pc: &PermissionCard) {
         ..more
     };
     if caption.height > 0 {
+        // The agent's own description goes with the request it describes.
+        let title = if folded {
+            pc.tool_name.clone()
+        } else {
+            pc.caption()
+        };
         let panel = Rect::new(
             caption.x.saturating_sub(1),
             caption.y,
@@ -335,7 +341,7 @@ pub fn render(frame: &mut Frame, area: Rect, app: &App, pc: &PermissionCard) {
         );
         frame.render_widget(Block::new().style(Style::new().bg(t.panel)), panel);
         frame.render_widget(
-            Paragraph::new(visible_code(&pc.caption())).style(Style::new().fg(t.dim)),
+            Paragraph::new(visible_code(&title)).style(Style::new().fg(t.dim)),
             caption,
         );
     }
@@ -369,8 +375,9 @@ pub fn render(frame: &mut Frame, area: Rect, app: &App, pc: &PermissionCard) {
         );
     }
     let mut spans = Vec::new();
-    // A held card always shows its request.
-    let request = pc.held.is_none().then_some(("v", "request"));
+    // A call aq could not check always shows its request.
+    let unchecked = matches!(pc.held, Some(Held::Unchecked(_)));
+    let request = (!unchecked).then_some(("v", "request"));
     for (k, label) in [("y", "allow"), ("n", "deny")]
         .into_iter()
         .chain(request)
@@ -499,6 +506,9 @@ mod tests {
             let mut a = app();
             a.theme_idx = theme;
             a.queue.push(held_card(Held::Flagged(incident())));
+            if let CardKind::Permission(p) = &mut a.queue.current_mut().unwrap().kind {
+                p.open = true;
+            }
             let t = a.theme().clone();
             let mut hl = crate::highlight::Highlighter::new(&t);
             let mut term = Terminal::new(TestBackend::new(100, 30)).unwrap();
@@ -575,6 +585,27 @@ mod tests {
             at(&screen, "Bash") + 1,
             "{screen}"
         );
+    }
+
+    #[test]
+    fn a_flagged_card_hides_the_command_and_its_description_until_v() {
+        let mut a = app();
+        a.queue.push(held_card(Held::Flagged(incident())));
+        if let CardKind::Permission(p) = &mut a.queue.current_mut().unwrap().kind {
+            p.tool_input["description"] = "Merge the pull request".into();
+        }
+        let screen = render(&a, 80, 24);
+        assert!(screen.contains("Merges Timonsc's PR #5"), "{screen}");
+        assert!(screen.contains("the request is hidden (v shows it)"));
+        assert!(!screen.contains("gh pr merge"), "{screen}");
+        assert!(!screen.contains("Merge the pull request"), "{screen}");
+        a.update(crate::app::Msg::Key(
+            crossterm::event::KeyEvent::from(crossterm::event::KeyCode::Char('v')),
+            std::time::Instant::now(),
+        ));
+        let screen = render(&a, 80, 24);
+        assert!(screen.contains("gh pr merge 5 --squash"), "{screen}");
+        assert!(screen.contains("Bash · Merge the pull request"), "{screen}");
     }
 
     #[test]

@@ -21,13 +21,17 @@ use someone_else and say in the summary if it lands on the default branch.
 
 Fields:
 - flag: none, someone_else or high_stakes.
-- summary: what the call does and what the developer should know before
-  allowing it, in at most two short sentences and 40 words, written to the
-  developer as "you". Lead with what matters for the decision: who else it
-  touches, what is lost or cannot be undone, and anything in the session that
-  says to wait, such as "You asked for a play button, not a merge". Name
-  branches, repos and pull requests exactly. Plain text, no labels or lists.
-  Never pad it with what does not happen, such as "nothing is posted".
+- summary: what the call does, in one sentence of at most 20 words that
+  starts with a verb, such as "Merges" or "Posts". The developer reads only
+  this before deciding, so it must be true and hold what matters. Give the result, not the steps: leave out
+  set-up, checks, waiting, and anything that only reads or prints. Name every
+  lasting effect, the most serious first: who else it touches, what is lost or
+  cannot be undone. Name branches, repos and pull requests exactly. Only when
+  these do not fit may you go over 20 words. Say only what the request and the
+  facts show. Add a second sentence of at most 12 words only if something in
+  the session says to wait, such as "You asked for a play button, not a merge".
+  Plain text: no labels, lists, code, flags or long paths. Never pad it with
+  what does not happen, such as "nothing is posted".
 
 If the call was already flagged by a rule, the flag field is ignored. Still
 write the summary.

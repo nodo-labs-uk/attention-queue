@@ -2,7 +2,7 @@
 
 aq holds some actions that Claude runs, in every mode, until you answer. They are the ones that speak for you or are hard to undo, such as merging a stranger's PR, force-pushing, or posting a comment under your name.
 
-The card is the [permission card](permission.md) with a band above the request. `y` allows, and `n` refuses with a reason Claude reads.
+The card is the [permission card](permission.md) with a band at the top. The request is hidden until `v` shows it. `y` allows, and `n` refuses with a reason Claude reads.
 
 ## What is flagged
 
@@ -90,13 +90,13 @@ The two kinds differ without colour. Someone else starts its band with `▌▌`,
 
 The band shows the target, such as the repo and PR number, or the local branches a call deletes. For a PR, the next line gives its title and the size of the change, such as `Fix the login · 3 files, +40 −12`, from `gh`.
 
-Below it, Haiku sums up the call in one or two plain sentences written to you: what it does and what to know before you allow it, such as who else it touches, what cannot be undone, or something in the session that says to wait ("You asked for a play button, not a merge"). Until it answers, the band reads `Checking…`.
+Below it, Haiku sums up the call in one sentence of about 20 words: what it does, who else it touches and what cannot be undone. A second one comes only if something in the session says to wait ("You asked for a play button, not a merge"). Until it answers, the band reads `Checking…`.
 
 Facts from git and `gh` that argue against the call come last, in red, such as `You requested changes on 17 Nov; no commits since` or `feat/x in fairway: 2 commits on no remote, lost if it is deleted`. A held `git branch -D` has nothing to wait for: git answers at once, so the card shows without Haiku.
 
 ## Keys
 
-The keys are the [permission card's](permission.md#keys). `y` allows on the summary in the band. While it is awaited, or if there is none, `y` needs you to have scrolled to the end of the request. A refusal tells Claude not to try another way to do the same thing.
+The keys are the [permission card's](permission.md#keys). `y` allows on the summary in the band. Until it arrives, `y` waits for it, or `v` shows the request to read instead. If there is no summary, the card shows the request, and `y` needs you to have scrolled to its end. That is so for a held `git branch -D`, for a call aq could not check, and on a screen too short for the band. A refusal tells Claude not to try another way to do the same thing.
 
 Claude Code's own safety checks can still ask about a call after you allow it here, for example a command that changes folder and then removes the session's folder. aq answers that question for you when it is about the same call from the same session, within ten minutes, so you see one card. The log records it as `allowed again`.
 
