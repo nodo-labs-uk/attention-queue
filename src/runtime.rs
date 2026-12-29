@@ -305,6 +305,13 @@ async fn serve(
     Ok(())
 }
 
+/// Copies `text`; what went wrong, if it could not.
+fn copy(text: &str) -> Option<Msg> {
+    crate::agents::tmux::copy(text)
+        .err()
+        .map(|e| Msg::EffectFailed(format!("Could not copy: {e:#}")))
+}
+
 /// Writes every cell of `buf` to the terminal, whatever ratatui thinks is
 /// there already. Nothing is cleared first, so nothing flickers.
 fn repaint(terminal: &mut DefaultTerminal, buf: &ratatui::buffer::Buffer) -> std::io::Result<()> {
@@ -620,7 +627,12 @@ fn apply(
                     .ok()
                     .and_then(|s| s.as_ref().map(|b| crate::ui::selected_text(b, sel)))
                     .unwrap_or_default();
-                Job::Copy(text)
+                let (messages, session_id) = app.selected_from();
+                Job::CopySelection {
+                    text,
+                    messages,
+                    session_id,
+                }
             }
             Effect::Shell {
                 dir,
@@ -884,6 +896,13 @@ enum Job {
     },
     Edit(PathBuf, PathBuf, u32, PopupLook),
     Copy(String),
+    /// The selected rows of the screen, and the messages they may show: a
+    /// card's, or those of the session with this id.
+    CopySelection {
+        text: String,
+        messages: Vec<crate::transcript::Said>,
+        session_id: Option<String>,
+    },
     NewSession(crate::model::AgentKind, PathBuf, Option<String>, bool),
     Reopen(Vec<crate::persist::OpenSession>),
     Restart(AgentId, crate::persist::OpenSession),
@@ -1328,9 +1347,19 @@ fn spawn_effect_worker(
                     });
                     None
                 }
-                Job::Copy(text) => crate::agents::tmux::copy(&text)
-                    .err()
-                    .map(|e| Msg::EffectFailed(format!("Could not copy: {e:#}"))),
+                Job::Copy(text) => copy(&text),
+                Job::CopySelection {
+                    text,
+                    mut messages,
+                    session_id,
+                } => {
+                    let transcript = session_id.and_then(|id| crate::transcript::find(&id));
+                    if let Some(path) = transcript {
+                        // Unread, the rows are copied as they show.
+                        messages = crate::transcript::conversation(&path).unwrap_or_default();
+                    }
+                    copy(&crate::selection::as_written(&text, &messages).unwrap_or(text))
+                }
                 // Waited on apart, as the shell is.
                 Job::QuickSession(look) => {
                     let tx = tx.clone();

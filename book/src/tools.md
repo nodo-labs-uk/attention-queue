@@ -50,3 +50,5 @@ The speed starts at 350 words a minute, between 100 and 1500, and aq remembers i
 ## Selecting text
 
 Drag with the mouse to select text; letting go copies it. A double-click copies the word, and a triple-click the whole line.
+
+In a session's messages, on a card or in the sessions view, a selection of more than one row is copied as the session wrote it: a paragraph is one line however the screen wrapped it, a code block keeps its own lines and indents, and a table is a Markdown table. Bold, heading and code marks are left out. If aq cannot find the rows in one message, for example when you select across two messages or select tool output, it copies them as the screen shows them.
