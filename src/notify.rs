@@ -149,7 +149,8 @@ impl App {
                         false
                     }
                 };
-                if !pc.is_plan() {
+                // With a summary, the command itself shows only in aq.
+                if !allow && !pc.is_plan() {
                     body.push(format!("{}: {}", pc.tool_name, pc.summary));
                 }
                 if !allow {
@@ -582,7 +583,7 @@ mod tests {
         let list = notices(&mut a, now);
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].title, "api · permission");
-        assert_eq!(list[0].body, "Publishes the crate.\nBash: cargo publish");
+        assert_eq!(list[0].body, "Publishes the crate.");
         assert_eq!(list[0].buttons, ["Allow", "Deny"]);
         let (ok, fx) = answer(&mut a, &list[0], Answer::Button(0));
         assert!(ok);
@@ -606,6 +607,7 @@ mod tests {
         gist(&mut a, id, Err("timed out".into()));
         let list = notices(&mut a, Instant::now());
         assert_eq!(list[0].buttons, ["Deny"]);
+        assert!(list[0].body.starts_with("Bash: cargo publish"));
         let (ok, fx) = answer(&mut a, &list[0], Answer::Button(0));
         assert!(ok);
         assert!(matches!(

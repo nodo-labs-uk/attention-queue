@@ -31,7 +31,7 @@ The cards go only through that ssh connection. No other service sees them, and n
 | Message between sessions | `Send`, `Drop` |
 | Review, step, shell change, quiz, login | none: these are answered in aq |
 
-A permission is notified once Haiku has summed it up. Without a summary there is no `Allow`, as in aq, where you must then read the whole request first.
+A permission is notified once Haiku has summed it up, and shows that summary; the request itself is in aq. Without a summary it shows the start of the request, and there is no `Allow`, as in aq, where you must then read the whole request first.
 
 A desktop shows three buttons at most, so a card with more options lists them by number. Reply with the number, or in your own words. Claude Code's own menus take no reply, so one with more than three options is answered in aq.
 
