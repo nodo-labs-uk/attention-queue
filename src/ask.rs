@@ -15,13 +15,17 @@ use crate::llm::{FALLBACK_NOTE, JobKind, LlmEvent, LlmJob, valid_session_id};
 use crate::model::{Card, CardKind, Checkout};
 use crate::pr::PrInfo;
 use crate::quiz::{QuizState, diff_text, fenced};
+use crate::review::{Side, Target};
 use crate::ui::input::{InputEvent, TextInput};
 use crate::visible::{visible_lines, wrap_words};
 
 pub const ASK_PROMPT: &str = include_str!("../prompts/ask.md");
+pub const EXPLAIN_PROMPT: &str = include_str!("../prompts/explain.md");
 
 /// The card context in a prompt is cut to about this many bytes.
 pub const CONTEXT_CAP: usize = 30 * 1024;
+/// The picked code, and the diff around it, are each cut to this many bytes.
+const CODE_CAP: usize = 12 * 1024;
 /// Lines kept either side of a changed range when a file is cut down.
 const AROUND: usize = 30;
 /// Lines moved by PgUp and PgDn when the screen size is not known.
@@ -55,6 +59,9 @@ pub struct Entry {
     pub fallback: bool,
     /// Asked with `/btw` in the session's window.
     pub btw: bool,
+    /// For `w` on a review card: the picked code, which is asked about on
+    /// its own, without the session.
+    pub code: Option<String>,
 }
 
 /// The ask overlay: the questions so far, newest last.
@@ -159,6 +166,17 @@ impl AskState {
     }
 
     fn job(&self, index: usize) -> LlmJob {
+        if let Some(code) = &self.entries[index].code {
+            return LlmJob {
+                card: self.card,
+                kind: JobKind::Explain {
+                    window: self.id,
+                    index,
+                },
+                cwd: self.checkout.0.clone(),
+                prompt: format!("{EXPLAIN_PROMPT}\n{code}"),
+            };
+        }
         LlmJob {
             card: self.card,
             kind: JobKind::Ask {
@@ -471,8 +489,33 @@ session list."
         self.ask_now(SUMMARISE)
     }
 
+    /// `w` on a review card: Haiku says what the picked code does and what
+    /// the functions in it are, from the project's files.
+    pub(crate) fn explain_code(&mut self, at: &Target) -> Vec<Effect> {
+        let Some(CardKind::Review(rc)) = self.queue.current().map(|c| &c.kind) else {
+            return Vec::new();
+        };
+        let (picked, around) = rc.picked_code();
+        let place = at.place();
+        let side = match at.side {
+            Side::New => "as changed",
+            Side::Old => "before the change",
+        };
+        let code = format!(
+            "## The picked lines (data)\n\n{place}, {side}\n\n{}\n\
+             ## The diff around them (data)\n\n{}",
+            fenced(&cap_text(&picked, CODE_CAP), "diff"),
+            fenced(&cap_text(&around, CODE_CAP), "diff"),
+        );
+        self.send(format!("What {place} does"), Some(code))
+    }
+
     /// Opens the window, if it is not open, with `question` already sent.
     fn ask_now(&mut self, question: &str) -> Vec<Effect> {
+        self.send(question.to_string(), None)
+    }
+
+    fn send(&mut self, question: String, code: Option<String>) -> Vec<Effect> {
         if !matches!(self.overlay, Some(Overlay::Ask(_))) {
             self.open_ask();
         }
@@ -481,10 +524,11 @@ session list."
         };
         ask.input = None;
         ask.entries.push(Entry {
-            question: question.into(),
+            question,
             answer: Answer::Pending,
             fallback: false,
             btw: false,
+            code,
         });
         let index = ask.entries.len() - 1;
         let width = self.screen_text_size().0;
@@ -523,6 +567,7 @@ session list."
                         answer: Answer::Pending,
                         fallback: false,
                         btw: true,
+                        code: None,
                     });
                     let index = ask.entries.len() - 1;
                     let effects = ask.ask(index);
@@ -589,18 +634,17 @@ session list."
 
     /// The model's answer to a side question; dropped if the overlay is gone.
     pub(crate) fn on_ask_result(&mut self, ev: LlmEvent) -> Vec<Effect> {
-        let JobKind::Ask {
-            index, session_id, ..
-        } = ev.kind
-        else {
-            return Vec::new();
-        };
         let Some(Overlay::Ask(ask)) = &mut self.overlay else {
             return Vec::new();
         };
-        // Every ask from the session list has no card: the session tells
-        // one session's answer from another's.
-        if ask.card != ev.card || ask.session_id != session_id {
+        let (index, ours) = match ev.kind {
+            // Every ask from the session list has no card: the session
+            // tells one session's answer from another's.
+            JobKind::Ask { index, session_id } => (index, ask.session_id == session_id),
+            JobKind::Explain { window, index } => (index, ask.id == window),
+            _ => return Vec::new(),
+        };
+        if ask.card != ev.card || !ours {
             return Vec::new();
         }
         if let Some(e) = ask
@@ -885,6 +929,53 @@ mod tests {
         assert!(haiku_fork(&press(&mut a, KeyCode::Char('r'))));
         let screen = crate::ui::tests::render(&a, 100, 30);
         assert!(screen.contains("The latest turn, summed up"), "{screen}");
+    }
+
+    #[test]
+    fn w_on_a_review_card_asks_haiku_about_the_picked_code() {
+        let mut a = app();
+        a.agents = vec![agent("%1", 1, "api", "/a", true)];
+        a.queue.push(review_with_cursor());
+        press(&mut a, KeyCode::Char('V'));
+        press(&mut a, KeyCode::Char('j'));
+        let ask = |a: &mut App| match &press(a, KeyCode::Char('w'))[..] {
+            [Effect::Llm(job)] => job.clone(),
+            e => panic!("no question asked: {e:?}"),
+        };
+        let job = ask(&mut a);
+        assert!(job.fast() && job.schema().is_none());
+        assert_eq!(job.cwd, std::path::Path::new("/a"));
+        assert!(job.prompt.starts_with(EXPLAIN_PROMPT));
+        assert!(
+            job.prompt.contains("## The picked lines (data)"),
+            "{}",
+            job.prompt
+        );
+        // It may read the project, and the session is not part of it.
+        let args: Vec<String> = crate::llm::claude_command(&job)
+            .get_args()
+            .map(|s| s.to_string_lossy().into_owned())
+            .collect();
+        assert!(args.contains(&"Read,Grep,Glob".to_string()), "{args:?}");
+        assert!(!args.contains(&"--resume".to_string()), "{args:?}");
+
+        // Closed and asked again: the first answer is for a window gone.
+        press(&mut a, KeyCode::Esc);
+        let again = ask(&mut a);
+        let answer = |job: LlmJob, text: &str| {
+            Msg::Llm(LlmEvent {
+                card: job.card,
+                kind: job.kind,
+                result: Ok(text.into()),
+            })
+        };
+        a.update(answer(job, "old"));
+        assert_eq!(ask_state(&a).entries[0].answer, Answer::Pending);
+        a.update(answer(again, "It retries."));
+        assert_eq!(
+            ask_state(&a).entries[0].answer,
+            Answer::Done("It retries.".into())
+        );
     }
 
     #[test]

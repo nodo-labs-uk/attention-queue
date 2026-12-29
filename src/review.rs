@@ -7,10 +7,13 @@ use crossterm::event::{KeyCode, KeyEvent};
 use serde::{Deserialize, Serialize};
 
 use crate::git::{DiffLine, FileDiff, FileStatus};
+use crate::quiz::diff_line;
 
 /// Sent by `a` when the agent is waiting.
 pub const APPROVE_MESSAGE: &str = "Approved, carry on.";
 const QUOTE_MAX: usize = 120;
+/// Lines of the diff shown either side of the code picked for `w`.
+const AROUND: usize = 15;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -91,6 +94,18 @@ pub struct Target {
     pub side: Side,
 }
 
+impl Target {
+    /// `path:12`, or `path:12-15` for a range.
+    pub fn place(&self) -> String {
+        let (path, line) = (self.path.display(), self.line);
+        if self.end_line == line {
+            format!("{path}:{line}")
+        } else {
+            format!("{path}:{line}-{}", self.end_line)
+        }
+    }
+}
+
 /// What a review key asks the app to do beyond changing the card.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
@@ -101,6 +116,8 @@ pub enum Action {
     ToggleFullBranch,
     /// Open the file in your editor at this line.
     Edit(Target),
+    /// Say what the code there does.
+    Explain(Target),
     Status(&'static str),
 }
 
@@ -223,6 +240,19 @@ impl ReviewCard {
                 out
             }
         }
+    }
+
+    /// The selected lines as in a diff, and the same with `AROUND` lines of
+    /// the diff either side, for a question about them.
+    pub fn picked_code(&self) -> (String, String) {
+        let all: Vec<&DiffLine> = self.file().map(|f| lines(f).collect()).unwrap_or_default();
+        let picked = self.selected_lines();
+        let text =
+            |lines: &[&DiffLine]| -> String { lines.iter().map(|l| diff_line(l) + "\n").collect() };
+        let chosen: Vec<&DiffLine> = picked.iter().filter_map(|&i| all.get(i).copied()).collect();
+        let first = picked.first().map_or(0, |i| i.saturating_sub(AROUND));
+        let end = picked.last().map_or(0, |i| i + 1 + AROUND).min(all.len());
+        (text(&chosen), text(&all[first.min(end)..end]))
     }
 
     /// The selected lines as a comment target. A selection with any line of
@@ -430,6 +460,13 @@ pub fn on_key(card: &mut ReviewCard, key: KeyEvent) -> Action {
         KeyCode::Char('d') => card.toggle_done(),
         KeyCode::Char('u') => card.done.clear(),
         KeyCode::Char('r') => return Action::ToggleFullBranch,
+        // The range stays, for a comment on it.
+        KeyCode::Char('w') => {
+            return match card.target() {
+                Some(t) => Action::Explain(t),
+                None => Action::Status("No code here to explain"),
+            };
+        }
         KeyCode::Char('e') => {
             return match card.target() {
                 _ if card.file().is_some_and(|f| f.status == FileStatus::Deleted) => {
@@ -891,6 +928,32 @@ diff --git a/src/http.rs b/src/http.rs
         assert_eq!(card.comments[0].body, "old");
         assert!(matches!(press(&mut card, "x"), Action::Status(_)));
         assert_eq!(card.comments.len(), 1);
+    }
+
+    #[test]
+    fn w_explains_the_line_or_the_range_and_keeps_the_range() {
+        let mut c = fixture_card(1);
+        c.view = DiffView::Unified;
+        let Action::Explain(one) = press(&mut c, "w") else {
+            panic!("nothing to explain");
+        };
+        assert_eq!(one.line, one.end_line);
+        assert_eq!(c.picked_code().0.lines().count(), 1);
+        let Action::Explain(range) = press(&mut c, "Vjw") else {
+            panic!("nothing to explain");
+        };
+        assert!(c.cursor.anchor.is_some(), "still there to comment on");
+        assert_eq!(
+            range.place(),
+            format!("{}:{}-{}", range.path.display(), range.line, range.end_line)
+        );
+        let (picked, around) = c.picked_code();
+        assert_eq!(picked.lines().count(), 2);
+        assert!(around.contains(&picked) && around.len() > picked.len());
+        // A card with no diff has nothing to explain.
+        let mut none = ReviewCard::default();
+        assert!(matches!(press(&mut none, "w"), Action::Status(_)));
+        assert_eq!(none.picked_code(), Default::default());
     }
 
     #[test]

@@ -61,6 +61,7 @@ A copy goes into tmux's buffer and, through tmux, to your clipboard. If tmux's `
 | `m` | Markdown as written, or as read |
 | `f` | hide or show the file list |
 | `e` | open the file at this line in your editor |
+| `w` | what the line, or the `V` range, does, and what each function in it is |
 
 ## PR review
 

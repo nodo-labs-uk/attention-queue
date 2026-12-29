@@ -22,8 +22,17 @@ To review a pull request instead, press `R`: see [PR review](pr-review.md).
 | `m` | Markdown as written, or as read (the default) |
 | `f` | hide or show the file list, for a wider diff (remembered). Hidden, a mark per file stays at the left: `✓` done, `●` on screen, `○` still to review |
 | `e` | open the file at this line in `$VISUAL` or `$EDITOR`, in a popup; `Ctrl-Q` or quitting the editor closes it |
+| `w` | what the line does, or the range you picked with `V` (see below) |
 
 Moving: `j` `k` by line, `]c` `[c` by change, `H` `L` or `Tab` by file.
+
+## What does this code do?
+
+Pick the lines with `V` and press `w`. Claude Haiku says in a sentence or two what they do, then gives a line on each function, method or type in them that you may not know: what it does, what it gives back, and where it is defined.
+
+It searches the project for its own functions, so those definitions come from the code and its comments. For a library it goes by what it knows of the documentation, and writes "not sure" when it is not. It has no access to the web. An answer takes about ten seconds.
+
+Your range stays picked, so after `Esc` you can press `c` to comment on it. With Codex as your only agent, its small model answers.
 
 ## Rounds
 

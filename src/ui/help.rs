@@ -96,6 +96,8 @@ finished turn; the card on screen stays as it is.
   f  hide or show the file list (remembered); hidden, a mark per file
      stays: ✓ done, ● on screen, ○ left
   e  open the file at this line in $VISUAL or $EDITOR, in a popup
+  w  what this code does: Haiku sums up the line, or the V range, and
+     says what each function it uses does
 
 # PR review
 R opens a pull request as a review card: the list of open PRs, a number

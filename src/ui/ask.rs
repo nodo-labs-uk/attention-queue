@@ -16,7 +16,12 @@ const INPUT_ROWS: u16 = 2;
 /// being typed in a box along its bottom edge.
 pub fn render(frame: &mut Frame, area: Rect, ask: &AskState, t: &Theme) {
     let tldr = !ask.entries.is_empty() && ask.entries.iter().all(|e| e.question == SUMMARISE);
-    let title = if tldr { "TL;DR" } else { "Ask this session" };
+    let code = !ask.entries.is_empty() && ask.entries.iter().all(|e| e.code.is_some());
+    let title = match (tldr, code) {
+        (true, _) => "TL;DR",
+        (_, true) => "What this code does",
+        _ => "Ask this session",
+    };
     let keys: &[(&str, &str)] = if ask.input.is_some() {
         &[("Enter", "ask")]
     } else {
@@ -129,18 +134,21 @@ mod tests {
                 answer: Answer::Pending,
                 fallback: false,
                 btw: true,
+                code: None,
             },
             Entry {
                 question: "how?".into(),
                 answer: Answer::Failed("took too long".into()),
                 fallback: false,
                 btw: true,
+                code: None,
             },
             Entry {
                 question: "who?".into(),
                 answer: Answer::Done("Kiwi did.".into()),
                 fallback: false,
                 btw: false,
+                code: None,
             },
         ];
         let screen = render(&a, 80, 24);
@@ -200,6 +208,7 @@ mod tests {
             answer: Answer::Pending,
             fallback: false,
             btw: true,
+            code: None,
         }];
         assert_eq!(rows(&a), typing);
         assert_eq!(typing.1.unwrap() - typing.0.unwrap(), 11);

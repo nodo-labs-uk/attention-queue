@@ -2351,7 +2351,12 @@ impl App {
                 self.on_btw_result(window, index, &pane, result);
                 Vec::new()
             }
-            Msg::Llm(ev) if matches!(ev.kind, crate::llm::JobKind::Ask { .. }) => {
+            Msg::Llm(ev)
+                if matches!(
+                    ev.kind,
+                    crate::llm::JobKind::Ask { .. } | crate::llm::JobKind::Explain { .. }
+                ) =>
+            {
                 self.on_ask_result(ev)
             }
             Msg::Llm(ev) if matches!(ev.kind, crate::llm::JobKind::Gist { .. }) => {
@@ -3475,6 +3480,7 @@ impl App {
                 self.approve_unchanged(id)
             }
             review::Action::ToggleFullBranch => self.toggle_full_branch(),
+            review::Action::Explain(target) => self.explain_code(&target),
             review::Action::Edit(target) => vec![Effect::Edit {
                 dir: card.checkout.0.clone(),
                 path: target.path,

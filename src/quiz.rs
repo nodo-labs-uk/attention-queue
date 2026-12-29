@@ -598,6 +598,7 @@ impl App {
         };
         match ev.kind {
             JobKind::Ask { .. }
+            | JobKind::Explain { .. }
             | JobKind::Gist { .. }
             | JobKind::Peer { .. }
             | JobKind::Flag { .. }
