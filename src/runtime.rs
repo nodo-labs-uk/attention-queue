@@ -49,6 +49,8 @@ const REPAINT: Duration = Duration::from_secs(5);
 const SAVE_EVERY: Duration = Duration::from_secs(1);
 /// How long quitting waits for saves and sends still running.
 const QUIT_WAIT: Duration = Duration::from_secs(3);
+/// How long quitting waits for the notifications still showing to close.
+const TRAY_WAIT: Duration = Duration::from_secs(1);
 /// Files larger than this are not read for a step card.
 const READ_MAX: u64 = 10 * 1024 * 1024;
 
@@ -76,7 +78,10 @@ pub async fn run(paths: Paths, conn: Arc<dyn AgentConn>) -> Result<()> {
     let _ = crossterm::execute!(std::io::stdout(), crossterm::event::EnableMouseCapture);
     // A paste then arrives whole, never as keys that could act on a card.
     let _ = crossterm::execute!(std::io::stdout(), crossterm::event::EnableBracketedPaste);
+    // A card needs no notification while you look at aq.
+    let _ = crossterm::execute!(std::io::stdout(), crossterm::event::EnableFocusChange);
     let (result, background) = event_loop(&mut terminal, &mut app, &paths, conn, listener).await;
+    let _ = crossterm::execute!(std::io::stdout(), crossterm::event::DisableFocusChange);
     let _ = crossterm::execute!(std::io::stdout(), crossterm::event::DisableMouseCapture);
     let _ = crossterm::execute!(std::io::stdout(), crossterm::event::DisableBracketedPaste);
     ratatui::restore();
@@ -192,6 +197,14 @@ async fn event_loop(
     crate::activity::KEEP_DAYS.store(app.config.activity_log_days, Ordering::Relaxed);
     spawn_activity_log_pruner(crate::activity::log_path(&paths.state_dir));
 
+    let (stop_tray, stopped) = oneshot::channel::<()>();
+    let tray = crate::tray::on_desktop().then(|| {
+        // Without a notification service there is nothing to show them.
+        tokio::spawn(crate::tray::run(None, true, async {
+            let _ = stopped.await;
+        }))
+    });
+
     let result = serve(
         terminal,
         app,
@@ -204,6 +217,11 @@ async fn event_loop(
     .await;
     if result.is_err() {
         abandon_hooks(app, &mut waiting, &loading);
+    }
+    if let Some(tray) = tray {
+        // It closes the notifications still showing.
+        let _ = stop_tray.send(());
+        let _ = tokio::time::timeout(TRAY_WAIT, tray).await;
     }
     (result, Background { worker, children })
 }
@@ -411,7 +429,9 @@ fn on_ipc(
         }
         req @ (HookRequest::Permission { .. }
         | HookRequest::Tell { .. }
-        | HookRequest::Tellable { .. }) => {
+        | HookRequest::Tellable { .. }
+        | HookRequest::Notices { .. }
+        | HookRequest::Answer { .. }) => {
             waiting.insert(req_id, reply);
             loading.insert(req_id, false);
             workers.load(Load::Permission {
@@ -1978,6 +1998,8 @@ fn spawn_key_reader(tx: UnboundedSender<Msg>) {
         while let Ok(ev) = event::read() {
             let msg = match ev {
                 Event::Key(key) => Msg::Key(key, std::time::Instant::now()),
+                Event::FocusGained => Msg::Focus(true, std::time::Instant::now()),
+                Event::FocusLost => Msg::Focus(false, std::time::Instant::now()),
                 Event::Paste(text) => Msg::Paste(text, std::time::Instant::now()),
                 Event::Mouse(m) => match m.kind {
                     event::MouseEventKind::ScrollUp => Msg::Wheel { up: true },
@@ -2004,7 +2026,6 @@ fn spawn_key_reader(tx: UnboundedSender<Msg>) {
                 },
                 // A tick redraws, which picks up the new size.
                 Event::Resize(..) => Msg::Tick(std::time::Instant::now()),
-                _ => continue,
             };
             if tx.send(msg).is_err() {
                 return;

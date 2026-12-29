@@ -154,13 +154,25 @@ impl App {
             }
             _ => return Vec::new(),
         };
+        let id = card.id;
+        self.pick_menu(id, choice).unwrap_or_default()
+    }
+
+    /// Picks option `choice` of menu card `id`. `None` when it has no such
+    /// option or one was picked already.
+    pub(crate) fn pick_menu(&mut self, id: u64, choice: usize) -> Option<Vec<Effect>> {
+        let card = self.queue.find_mut(|c| c.id == id)?;
+        let pane = card.agent.pane.clone();
+        let CardKind::Menu(mc) = &mut card.kind else {
+            return None;
+        };
         if mc.picked || choice >= mc.menu.options.len() {
-            return Vec::new();
+            return None;
         }
         mc.picked = true;
         let menu = mc.menu.clone();
         self.set_status(format!("Picked {}", menu.options[choice]));
-        vec![Effect::PickMenu { pane, menu, choice }]
+        Some(vec![Effect::PickMenu { pane, menu, choice }])
     }
 
     /// The pick did not land: the card takes keys again.

@@ -24,18 +24,20 @@ pub enum Setting {
     ShowKeys,
     HideFiles,
     ReadWpm,
+    Notifications,
     ActivityLog,
     ActivityLogDays,
     MergeMethod,
     TypedKept,
 }
 
-pub const SETTINGS: [Setting; 9] = [
+pub const SETTINGS: [Setting; 10] = [
     Setting::Theme,
     Setting::Agent,
     Setting::ShowKeys,
     Setting::HideFiles,
     Setting::ReadWpm,
+    Setting::Notifications,
     Setting::ActivityLog,
     Setting::ActivityLogDays,
     Setting::MergeMethod,
@@ -65,6 +67,7 @@ impl Setting {
             Setting::ShowKeys => "Keys row",
             Setting::HideFiles => "File list on reviews",
             Setting::ReadWpm => "Reading speed (wpm)",
+            Setting::Notifications => "Desktop notifications",
             Setting::ActivityLog => "Activity log",
             Setting::ActivityLogDays => "Keep activity (days)",
             Setting::MergeMethod => "Merge PRs by",
@@ -114,6 +117,7 @@ impl App {
             ),
             Setting::ShowKeys => on_off(self.config.show_keys, "shown", "hidden"),
             Setting::HideFiles => on_off(!self.config.hide_files, "shown", "hidden"),
+            Setting::Notifications => on_off(self.config.notifications, "on", "off"),
             Setting::ActivityLog => on_off(self.config.activity_log, "on", "off"),
             Setting::MergeMethod => (
                 MergeMethod::ALL.iter().map(|m| m.name().into()).collect(),
@@ -155,6 +159,7 @@ impl App {
             }
             Setting::ShowKeys => self.config.show_keys = index == 1,
             Setting::HideFiles => self.config.hide_files = index == 0,
+            Setting::Notifications => self.config.notifications = index == 1,
             Setting::ActivityLog => self.config.activity_log = index == 1,
             Setting::MergeMethod => self.config.merge_method = MergeMethod::ALL[index],
             Setting::ReadWpm | Setting::ActivityLogDays | Setting::TypedKept => {
@@ -260,7 +265,7 @@ mod tests {
         assert_ne!(a.config.theme, before);
         assert_eq!(a.theme().name, a.config.theme);
         // Down to the activity log, which turns on.
-        for _ in 0..5 {
+        for _ in 0..6 {
             a.update(key('j'));
         }
         assert!(!a.config.activity_log);
@@ -274,7 +279,7 @@ mod tests {
     fn a_number_steps_through_presets_or_is_typed() {
         let mut a = app();
         press(&mut a, KeyCode::F(4));
-        for _ in 0..6 {
+        for _ in 0..7 {
             a.update(key('j'));
         }
         assert_eq!(a.config.activity_log_days, 7);

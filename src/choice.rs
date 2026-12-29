@@ -296,7 +296,7 @@ impl App {
     /// Records the answer to the question on screen. After the last one
     /// the hook gets the tool's input back with every answer in it, keyed
     /// by its question, and the card closes.
-    fn answer_choice(&mut self, id: u64, answer: String) -> Vec<Effect> {
+    pub(crate) fn answer_choice(&mut self, id: u64, answer: String) -> Vec<Effect> {
         let Some(Card {
             kind: CardKind::Choice(cc),
             ..

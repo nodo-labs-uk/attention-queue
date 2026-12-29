@@ -13,6 +13,8 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{mpsc, oneshot};
 
+use crate::notify::{Answer, Notice};
+
 /// What a hook asks the TUI.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
@@ -51,6 +53,10 @@ pub enum HookRequest {
     },
     /// `aq tell` alone: who the session in `pane` can tell.
     Tellable { pane: Option<String> },
+    /// `aq notify`: the notices, once their ids are not those in `have`.
+    Notices { have: Vec<String> },
+    /// `aq notify`: what you answered on notice `id`.
+    Answer { id: String, answer: Answer },
 }
 
 /// The answer to a waiting hook.
@@ -67,7 +73,11 @@ pub enum HookReply {
         input: Value,
     },
     NoDecision,
-    /// For `aq tell`: what to print, and whether it worked.
+    /// For `aq notify`: every notice there is now.
+    Notices {
+        list: Vec<Notice>,
+    },
+    /// For `aq tell` and an answered notice: what to say, and whether it worked.
     Note {
         ok: bool,
         text: String,

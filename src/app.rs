@@ -71,6 +71,8 @@ pub enum Msg {
         row: u16,
         at: Instant,
     },
+    /// The terminal got the focus, or lost it.
+    Focus(bool, Instant),
     /// Text pasted into the terminal, all at once.
     Paste(String, Instant),
     /// The mouse wheel turned one notch.
@@ -818,6 +820,8 @@ pub struct App {
     pub(crate) pr_cards: crate::pr::app::PrCards,
     /// The card the activity log last wrote a line for, and when.
     pub(crate) activity_at: Option<(u64, Instant)>,
+    /// The desktop notifications, and whether you are at aq to need none.
+    pub(crate) notify: crate::notify::Notify,
 }
 
 /// A pane's screen as last read, or why it could not be.
@@ -969,6 +973,7 @@ impl App {
             merging_pr: None,
             pr_cards: Default::default(),
             activity_at: None,
+            notify: Default::default(),
         }
     }
 
@@ -1954,6 +1959,7 @@ impl App {
             | Msg::Tick(t)
             | Msg::ReadTick(t)
             | Msg::PreTool { at: t, .. }
+            | Msg::Focus(_, t)
             | Msg::Ipc { now: t, .. } => Some(*t),
             _ => None,
         };
@@ -1964,6 +1970,10 @@ impl App {
             }
             self.expire_step_decisions(t);
         }
+        self.note_presence(&msg);
+        let was_on = matches!(msg, Msg::Key(..))
+            .then(|| self.queue.current().map(|c| c.id))
+            .flatten();
         // Before the key acts, so it is logged for the card it was pressed on.
         let logged = self.log_activity(&msg);
         let mut effects = self.handle(msg);
@@ -2003,12 +2013,15 @@ impl App {
             let preempted = !by_user && self.shown.is_some();
             self.shown = current.map(|id| Shown { id, at, preempted });
         }
+        effects.extend(self.refresh_notices(was_on.is_some() && was_on == current));
         effects
     }
 
     fn handle(&mut self, msg: Msg) -> Vec<Effect> {
         match msg {
             Msg::Key(key, _) => self.on_key(key),
+            // Only `note_presence` uses it.
+            Msg::Focus(..) => Vec::new(),
             Msg::ReadTick(now) => {
                 self.on_reader_tick(now);
                 Vec::new()
@@ -2153,6 +2166,23 @@ impl App {
                 req_id,
                 decision: self.on_tellable(pane.as_deref()),
             }],
+            Msg::Ipc {
+                req_id,
+                req: HookRequest::Notices { have },
+                ..
+            } => {
+                self.watch_notices(req_id, have);
+                Vec::new()
+            }
+            Msg::Ipc {
+                req_id,
+                req: HookRequest::Answer { id, answer },
+                ..
+            } => {
+                let (decision, mut effects) = self.answer_notice(&id, answer);
+                effects.push(Effect::Reply { req_id, decision });
+                effects
+            }
             // No card for the other kinds; nothing waits.
             Msg::Ipc { req_id, .. } => vec![Effect::Reply {
                 req_id,
